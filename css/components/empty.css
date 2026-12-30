@@ -1,0 +1,33 @@
+/* Empty: class strings verbatim from shadcn/ui new-york-v4 ui/empty.tsx (emptyMediaVariants). */
+/* Variant and size rules use :where() so they weigh what one Tailwind utility weighs, as in shadcn:
+   state variants of the base string (focus-visible:, aria-invalid:) still beat them. */
+
+.cn-empty {
+  @apply flex min-w-0 flex-1 flex-col items-center justify-center gap-6 rounded-lg border-dashed p-6 text-center text-balance md:p-12;
+}
+
+.cn-empty-header {
+  @apply flex max-w-sm flex-col items-center gap-2 text-center;
+}
+
+.cn-empty-icon {
+  @apply mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0;
+}
+.cn-empty-icon:where([data-variant="default"]) {
+  @apply bg-transparent;
+}
+.cn-empty-icon:where([data-variant="icon"]) {
+  @apply flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground [&_svg:not([class*='size-'])]:size-6;
+}
+
+.cn-empty-title {
+  @apply text-lg font-medium tracking-tight;
+}
+
+.cn-empty-description {
+  @apply text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary;
+}
+
+.cn-empty-content {
+  @apply flex w-full max-w-sm min-w-0 flex-col items-center gap-4 text-sm text-balance;
+}

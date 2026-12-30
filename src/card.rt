@@ -1,0 +1,68 @@
+//! Card: port of shadcn/ui `card` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardAction`,
+//! `CardContent`, `CardFooter` → `card::{Card, Header, Title, Description,
+//! Action, Content, Footer}`. Every part is a `<div>` with its `data-slot`.
+//!
+//! ```ignore
+//! use castanet::card;
+//! use castanet::text;
+//! let header = card::Header::new().render(&format!("{}{}",
+//!     card::Title::new().render(&text("Login")),
+//!     card::Description::new().render(&text("Enter your email"))));
+//! card::Card::new().render(&format!("{}{}", header, card::Content::new().render("…")));
+//! ```
+
+use crate::core::{element, Attrs};
+
+macro_rules! div_part {
+    ($(#[$doc:meta])* $name:ident, $slot:expr, $class:expr) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            /// Renders the part; `children` is trusted HTML.
+            pub fn render(&self, children: &str) -> String {
+                element("div", $class, &[("data-slot", $slot)], &self.attrs, children)
+            }
+        }
+    };
+}
+
+div_part!(
+    /// shadcn `Card`.
+    Card, "card", "cn-card"
+);
+div_part!(
+    /// shadcn `CardHeader`. Becomes a two-column grid when it contains an `Action`.
+    Header, "card-header", "cn-card-header"
+);
+div_part!(
+    /// shadcn `CardTitle` (a `<div>`, as upstream).
+    Title, "card-title", "cn-card-title"
+);
+div_part!(
+    /// shadcn `CardDescription`.
+    Description, "card-description", "cn-card-description"
+);
+div_part!(
+    /// shadcn `CardAction`: top-right slot of the header.
+    Action, "card-action", "cn-card-action"
+);
+div_part!(
+    /// shadcn `CardContent`.
+    Content, "card-content", "cn-card-content"
+);
+div_part!(
+    /// shadcn `CardFooter`.
+    Footer, "card-footer", "cn-card-footer"
+);

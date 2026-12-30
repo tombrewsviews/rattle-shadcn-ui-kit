@@ -1,0 +1,185 @@
+//! Scroll Area: port of shadcn/ui `scroll-area` (new-york-v4). Port path A
+//! (native overflow) enhanced by a small script (custom scrollbars).
+//!
+//! shadcn `ScrollArea`, `ScrollBar` → `scroll_area::{ScrollArea, ScrollBar}`.
+//! Markup as Radix: `<div data-slot="scroll-area">` holding the scrolling
+//! `<div data-slot="scroll-area-viewport">` (your children) and one
+//! `<div data-slot="scroll-area-scrollbar" data-orientation>` per axis with its
+//! `<div data-slot="scroll-area-thumb">`.
+//!
+//! Without JS the viewport scrolls natively with thin, theme-coloured
+//! scrollbars. With the bundled JS (`js/scroll_area.js`) the native bars are
+//! hidden and the shadcn bars take over: sized and positioned from the scroll
+//! position, draggable, with a click on the track jumping there, and shown per
+//! Radix's `type` (`hover` by default: while the pointer is over an
+//! overflowing area, hidden 600ms after it leaves). Scrollbars carry
+//! `data-state="visible|hidden"`.
+//!
+//! As in shadcn, a vertical scrollbar is always rendered. Add a horizontal one
+//! (shadcn: `<ScrollBar orientation="horizontal" />` as a child) with
+//! `.scrollbar(ScrollBar::new().orientation(Orientation::Horizontal))`; without
+//! it the viewport does not scroll sideways (Radix sets `overflow-x: hidden`).
+//!
+//! ```ignore
+//! use castanet::scroll_area::{ScrollArea, ScrollBar};
+//! use castanet::Orientation;
+//! ScrollArea::new().attr("style", "height:18rem").render(&list_html);
+//! ScrollArea::new()
+//!     .scrollbar(ScrollBar::new().orientation(Orientation::Horizontal))
+//!     .render(&wide_row_html);
+//! ```
+
+use crate::core::{element, Attrs, Orientation};
+
+/// Radix ScrollArea `type`: when the scrollbars show.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Type {
+    /// While the content overflows.
+    Auto,
+    /// Always, even without overflow.
+    Always,
+    /// While scrolling (hidden `scroll_hide_delay` after it stops).
+    Scroll,
+    /// While the pointer is over an overflowing area (Radix's default).
+    #[default]
+    Hover,
+}
+
+impl Type {
+    pub const ALL: [Type; 4] = [Type::Auto, Type::Always, Type::Scroll, Type::Hover];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Type::Auto => "auto",
+            Type::Always => "always",
+            Type::Scroll => "scroll",
+            Type::Hover => "hover",
+        }
+    }
+}
+
+/// shadcn `ScrollArea`.
+#[derive(Clone, Debug)]
+pub struct ScrollArea {
+    attrs: Attrs,
+    viewport: Attrs,
+    kind: Type,
+    hide_delay: u32,
+    scrollbars: Vec<ScrollBar>,
+}
+
+impl Default for ScrollArea {
+    fn default() -> Self {
+        ScrollArea { attrs: Attrs::default(), viewport: Attrs::default(), kind: Type::Hover, hide_delay: 600, scrollbars: Vec::new() }
+    }
+}
+
+impl ScrollArea {
+    pub fn new() -> Self {
+        ScrollArea::default()
+    }
+
+    crate::common_builders!();
+
+    /// Radix `type` (default `Hover`).
+    pub fn kind(mut self, kind: Type) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// Radix `scrollHideDelay` in ms (default 600), for `Hover` and `Scroll`.
+    pub fn scroll_hide_delay(mut self, ms: u32) -> Self {
+        self.hide_delay = ms;
+        self
+    }
+
+    /// Adds a scrollbar (shadcn: a `<ScrollBar>` child). A vertical one is
+    /// always present; adding another vertical one replaces it (to style it).
+    pub fn scrollbar(mut self, bar: ScrollBar) -> Self {
+        self.scrollbars.retain(|b| b.orientation != bar.orientation);
+        self.scrollbars.push(bar);
+        self
+    }
+
+    /// Sets an attribute on the viewport (the element that scrolls), e.g.
+    /// `tabindex="0"` + `aria-label` for a keyboard-reachable region (escaped).
+    pub fn viewport_attr(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.viewport.set(name, value);
+        self
+    }
+
+    /// `children` is trusted HTML: the scrolling content.
+    pub fn render(&self, children: &str) -> String {
+        let viewport = element(
+            "div",
+            "cn-scroll-area-viewport",
+            &[("data-slot", "scroll-area-viewport"), ("data-radix-scroll-area-viewport", "")],
+            &self.viewport,
+            children,
+        );
+        let mut inner = viewport;
+        let vertical = self.scrollbars.iter().find(|b| b.orientation == Orientation::Vertical);
+        match vertical {
+            Some(b) => inner.push_str(&b.render()),
+            None => inner.push_str(&ScrollBar::new().render()),
+        }
+        for b in self.scrollbars.iter() {
+            if b.orientation == Orientation::Horizontal {
+                inner.push_str(&b.render());
+            }
+        }
+        let delay = self.hide_delay.to_string();
+        element(
+            "div",
+            "cn-scroll-area",
+            &[("data-slot", "scroll-area"), ("data-type", self.kind.as_str()), ("data-scroll-hide-delay", delay.as_str())],
+            &self.attrs,
+            &inner,
+        )
+    }
+}
+
+/// shadcn `ScrollBar`.
+#[derive(Clone, Debug)]
+pub struct ScrollBar {
+    attrs: Attrs,
+    orientation: Orientation,
+}
+
+impl Default for ScrollBar {
+    fn default() -> Self {
+        ScrollBar { attrs: Attrs::default(), orientation: Orientation::Vertical }
+    }
+}
+
+impl ScrollBar {
+    /// A vertical scrollbar (shadcn's default orientation).
+    pub fn new() -> Self {
+        ScrollBar::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// Renders the bar and its thumb. Normally `ScrollArea` does this; render it
+    /// yourself only as a direct child of a hand-written `data-slot="scroll-area"`.
+    pub fn render(&self) -> String {
+        let thumb = element("div", "cn-scroll-area-thumb", &[("data-slot", "scroll-area-thumb")], &Attrs::default(), "");
+        element(
+            "div",
+            "cn-scroll-area-scrollbar",
+            &[
+                ("data-slot", "scroll-area-scrollbar"),
+                ("data-orientation", self.orientation.as_str()),
+                ("data-state", "hidden"),
+                ("aria-hidden", "true"),
+            ],
+            &self.attrs,
+            &thumb,
+        )
+    }
+}

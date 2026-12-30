@@ -1,0 +1,21 @@
+//! Unit tests for `castanet::table`.
+
+use crate::t::T;
+use castanet::table::{Body, Caption, Cell, Footer, Head, Header, Row, Table};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "table with container",
+        &Table::new().id("t").render("x"),
+        "<div class=\"cn-table-container\" data-slot=\"table-container\"><table id=\"t\" class=\"cn-table\" data-slot=\"table\">x</table></div>",
+    );
+    t.contains("container attr", &Table::new().container_attr("tabindex", "0").render(""), "data-slot=\"table-container\" tabindex=\"0\"");
+    t.eq("header", &Header::new().render(""), "<thead class=\"cn-table-header\" data-slot=\"table-header\"></thead>");
+    t.eq("body", &Body::new().render(""), "<tbody class=\"cn-table-body\" data-slot=\"table-body\"></tbody>");
+    t.eq("footer", &Footer::new().render(""), "<tfoot class=\"cn-table-footer\" data-slot=\"table-footer\"></tfoot>");
+    t.eq("head", &Head::new().attr("scope", "col").render("H"), "<th class=\"cn-table-head\" data-slot=\"table-head\" scope=\"col\">H</th>");
+    t.eq("cell", &Cell::new().render("C"), "<td class=\"cn-table-cell\" data-slot=\"table-cell\">C</td>");
+    t.eq("caption", &Caption::new().render(""), "<caption class=\"cn-table-caption\" data-slot=\"table-caption\"></caption>");
+    t.eq("row", &Row::new().render(""), "<tr class=\"cn-table-row\" data-slot=\"table-row\"></tr>");
+    t.eq("selected row", &Row::new().selected(true).render(""), "<tr class=\"cn-table-row\" data-slot=\"table-row\" data-state=\"selected\"></tr>");
+}

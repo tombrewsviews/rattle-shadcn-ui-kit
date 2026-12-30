@@ -1,0 +1,125 @@
+//! Marker: port of shadcn/ui `marker` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! A small inline note in a conversation or a feed ("Today", "Alex joined", "Edited"):
+//! shadcn `Marker`, `MarkerIcon`, `MarkerContent` → `marker::{Marker, Icon, Content}`.
+//! `Marker` is a `<div>` (or an `<a>` with `.href()`, shadcn's `asChild` + link), the icon and
+//! content are `<span>`s.
+//!
+//! ```ignore
+//! use castanet::marker::{Content, Icon, Marker, Variant};
+//! use castanet::{icon, text};
+//! Marker::new().variant(Variant::Separator).render(&Content::new().render(&text("Today")));
+//! Marker::new().render(&format!("{}{}",
+//!     Icon::new().render(&icon::info().render()),
+//!     Content::new().render(&text("Alex joined the conversation"))));
+//! ```
+
+use crate::core::{element, safe_url, Attrs};
+
+/// shadcn `markerVariants` variant (`data-variant`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Variant {
+    #[default]
+    Default,
+    /// Hairlines on both sides of the content.
+    Separator,
+    /// A bottom border under the row.
+    Border,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 3] = [Variant::Default, Variant::Separator, Variant::Border];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Variant::Default => "default",
+            Variant::Separator => "separator",
+            Variant::Border => "border",
+        }
+    }
+}
+
+/// shadcn `Marker`: `<div data-slot="marker" data-variant>`, or `<a>` with `.href()`.
+#[derive(Default, Clone, Debug)]
+pub struct Marker {
+    attrs: Attrs,
+    variant: Variant,
+    href: Option<String>,
+}
+
+impl Marker {
+    pub fn new() -> Self {
+        Marker::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Renders an `<a href>` (shadcn's `asChild` with a link; underlined, as upstream's `[a]:`
+    /// classes). Unsafe schemes become `#`.
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// `children` is trusted HTML: an `Icon` and a `Content`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "marker"), ("data-variant", self.variant.as_str())];
+        match &self.href {
+            Some(url) => {
+                d.push(("href", url.as_str()));
+                element("a", "cn-marker group/marker", &d, &self.attrs, children)
+            }
+            None => element("div", "cn-marker group/marker", &d, &self.attrs, children),
+        }
+    }
+}
+
+/// shadcn `MarkerIcon`: `<span data-slot="marker-icon" aria-hidden="true">` around an icon.
+#[derive(Default, Clone, Debug)]
+pub struct Icon {
+    attrs: Attrs,
+}
+
+impl Icon {
+    pub fn new() -> Self {
+        Icon::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML (an `icon::…().render()`).
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "span",
+            "cn-marker-icon",
+            &[("data-slot", "marker-icon"), ("aria-hidden", "true")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `MarkerContent`: `<span data-slot="marker-content">`.
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML (wrap text in `castanet::text()`; links inside are underlined).
+    pub fn render(&self, children: &str) -> String {
+        element("span", "cn-marker-content", &[("data-slot", "marker-content")], &self.attrs, children)
+    }
+}

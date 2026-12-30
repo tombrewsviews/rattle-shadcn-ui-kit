@@ -1,0 +1,117 @@
+//! Demo page for `castanet::native_select`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::field::{Description, Error, Field, Label};
+use castanet::input::Input;
+use castanet::layout::{Inline, Toolbar};
+use castanet::native_select::{NativeSelect, OptGroup, OptionItem, Size};
+use castanet::text;
+
+fn opts(list: &[(&str, &str)], selected: &str) -> String {
+    list.iter()
+        .map(|(v, l)| OptionItem::new().value(*v).selected(*v == selected).render(&text(l)))
+        .collect()
+}
+
+const STATUS: [(&str, &str); 5] = [("", "Select status"), ("todo", "Todo"), ("in-progress", "In Progress"), ("done", "Done"), ("cancelled", "Cancelled")];
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    body.push_str(&section(
+        "Native Select",
+        &[
+            example("default", &NativeSelect::new().id("ns-status").aria("label", "Status").render(&opts(&STATUS, ""))),
+            example("disabled", &NativeSelect::new().id("ns-disabled").disabled(true).aria("label", "Status").render(&opts(&STATUS, "todo"))),
+            example("invalid", &NativeSelect::new().id("ns-invalid").invalid(true).aria("label", "Status").render(&opts(&STATUS, ""))),
+            example(
+                "disabled option",
+                &NativeSelect::new().id("ns-dis-opt").aria("label", "Plan").render(
+                    &[
+                        OptionItem::new().value("free").render(&text("Free")),
+                        OptionItem::new().value("pro").selected(true).render(&text("Pro")),
+                        OptionItem::new().value("team").disabled(true).render(&text("Team (sold out)")),
+                    ]
+                    .concat(),
+                ),
+            ),
+        ]
+        .concat(),
+    ));
+
+    let sizes = Inline::new().attr("data-castanet-align", "off").render(
+        &Size::ALL
+            .iter()
+            .map(|s| NativeSelect::new().id(format!("ns-size-{}", s.as_str())).size(*s).aria("label", format!("Size {}", s.as_str())).render(&opts(&STATUS, "todo")))
+            .collect::<String>(),
+    );
+    body.push_str(&section("Sizes", &example("sizes", &sizes)));
+
+    let groups = NativeSelect::new().id("ns-groups").aria("label", "Department").render(
+        &[
+            OptionItem::new().value("").render(&text("Select department")),
+            OptGroup::new().label("Engineering").render(&opts(&[("frontend", "Frontend"), ("backend", "Backend"), ("devops", "DevOps")], "")),
+            OptGroup::new().label("Sales").render(&opts(&[("sales-rep", "Sales Rep"), ("account-manager", "Account Manager"), ("sales-director", "Sales Director")], "")),
+            OptGroup::new().label("Operations").render(&opts(&[("support", "Customer Support"), ("product-manager", "Product Manager"), ("ops-manager", "Operations Manager")], "")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Groups", &example("with groups", &groups)));
+
+    let field = Field::new().render(
+        &[
+            Label::new().for_id("ns-country").render(&text("Country")),
+            NativeSelect::new().id("ns-country").name("country").aria("describedby", "ns-country-desc").render(&opts(&[("us", "United States"), ("uk", "United Kingdom"), ("de", "Germany"), ("pl", "Poland")], "uk")),
+            Description::new().id("ns-country-desc").render(&text("Where you pay taxes.")),
+        ]
+        .concat(),
+    );
+    let error = Field::new().invalid(true).render(
+        &[
+            Label::new().for_id("ns-role").render(&text("Role")),
+            NativeSelect::new().id("ns-role").invalid(true).aria("describedby", "ns-role-err").render(&opts(&[("", "Select a role"), ("admin", "Admin"), ("member", "Member")], "")),
+            Error::new().id("ns-role-err").render(&text("Choose a role.")),
+        ]
+        .concat(),
+    );
+    // A data-table toolbar: search, two filters and an action, all on the control line.
+    let toolbar = Toolbar::new().render(
+        &[
+            Input::new().placeholder("Filter tasks...").aria("label", "Filter tasks").render(),
+            NativeSelect::new().id("ns-tb-status").aria("label", "Status").render(&opts(&STATUS, "")),
+            NativeSelect::new().id("ns-tb-priority").aria("label", "Priority").render(&opts(&[("", "Priority"), ("low", "Low"), ("medium", "Medium"), ("high", "High")], "")),
+            Button::new().variant(Variant::Outline).render(&text("Reset")),
+        ]
+        .concat(),
+    );
+    let sm_toolbar = Toolbar::new().size(castanet::layout::Size::Sm).render(
+        &[
+            Input::new().placeholder("Search...").aria("label", "Search").render(),
+            NativeSelect::new().size(Size::Sm).aria("label", "Rows per page").render(&opts(&[("10", "10 rows"), ("20", "20 rows"), ("50", "50 rows")], "10")),
+            Button::new().variant(Variant::Outline).size(castanet::button::Size::Sm).render(&text("Export")),
+        ]
+        .concat(),
+    );
+    let fields_row = Toolbar::new().render(
+        &[
+            Field::new().render(&[Label::new().for_id("ns-f-from").render(&text("From")), NativeSelect::new().id("ns-f-from").render(&opts(&[("jan", "January"), ("feb", "February")], "jan"))].concat()),
+            Field::new().render(&[Label::new().for_id("ns-f-to").render(&text("To")), NativeSelect::new().id("ns-f-to").render(&opts(&[("jan", "January"), ("feb", "February")], "feb"))].concat()),
+            Button::new().render(&text("Apply")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Composition",
+        &[
+            example("with label and description", &format!("<div class=\"demo-w-sm\">{}</div>", field)),
+            example("with error", &format!("<div class=\"demo-w-sm\">{}</div>", error)),
+            example("table toolbar", &toolbar),
+            example("table toolbar sm", &sm_toolbar),
+            example("labelled fields in a toolbar", &fields_row),
+        ]
+        .concat(),
+    ));
+
+    Page::new("Native Select", "A styled native HTML select element with consistent design system integration.", body)
+}

@@ -1,0 +1,114 @@
+/* Calendar: class strings verbatim from shadcn/ui new-york-v4 ui/calendar.tsx (the classNames it gives
+   react-day-picker). react-day-picker's parts get `cn-calendar-<part>` classes; its modifiers
+   (today, selected, outside, disabled, hidden, range_start/middle/end) are data attributes on the
+   day cell, so each modifier string goes on `.cn-calendar-day[data-<modifier>]`. */
+
+.cn-calendar {
+  @apply bg-background p-3 [--cell-size:--spacing(8)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent;
+  @apply rtl:**:[.cn-calendar-button-next>svg]:rotate-180;
+  @apply rtl:**:[.cn-calendar-button-previous>svg]:rotate-180;
+  /* classNames.root */
+  @apply w-fit;
+}
+
+.cn-calendar-months {
+  @apply relative flex flex-col gap-4 md:flex-row;
+}
+.cn-calendar-month {
+  @apply flex w-full flex-col gap-4;
+}
+.cn-calendar-nav {
+  @apply absolute inset-x-0 top-0 flex w-full items-center justify-between gap-1;
+}
+/* buttonVariants({ variant: buttonVariant }) + this; the extra class beats the button's own size rules. */
+.cn-calendar .cn-button.cn-calendar-button-previous,
+.cn-calendar .cn-button.cn-calendar-button-next {
+  @apply size-(--cell-size) p-0 select-none aria-disabled:opacity-50;
+}
+
+.cn-calendar-month-caption {
+  @apply flex h-(--cell-size) w-full items-center justify-center px-(--cell-size);
+}
+.cn-calendar-dropdowns {
+  @apply flex h-(--cell-size) w-full items-center justify-center gap-1.5 text-sm font-medium;
+}
+.cn-calendar-dropdown-root {
+  @apply relative rounded-md border border-input shadow-xs has-focus:border-ring has-focus:ring-[3px] has-focus:ring-ring/50;
+}
+.cn-calendar-dropdown {
+  @apply absolute inset-0 bg-popover opacity-0;
+}
+/* caption_label: captionLayout === "label" ? "text-sm" : the dropdown look. */
+.cn-calendar-caption-label {
+  @apply font-medium select-none;
+}
+.cn-calendar[data-caption-layout="label"] .cn-calendar-caption-label {
+  @apply text-sm;
+}
+.cn-calendar:not([data-caption-layout="label"]) .cn-calendar-caption-label {
+  @apply flex h-8 items-center gap-1 rounded-md pr-1 pl-2 text-sm [&>svg]:size-3.5 [&>svg]:text-muted-foreground;
+}
+
+.cn-calendar-month-grid {
+  @apply w-full border-collapse;
+}
+.cn-calendar-weekdays {
+  @apply flex;
+}
+.cn-calendar-weekday {
+  @apply flex-1 rounded-md text-[0.8rem] font-normal text-muted-foreground select-none;
+}
+.cn-calendar-week {
+  @apply mt-2 flex w-full;
+}
+.cn-calendar-week-number-header {
+  @apply w-(--cell-size) select-none;
+}
+.cn-calendar-week-number {
+  @apply text-[0.8rem] text-muted-foreground select-none;
+}
+/* shadcn's WeekNumber component: <div className="flex size-(--cell-size) items-center justify-center text-center"> */
+.cn-calendar-week-number-inner {
+  @apply flex size-(--cell-size) items-center justify-center text-center;
+}
+
+.cn-calendar-day {
+  @apply relative aspect-square h-full w-full p-0 text-center select-none [&:last-child[data-selected=true]_button]:rounded-r-md;
+}
+.cn-calendar:not([data-show-week-number]) .cn-calendar-day {
+  @apply [&:first-child[data-selected=true]_button]:rounded-l-md;
+}
+.cn-calendar[data-show-week-number] .cn-calendar-day {
+  @apply [&:nth-child(2)[data-selected=true]_button]:rounded-l-md;
+}
+.cn-calendar-day[data-range-start="true"] {
+  @apply rounded-l-md bg-accent;
+}
+.cn-calendar-day[data-range-middle="true"] {
+  @apply rounded-none;
+}
+.cn-calendar-day[data-range-end="true"] {
+  @apply rounded-r-md bg-accent;
+}
+.cn-calendar-day[data-today="true"] {
+  @apply rounded-md bg-accent text-accent-foreground data-[selected=true]:rounded-none;
+}
+.cn-calendar-day[data-outside="true"] {
+  @apply text-muted-foreground aria-selected:text-muted-foreground;
+}
+.cn-calendar-day[data-disabled="true"] {
+  @apply text-muted-foreground opacity-50;
+}
+.cn-calendar-day[data-hidden="true"] {
+  @apply invisible;
+}
+
+/* CalendarDayButton: <Button variant="ghost" size="icon" className="..."> */
+.cn-calendar .cn-button.cn-calendar-day-button {
+  @apply flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-[3px] group-data-[focused=true]/day:ring-ring/50 data-[range-end=true]:rounded-md data-[range-end=true]:rounded-r-md data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-accent data-[range-middle=true]:text-accent-foreground data-[range-start=true]:rounded-md data-[range-start=true]:rounded-l-md data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground dark:hover:text-accent-foreground [&>span]:text-xs [&>span]:opacity-70;
+}
+
+/* shadcn's date picker: <PopoverContent className="w-auto overflow-hidden p-0"> around the Calendar. */
+.cn-popover-content:has(> .cn-calendar) {
+  @apply w-auto overflow-hidden p-0;
+}

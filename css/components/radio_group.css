@@ -1,0 +1,27 @@
+/* Radio Group: class strings verbatim from shadcn/ui new-york-v4 ui/radio-group.tsx.
+   Items are native <input type="radio"> (one shared name per group), so the browser supplies
+   arrow-key selection, roving tab stop and form submission. */
+
+.cn-radio-group {
+  @apply grid gap-3;
+}
+
+.cn-radio-group-item {
+  @apply aspect-square size-4 shrink-0 rounded-full border border-input text-primary shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:ring-destructive/40;
+  /* Castanet: drop the user-agent radio (appearance, margin) and anchor the indicator. */
+  appearance: none;
+  margin: 0;
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* RadioGroupIndicator ("relative flex items-center justify-center") holding
+   <CircleIcon className="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 fill-primary" />.
+   An <input> has no children, so the indicator is ::after, drawn only when checked (as Radix's
+   Presence does): Lucide's circle (r 10 + stroke 2 of 24) filled with primary, so 22/24 of size-2. */
+.cn-radio-group-item:checked::after {
+  @apply absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary;
+  content: "";
+  scale: calc(22 / 24);
+}

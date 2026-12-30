@@ -1,0 +1,72 @@
+/* Item: class strings verbatim from shadcn/ui new-york-v4 ui/item.tsx (itemVariants, itemMediaVariants). */
+/* Variant and size rules use :where() so they weigh what one Tailwind utility weighs, as in shadcn:
+   state variants of the base string (focus-visible:, aria-invalid:) still beat them. */
+
+.cn-item-group {
+  @apply flex flex-col;
+}
+
+.cn-item-separator {
+  @apply my-0;
+}
+
+.cn-item {
+  @apply flex flex-wrap items-center rounded-md border border-transparent text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-accent/50;
+}
+
+/* variant */
+.cn-item:where([data-variant="default"]) {
+  @apply bg-transparent;
+}
+.cn-item:where([data-variant="outline"]) {
+  @apply border-border;
+}
+.cn-item:where([data-variant="muted"]) {
+  @apply bg-muted/50;
+}
+
+/* size */
+.cn-item:where([data-size="default"]) {
+  @apply gap-4 p-4;
+}
+.cn-item:where([data-size="sm"]) {
+  @apply gap-2.5 px-4 py-3;
+}
+
+.cn-item-media {
+  @apply flex shrink-0 items-center justify-center gap-2 group-has-[[data-slot=item-description]]/item:translate-y-0.5 group-has-[[data-slot=item-description]]/item:self-start [&_svg]:pointer-events-none;
+}
+.cn-item-media:where([data-variant="default"]) {
+  @apply bg-transparent;
+}
+.cn-item-media:where([data-variant="icon"]) {
+  @apply size-8 rounded-sm border bg-muted [&_svg:not([class*='size-'])]:size-4;
+}
+.cn-item-media:where([data-variant="image"]) {
+  @apply size-10 overflow-hidden rounded-sm [&_img]:size-full [&_img]:object-cover;
+}
+
+.cn-item-content {
+  @apply flex flex-1 flex-col gap-1 [&+[data-slot=item-content]]:flex-none;
+}
+
+.cn-item-title {
+  @apply flex w-fit items-center gap-2 text-sm leading-snug font-medium;
+}
+
+.cn-item-description {
+  @apply line-clamp-2 text-sm leading-normal font-normal text-balance text-muted-foreground;
+  @apply [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary;
+}
+
+.cn-item-actions {
+  @apply flex items-center gap-2;
+}
+
+.cn-item-header {
+  @apply flex basis-full items-center justify-between gap-2;
+}
+
+.cn-item-footer {
+  @apply flex basis-full items-center justify-between gap-2;
+}

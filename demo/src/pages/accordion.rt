@@ -1,0 +1,89 @@
+//! Demo page for `castanet::accordion`.
+
+use crate::shell::{example, section, Page};
+use castanet::accordion::{Accordion, Item, Kind};
+use castanet::text;
+
+/// One item: `paras` are paragraphs of plain text.
+fn item(id: &str, value: &str, title: &str, paras: &[&str], open: bool, disabled: bool) -> String {
+    let it = Item::new().id(id).value(value).open(open).disabled(disabled);
+    // shadcn's className="flex flex-col gap-4 text-balance" on the content, as an inline style.
+    let paras: String = paras.iter().map(|p| format!("<p>{}</p>", text(p))).collect();
+    let body = format!("<div style=\"display: flex; flex-direction: column; gap: 1rem; text-wrap: balance\">{}</div>", paras);
+    it.render(
+        &[
+            it.trigger().id(format!("{}-trigger", id)).render(&text(title)),
+            it.content().id(format!("{}-content", id)).render(&body),
+        ]
+        .concat(),
+    )
+}
+
+fn product(prefix: &str, first_open: bool) -> String {
+    [
+        item(
+            &format!("{}-1", prefix),
+            "item-1",
+            "Product Information",
+            &[
+                "Our flagship product combines cutting-edge technology with sleek design. Built with premium materials, it offers unparalleled performance and reliability.",
+                "Key features include advanced processing capabilities, and an intuitive user interface designed for both beginners and experts.",
+            ],
+            first_open,
+            false,
+        ),
+        item(
+            &format!("{}-2", prefix),
+            "item-2",
+            "Shipping Details",
+            &[
+                "We offer worldwide shipping through trusted courier partners. Standard delivery takes 3-5 business days, while express shipping ensures delivery within 1-2 business days.",
+                "All orders are carefully packaged and fully insured. Track your shipment in real-time through our dedicated tracking portal.",
+            ],
+            false,
+            false,
+        ),
+        item(
+            &format!("{}-3", prefix),
+            "item-3",
+            "Return Policy",
+            &[
+                "We stand behind our products with a comprehensive 30-day return policy. If you're not completely satisfied, simply return the item in its original condition.",
+                "Our hassle-free return process includes free return shipping and full refunds processed within 48 hours of receiving the returned item.",
+            ],
+            false,
+            false,
+        ),
+    ]
+    .concat()
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+    // shadcn accordion-demo: type="single" collapsible defaultValue="item-1", className="w-full".
+    let demo = Accordion::new().id("acc-demo").kind(Kind::Single).collapsible(true).attr("style", "width: 100%").render(&product("acc-demo", true));
+    body.push_str(&section("Demo", &example("single collapsible", &format!("<div class=\"demo-full\">{}</div>", demo))));
+
+    let multiple = Accordion::new().id("acc-multiple").kind(Kind::Multiple).render(&product("acc-multiple", false));
+    let strict = Accordion::new().id("acc-strict").kind(Kind::Single).render(&product("acc-strict", true));
+    body.push_str(&section(
+        "Type",
+        &[
+            example("multiple", &format!("<div class=\"demo-full\">{}</div>", multiple)),
+            example("single not collapsible", &format!("<div class=\"demo-full\">{}</div>", strict)),
+        ]
+        .concat(),
+    ));
+
+    let disabled = Accordion::new().id("acc-disabled").collapsible(true).render(
+        &[
+            item("acc-disabled-1", "a", "Is it accessible?", &["Yes. It adheres to the WAI-ARIA design pattern."], false, false),
+            item("acc-disabled-2", "b", "Is it disabled?", &["This item can't be opened."], false, true),
+            item("acc-disabled-3", "c", "Is it animated?", &["Yes. It animates its height when it opens and closes."], false, false),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Disabled item", &example("disabled", &format!("<div class=\"demo-full\">{}</div>", disabled))));
+
+    Page::new("Accordion", "A vertically stacked set of interactive headings that each reveal a section of content.", body)
+}

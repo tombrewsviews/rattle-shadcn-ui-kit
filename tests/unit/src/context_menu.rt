@@ -1,0 +1,66 @@
+//! Unit tests for `castanet::context_menu`.
+
+use crate::t::T;
+use castanet::context_menu::{
+    CheckboxItem, Content, ContextMenu, Group, Item, ItemVariant, Label, RadioGroup, RadioItem, Separator, Shortcut, Sub,
+    SubContent, SubTrigger, Trigger,
+};
+
+pub fn run(t: &mut T) {
+    t.eq("root", &ContextMenu::new().render(""), "<div class=\"cn-context-menu\" data-slot=\"context-menu\"></div>");
+    t.eq("trigger", &Trigger::new().render("x"), "<span class=\"cn-context-menu-trigger\" data-slot=\"context-menu-trigger\" data-state=\"closed\">x</span>");
+    t.contains("trigger disabled", &Trigger::new().disabled(true).render(""), "data-disabled=\"\"");
+    t.contains(
+        "content",
+        &Content::new().render(""),
+        "popover=\"manual\" role=\"menu\" aria-orientation=\"vertical\" tabindex=\"-1\" data-slot=\"context-menu-content\" data-state=\"closed\" data-side=\"right\" data-align=\"start\" data-side-offset=\"2\" data-align-offset=\"0\"",
+    );
+    t.contains("group", &Group::new().render(""), "role=\"group\" data-slot=\"context-menu-group\"");
+    t.contains("label inset", &Label::new().inset(true).render(""), "data-slot=\"context-menu-label\" data-inset=\"true\"");
+    let item = Item::new().variant(ItemVariant::Destructive).inset(true).disabled(true).render("x");
+    t.contains("item", &item, "role=\"menuitem\" tabindex=\"-1\" data-slot=\"context-menu-item\" data-variant=\"destructive\" data-inset=\"true\" data-disabled=\"\" aria-disabled=\"true\"");
+    t.ok("item variants", ItemVariant::ALL.len() == 2, "two variants");
+    t.contains("item href", &Item::new().href("/p").render("x"), "<a class=\"cn-context-menu-item\"");
+    t.contains("item unsafe href", &Item::new().href("javascript:x").render("x"), "href=\"#\"");
+    t.contains("item submit", &Item::new().submit().render("x"), "<button class=\"cn-context-menu-item\"");
+    let cb = CheckboxItem::new().checked(true).render("x");
+    t.contains("checkbox item", &cb, "role=\"menuitemcheckbox\" tabindex=\"-1\" aria-checked=\"true\" data-state=\"checked\" data-slot=\"context-menu-checkbox-item\"");
+    t.contains("checkbox indicator", &cb, "<span class=\"cn-context-menu-item-indicator\"><svg");
+    t.contains("radio group", &RadioGroup::new().render(""), "role=\"group\" data-slot=\"context-menu-radio-group\"");
+    let r = RadioItem::new().value("a&b").disabled(true).render("x");
+    t.contains("radio item", &r, "role=\"menuitemradio\" tabindex=\"-1\" aria-checked=\"false\" data-state=\"unchecked\" data-slot=\"context-menu-radio-item\" data-value=\"a&amp;b\" data-disabled=\"\"");
+    t.contains("radio indicator sized", &r, "cn-icon-size-custom");
+    t.contains("separator", &Separator::new().render(), "role=\"separator\" aria-orientation=\"horizontal\" data-slot=\"context-menu-separator\"");
+    t.eq("shortcut", &Shortcut::new().render("⌘K"), "<span class=\"cn-context-menu-shortcut\" data-slot=\"context-menu-shortcut\">⌘K</span>");
+    t.contains("sub", &Sub::new().render(""), "data-slot=\"context-menu-sub\"");
+    let st = SubTrigger::new().inset(true).render("More");
+    t.contains("sub trigger", &st, "role=\"menuitem\" tabindex=\"-1\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-state=\"closed\" data-slot=\"context-menu-sub-trigger\" data-inset=\"true\"");
+    t.contains("sub trigger chevron", &st, "cn-context-menu-sub-trigger-icon");
+    t.contains("sub content", &SubContent::new().render(""), "data-slot=\"context-menu-sub-content\" data-state=\"closed\" data-side=\"right\" data-align=\"start\" data-side-offset=\"0\" data-align-offset=\"-5\"");
+
+    // docs/components/context_menu.md example, verbatim.
+    {
+        use castanet::context_menu as cm;
+        use castanet::text;
+        let html = cm::ContextMenu::new().render(&[
+            cm::Trigger::new().class("my-drop-zone").render(&text("Right click here")),
+            cm::Content::new().render(&[
+                cm::Item::new().inset(true).render(&format!("{}{}", text("Back"), cm::Shortcut::new().render(&text("⌘[")))),
+                cm::Item::new().inset(true).disabled(true).render(&text("Forward")),
+                cm::Sub::new().render(&[
+                    cm::SubTrigger::new().inset(true).render(&text("More Tools")),
+                    cm::SubContent::new().render(&cm::Item::new().render(&text("Save Page..."))),
+                ].concat()),
+                cm::Separator::new().render(),
+                cm::CheckboxItem::new().checked(true).render(&text("Show Bookmarks")),
+                cm::RadioGroup::new().render(&[
+                    cm::Label::new().inset(true).render(&text("People")),
+                    cm::RadioItem::new().value("pedro").checked(true).render(&text("Pedro Duarte")),
+                    cm::RadioItem::new().value("colm").render(&text("Colm Tuite")),
+                ].concat()),
+                cm::Item::new().variant(cm::ItemVariant::Destructive).render(&text("Delete")),
+            ].concat()),
+        ].concat());
+        t.contains("docs example", &html, "class=\"cn-context-menu-trigger my-drop-zone\"");
+    }
+}

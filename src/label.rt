@@ -1,0 +1,31 @@
+//! Label: port of shadcn/ui `label` (new-york-v4). Port path A: a native `<label>`.
+//!
+//! ```ignore
+//! castanet::label::Label::new().for_id("email").render(&castanet::text("Email"));
+//! ```
+
+use crate::core::{element, Attrs};
+
+/// `<label data-slot="label">`.
+#[derive(Default, Clone, Debug)]
+pub struct Label {
+    attrs: Attrs,
+}
+
+impl Label {
+    pub fn new() -> Self {
+        Label::default()
+    }
+
+    crate::common_builders!();
+
+    /// `for="<id>"`: the id of the control this label names.
+    pub fn for_id(self, id: impl Into<String>) -> Self {
+        self.attr("for", id)
+    }
+
+    /// Renders the label; `children` is trusted HTML (`castanet::text(..)`).
+    pub fn render(&self, children: &str) -> String {
+        element("label", "cn-label", &[("data-slot", "label")], &self.attrs, children)
+    }
+}

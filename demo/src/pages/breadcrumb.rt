@@ -1,0 +1,123 @@
+//! Demo page for `castanet::breadcrumb`.
+
+use crate::shell::{example, section, Page};
+use castanet::breadcrumb::{Breadcrumb, Ellipsis, Item, Link, List, Page as Current, Separator};
+use castanet::button::{Button, Size, Variant};
+use castanet::dropdown_menu::{Content, DropdownMenu, Item as MenuItem, Trigger};
+use castanet::icon;
+use castanet::{text, Align};
+
+/// Lucide `slash` (ISC).
+
+fn link(label: &str, href: &str) -> String {
+    Item::new().render(&Link::new().href(href).render(&text(label)))
+}
+
+fn sep() -> String {
+    Separator::new().render("")
+}
+
+fn current(label: &str) -> String {
+    Item::new().render(&Current::new().render(&text(label)))
+}
+
+fn crumbs(inner: &str) -> String {
+    Breadcrumb::new().render(&List::new().render(inner))
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn breadcrumb-demo: Home / … (dropdown) / Components / Breadcrumb.
+    let more = DropdownMenu::new().render(
+        &[
+            Trigger::new()
+                .id("trigger-crumb-more")
+                .attr("style", "display:flex;align-items:center;gap:0.25rem")
+                .render(&format!(
+                    "{}<span class=\"sr-only\">{}</span>",
+                    Ellipsis::new().attr("style", "width:1rem;height:1rem").render(),
+                    text("Toggle menu")
+                )),
+            Content::new().id("menu-crumb-more").align(Align::Start).render(
+                &[
+                    MenuItem::new().render(&text("Documentation")),
+                    MenuItem::new().render(&text("Themes")),
+                    MenuItem::new().render(&text("GitHub")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let demo = crumbs(
+        &[link("Home", "#home"), sep(), Item::new().render(&more), sep(), link("Components", "#components"), sep(), current("Breadcrumb")].concat(),
+    );
+    body.push_str(&section("Breadcrumb", &example("links, ellipsis dropdown and the current page", &demo)));
+
+    // Custom separator.
+    let slash = || Separator::new().render(&icon::slash().render());
+    let custom = Breadcrumb::new().id("crumbs-slash").render(
+        &List::new().render(&[link("Home", "#home"), slash(), link("Components", "#components"), slash(), current("Breadcrumb")].concat()),
+    );
+    body.push_str(&section("Custom separator", &example("slash icon as the separator", &custom)));
+
+    // Dropdown on a crumb (shadcn breadcrumb-dropdown).
+    let dd = DropdownMenu::new().render(
+        &[
+            Trigger::new()
+                .id("trigger-crumb-components")
+                .attr("style", "display:flex;align-items:center;gap:0.25rem")
+                .render(&format!("{}{}", text("Components"), icon::chevron_down().size(14).render())),
+            Content::new().align(Align::Start).render(
+                &[
+                    MenuItem::new().render(&text("Documentation")),
+                    MenuItem::new().render(&text("Themes")),
+                    MenuItem::new().render(&text("GitHub")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let dropdown = crumbs(&[link("Home", "#home"), slash(), Item::new().render(&dd), slash(), current("Breadcrumb")].concat());
+    body.push_str(&section("Dropdown", &example("a crumb that opens a dropdown menu", &dropdown)));
+
+    // Collapsed.
+    let collapsed = crumbs(
+        &[link("Home", "#home"), sep(), Item::new().render(&Ellipsis::new().id("crumb-ellipsis").render()), sep(), link("Components", "#components"), sep(), current("Breadcrumb")].concat(),
+    );
+    body.push_str(&section("Collapsed", &example("ellipsis for hidden levels", &collapsed)));
+
+    // Link component (asChild) and a long trail that wraps.
+    let as_child = crumbs(
+        &[
+            Item::new().render(&Link::new().apply(Button::new().variant(Variant::Link).size(Size::Sm).href("#home")).render(&text("Home"))),
+            sep(),
+            current("Settings"),
+        ]
+        .concat(),
+    );
+    let long = Breadcrumb::new().attr("style", "max-width: 20rem").render(
+        &List::new().render(
+            &[
+                link("Workspace", "#w"),
+                sep(),
+                link("Projects", "#p"),
+                sep(),
+                link("Quarterly planning", "#q"),
+                sep(),
+                link("Reports", "#r"),
+                sep(),
+                current("A very long report title that wraps"),
+            ]
+            .concat(),
+        ),
+    );
+    body.push_str(&section(
+        "Composition",
+        &[example("link as child (a Button rendered as a link)", &as_child), example("long trail wraps (max-width 20rem)", &long)].concat(),
+    ));
+
+    Page::new("Breadcrumb", "Displays the path to the current resource using a hierarchy of links.", body)
+}

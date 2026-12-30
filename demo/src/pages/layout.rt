@@ -1,0 +1,171 @@
+//! Demo page for `castanet::layout` (Castanet extra). The rows here are deliberately tricky:
+//! tests/lib/alignment.mjs must pass on every one of them.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size, Variant};
+use castanet::checkbox::Checkbox;
+use castanet::field::{Description, Error, Field, Label, Orientation};
+use castanet::input::Input;
+use castanet::layout::{Gap, Inline, Justify, Stack, Toolbar};
+use castanet::native_select::{NativeSelect, OptionItem};
+use castanet::{icon, text};
+
+fn labelled(id: &str, label: &str, input: Input) -> String {
+    Field::new().render(&[Label::new().for_id(id).render(&text(label)), input.id(id).render()].concat())
+}
+
+fn status_select(id: &str) -> String {
+    NativeSelect::new().id(id).aria("label", "Status").render(
+        &[
+            OptionItem::new().value("").render(&text("Any status")),
+            OptionItem::new().value("open").render(&text("Open")),
+            OptionItem::new().value("closed").render(&text("Closed")),
+        ]
+        .concat(),
+    )
+}
+
+fn checkbox_field(id: &str, label: &str) -> String {
+    Field::new().orientation(Orientation::Horizontal).render(
+        &[
+            Checkbox::new().id(id).render(),
+            Label::new().for_id(id).render(&text(label)),
+        ]
+        .concat(),
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // 1. labelled input + unlabelled button + count text
+    let row1 = Toolbar::new().id("row-search").render(
+        &[
+            labelled("t-search", "Search", Input::new().kind("search").placeholder("Name or code")),
+            Button::new().submit().render(&format!("{}{}", icon::search().render(), text("Search"))),
+            format!("<span class=\"demo-muted\">{}</span>", text("42 results")),
+        ]
+        .concat(),
+    );
+    // 2. two date fields + checkbox with label
+    let row2 = Toolbar::new().id("row-dates").render(
+        &[
+            labelled("t-from", "From", Input::new().kind("date")),
+            labelled("t-to", "To", Input::new().kind("date")),
+            checkbox_field("t-archived", "Include archived"),
+            Button::new().variant(Variant::Outline).render(&text("Apply")),
+        ]
+        .concat(),
+    );
+    // 3. a field with an error next to one without, plus a description
+    let row3 = Toolbar::new().id("row-errors").render(
+        &[
+            Field::new().invalid(true).render(
+                &[
+                    Label::new().for_id("t-email").render(&text("Email")),
+                    Input::new().id("t-email").kind("email").value("nope").invalid(true).aria("describedby", "t-email-err").render(),
+                    Error::new().id("t-email-err").render(&text("Enter a valid email.")),
+                ]
+                .concat(),
+            ),
+            labelled("t-name", "Name", Input::new().placeholder("Ada Lovelace")),
+            Field::new().render(
+                &[
+                    Label::new().for_id("t-code").render(&text("Code")),
+                    Input::new().id("t-code").placeholder("ABC-123").render(),
+                    Description::new().render(&text("Three letters, three digits.")),
+                ]
+                .concat(),
+            ),
+            Button::new().render(&text("Save")),
+        ]
+        .concat(),
+    );
+    // 4. compact toolbar
+    let row4 = Toolbar::new().id("row-sm").size(castanet::layout::Size::Sm).render(
+        &[
+            labelled("t-sm-q", "Filter", Input::new().placeholder("Filter...")),
+            Button::new().variant(Variant::Outline).render(&text("Reset")),
+            Button::new().size(Size::Sm).render(&text("Apply")),
+            Button::new().variant(Variant::Ghost).size(Size::Icon).aria("label", "More").render(&icon::more_horizontal().render()),
+            checkbox_field("t-sm-mine", "Only mine"),
+            status_select("t-sm-status"),
+        ]
+        .concat(),
+    );
+    // 6. a bare native select grows like a bare input
+    let row6 = Toolbar::new().id("row-native-select").render(
+        &[
+            status_select("t-ns-status"),
+            Button::new().variant(Variant::Outline).render(&text("Filter")),
+        ]
+        .concat(),
+    );
+    // 5. justify between
+    let row5 = Toolbar::new().id("row-between").justify(Justify::Between).render(
+        &[
+            labelled("t-b-q", "Project", Input::new().placeholder("Search projects")),
+            Inline::new().render(
+                &[
+                    Button::new().variant(Variant::Outline).render(&text("Export")),
+                    Button::new().render(&format!("{}{}", icon::plus().render(), text("New project"))),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Toolbar",
+        &[
+            example("labelled input + button + count text", &row1),
+            example("two date fields + checkbox with label + button", &row2),
+            example("field with an error next to fields without", &row3),
+            example("size sm (32px controls)", &row4),
+            example("justify between, nested inline", &row5),
+            example("native select grows into the row", &row6),
+        ]
+        .concat(),
+    ));
+
+    let inline1 = Inline::new().id("inline-input").render(
+        &[
+            Input::new().placeholder("Email").aria("label", "Email").render(),
+            Button::new().variant(Variant::Outline).render(&text("Subscribe")),
+            format!("<span class=\"demo-muted\">{}</span>", text("No spam.")),
+        ]
+        .concat(),
+    );
+    let inline2 = Inline::new().id("inline-buttons").gap(Gap::Sm).render(
+        &[
+            Button::new().render(&text("Save")),
+            Button::new().variant(Variant::Outline).render(&text("Cancel")),
+            Button::new().variant(Variant::Ghost).size(Size::Icon).aria("label", "More").render(&icon::more_horizontal().render()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Inline",
+        &[
+            example("input + button + text", &inline1),
+            example("buttons", &inline2),
+        ]
+        .concat(),
+    ));
+
+    let stack = Stack::new().gap(Gap::Md).class("demo-w-sm").render(
+        &[
+            labelled("s-1", "First name", Input::new()),
+            labelled("s-2", "Last name", Input::new()),
+            Inline::new().justify(Justify::End).render(&Button::new().render(&text("Continue"))),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Stack", &example("vertical gap", &stack)));
+
+    Page::new(
+        "Layout",
+        "Castanet extra (not shadcn): Stack, Inline and Toolbar. Toolbar rows align on the control boxes, whatever carries a label, a description or an error.",
+        body,
+    )
+}

@@ -1,0 +1,129 @@
+//! Table: port of shadcn/ui `table` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`,
+//! `TableRow`, `TableCell`, `TableCaption` → `table::{Table, Header, Body,
+//! Footer, Head, Row, Cell, Caption}`. `Table` renders shadcn's scroll
+//! container `<div data-slot="table-container">` around the `<table>`; the
+//! caller's attributes go on the `<table>`, as upstream.
+//!
+//! ```ignore
+//! use castanet::table::{Body, Cell, Head, Header, Row, Table};
+//! use castanet::text;
+//! Table::new().render(&format!("{}{}",
+//!     Header::new().render(&Row::new().render(&[
+//!         Head::new().render(&text("Invoice")), Head::new().render(&text("Amount"))].concat())),
+//!     Body::new().render(&Row::new().render(&[
+//!         Cell::new().render(&text("INV001")), Cell::new().render(&text("$250.00"))].concat()))));
+//! ```
+//!
+//! Sorting, filtering and paging (shadcn's data-table recipe with TanStack)
+//! are server-side here: render header links or a form, and rows already sorted.
+
+use crate::core::{element, Attrs};
+
+/// shadcn `Table`: `<div data-slot="table-container"><table data-slot="table">`.
+#[derive(Default, Clone, Debug)]
+pub struct Table {
+    attrs: Attrs,
+    container: Attrs,
+}
+
+impl Table {
+    pub fn new() -> Self {
+        Table::default()
+    }
+
+    crate::common_builders!();
+
+    /// Sets an attribute on the scroll container `<div>` (escaped), e.g. a
+    /// `style` with a max height, or `tabindex`/`aria-label` to make a wide
+    /// table's scroll region keyboard reachable. Castanet extra.
+    pub fn container_attr(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.container.set(name, value);
+        self
+    }
+
+    /// `children` is trusted HTML: `Caption`, `Header`, `Body`, `Footer`.
+    pub fn render(&self, children: &str) -> String {
+        let table = element("table", "cn-table", &[("data-slot", "table")], &self.attrs, children);
+        element("div", "cn-table-container", &[("data-slot", "table-container")], &self.container, &table)
+    }
+}
+
+macro_rules! part {
+    ($(#[$doc:meta])* $name:ident, $tag:expr, $slot:expr, $class:expr) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            /// Renders the part; `children` is trusted HTML.
+            pub fn render(&self, children: &str) -> String {
+                element($tag, $class, &[("data-slot", $slot)], &self.attrs, children)
+            }
+        }
+    };
+}
+
+part!(
+    /// shadcn `TableHeader`: `<thead>`.
+    Header, "thead", "table-header", "cn-table-header"
+);
+part!(
+    /// shadcn `TableBody`: `<tbody>`.
+    Body, "tbody", "table-body", "cn-table-body"
+);
+part!(
+    /// shadcn `TableFooter`: `<tfoot>`.
+    Footer, "tfoot", "table-footer", "cn-table-footer"
+);
+part!(
+    /// shadcn `TableHead`: `<th>`. Add `.attr("scope", "col")` / `"row"` where it helps.
+    Head, "th", "table-head", "cn-table-head"
+);
+part!(
+    /// shadcn `TableCell`: `<td>`.
+    Cell, "td", "table-cell", "cn-table-cell"
+);
+part!(
+    /// shadcn `TableCaption`: `<caption>` (shown below the table).
+    Caption, "caption", "table-caption", "cn-table-caption"
+);
+
+/// shadcn `TableRow`: `<tr data-slot="table-row">`.
+#[derive(Default, Clone, Debug)]
+pub struct Row {
+    attrs: Attrs,
+    selected: bool,
+}
+
+impl Row {
+    pub fn new() -> Self {
+        Row::default()
+    }
+
+    crate::common_builders!();
+
+    /// `data-state="selected"` (shadcn's data-table: `row.getIsSelected() && "selected"`).
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// `children` is trusted HTML: `Head`s or `Cell`s.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "table-row")];
+        if self.selected {
+            d.push(("data-state", "selected"));
+        }
+        element("tr", "cn-table-row", &d, &self.attrs, children)
+    }
+}

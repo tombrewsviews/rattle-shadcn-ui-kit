@@ -1,0 +1,86 @@
+//! Demo page for `castanet::card`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size, Variant};
+use castanet::card::{Action, Card, Content, Description, Footer, Header, Title};
+use castanet::{field, input::Input, text};
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn's card-demo: a login card using every part.
+    let header = Header::new().render(
+        &[
+            Title::new().render(&text("Login to your account")),
+            Description::new().render(&text("Enter your email below to login to your account")),
+            Action::new().render(&Button::new().variant(Variant::Link).render(&text("Sign Up"))),
+        ]
+        .concat(),
+    );
+    let form = field::Group::new().render(
+        &[
+            field::Field::new().render(
+                &[
+                    field::Label::new().for_id("card-email").render(&text("Email")),
+                    Input::new().kind("email").id("card-email").placeholder("m@example.com").required(true).render(),
+                ]
+                .concat(),
+            ),
+            field::Field::new().render(
+                &[
+                    field::Label::new().for_id("card-password").render(&text("Password")),
+                    Input::new().kind("password").id("card-password").required(true).render(),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let content = Content::new().render(&format!("<form>{}</form>", form));
+    let footer = Footer::new().class("demo-flex-col").render(
+        &[
+            Button::new().submit().class("demo-full").render(&text("Login")),
+            Button::new().variant(Variant::Outline).class("demo-full").render(&text("Login with Google")),
+        ]
+        .concat(),
+    );
+    let login = Card::new().class("demo-w-sm").render(&[header, content, footer].concat());
+    body.push_str(&section("Card", &example("all seven parts", &login)));
+
+    let simple = Card::new().class("demo-w-sm").render(
+        &[
+            Header::new().render(
+                &[
+                    Title::new().render(&text("Notifications")),
+                    Description::new().render(&text("You have 3 unread messages.")),
+                ]
+                .concat(),
+            ),
+            Content::new().render(&format!("<p class=\"demo-muted\">{}</p>", text("Your call has been confirmed."))),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Header and content", &example("no footer, no action", &simple)));
+
+    let bordered = Card::new().class("demo-w-sm").render(
+        &[
+            Header::new().class("border-b").render(
+                &[
+                    Title::new().render(&text("Team members")),
+                    Description::new().render(&text("Invite your team members to collaborate.")),
+                    Action::new().render(&Button::new().variant(Variant::Outline).size(Size::Sm).render(&text("Invite"))),
+                ]
+                .concat(),
+            ),
+            Content::new().render(&format!("<p class=\"demo-muted\">{}</p>", text("No members yet."))),
+            Footer::new().class("border-t").render(&Button::new().variant(Variant::Secondary).size(Size::Sm).render(&text("Manage"))),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Separated header and footer",
+        &example("[.border-b] / [.border-t] markers", &bordered),
+    ));
+
+    Page::new("Card", "Displays a card with header, content, and footer.", body)
+}

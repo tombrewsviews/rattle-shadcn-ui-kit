@@ -1,0 +1,16 @@
+//! Unit tests for `castanet::message`.
+
+use crate::t::T;
+use castanet::message::{Align, Avatar, Content, Footer, Group, Header, Message};
+
+pub fn run(t: &mut T) {
+    t.eq("message", &Message::new().render("x"), "<div class=\"cn-message group/message\" data-slot=\"message\" data-align=\"start\">x</div>");
+    t.contains("align end", &Message::new().align(Align::End).render(""), "data-align=\"end\"");
+    t.eq("group", &Group::new().render(""), "<div class=\"cn-message-group\" data-slot=\"message-group\"></div>");
+    t.eq("avatar", &Avatar::new().render(""), "<div class=\"cn-message-avatar\" data-slot=\"message-avatar\"></div>");
+    t.eq("content", &Content::new().render(""), "<div class=\"cn-message-content\" data-slot=\"message-content\"></div>");
+    t.eq("header", &Header::new().render(""), "<div class=\"cn-message-header\" data-slot=\"message-header\"></div>");
+    t.eq("footer", &Footer::new().class("x").render(""), "<div class=\"cn-message-footer x\" data-slot=\"message-footer\"></div>");
+    t.contains("caller overrides align", &Message::new().attr("data-align", "end").render(""), "data-align=\"end\"");
+    t.lacks("no duplicate align", &Message::new().attr("data-align", "end").render(""), "data-align=\"start\"");
+}

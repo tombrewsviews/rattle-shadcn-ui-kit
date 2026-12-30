@@ -1,0 +1,76 @@
+//! Demo page for `castanet::carousel`.
+
+use crate::shell::{example, section, Page};
+use castanet::card;
+use castanet::carousel::Carousel;
+use castanet::{text, Align, Orientation};
+
+/// shadcn's slide: a Card with a big centred number (aspect-square).
+fn slide(n: usize, square: bool) -> String {
+    let ratio = if square { "aspect-ratio: 1 / 1;" } else { "" };
+    card::Card::new().render(&card::Content::new().attr(
+        "style",
+        &format!("display: flex; {} align-items: center; justify-content: center; padding: 1.5rem", ratio),
+    ).render(&format!("<span style=\"font-size: 2.25rem; line-height: 2.5rem; font-weight: 600\">{}</span>", n)))
+}
+
+fn carousel(c: &Carousel, count: usize, basis: Option<(u32, u32)>, square: bool) -> String {
+    let items: String = (1..=count)
+        .map(|n| {
+            let mut it = c.item();
+            if let Some((a, b)) = basis {
+                it = it.basis(a, b);
+            }
+            it.render(&format!("<div style=\"padding: 0.25rem\">{}</div>", slide(n, square)))
+        })
+        .collect();
+    c.render(&[c.content().render(&items), c.previous().render(), c.next().render()].concat())
+}
+
+// shadcn: className="w-full max-w-xs" (20rem), mx-auto; the arrows sit 3rem outside.
+fn frame(width: &str, html: &str) -> String {
+    format!("<div style=\"width: 100%; max-width: {}; margin: 0 auto\">{}</div>", width, html)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let demo = Carousel::new().id("ca-demo");
+    body.push_str(&section("Demo", &example("basic", &frame("20rem", &carousel(&demo, 5, None, true)))));
+
+    // shadcn carousel-size: basis-1/3 (lg), opts align start.
+    let sizes = Carousel::new().id("ca-size");
+    let half = Carousel::new().id("ca-half");
+    body.push_str(&section(
+        "Sizes",
+        &[
+            example("one third", &frame("24rem", &carousel(&sizes, 5, Some((1, 3)), true))),
+            example("one half", &frame("24rem", &carousel(&half, 6, Some((1, 2)), true))),
+        ]
+        .concat(),
+    ));
+
+    // shadcn carousel-orientation: vertical, h-[200px] on the content, basis-1/2 items.
+    let v = Carousel::new().id("ca-vertical").orientation(Orientation::Vertical);
+    let items: String = (1..=5)
+        .map(|n| v.item().basis(1, 2).render(&format!("<div style=\"padding: 0.25rem\">{}</div>", slide(n, false))))
+        .collect();
+    let vertical = v.render(&[v.content().attr("style", "height: 200px").render(&items), v.previous().render(), v.next().render()].concat());
+    body.push_str(&section(
+        "Orientation",
+        &example("vertical", &format!("<div style=\"width: 100%; max-width: 20rem; margin: 3.5rem auto\">{}</div>", vertical)),
+    ));
+
+    let looping = Carousel::new().id("ca-loop").looping(true);
+    let center = Carousel::new().id("ca-center").align(Align::Center);
+    body.push_str(&section(
+        "Options",
+        &[
+            example("loop", &frame("20rem", &carousel(&looping, 3, None, true))),
+            example("align center", &frame("24rem", &carousel(&center, 5, Some((2, 3)), true))),
+        ]
+        .concat(),
+    ));
+
+    Page::new("Carousel", "A carousel with motion and swipe built using native scroll snapping.", body)
+}

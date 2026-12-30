@@ -1,0 +1,52 @@
+//! Demo page for `castanet::label`.
+
+use crate::shell::{example, section, Page};
+use castanet::checkbox::Checkbox;
+use castanet::field::{Field, Orientation};
+use castanet::input::Input;
+use castanet::label::Label;
+use castanet::layout::{Gap, Stack};
+use castanet::text;
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let with_checkbox = Field::new().orientation(Orientation::Horizontal).render(
+        &[
+            Checkbox::new().id("l-terms").render(),
+            Label::new().for_id("l-terms").render(&text("Accept terms and conditions")),
+        ]
+        .concat(),
+    );
+    let with_input = Stack::new().gap(Gap::Sm).class("demo-w-sm").render(
+        &[
+            Label::new().for_id("l-email").render(&text("Your email address")),
+            Input::new().kind("email").id("l-email").placeholder("you@example.com").render(),
+        ]
+        .concat(),
+    );
+    let disabled = Field::new().orientation(Orientation::Horizontal).render(
+        &[
+            Checkbox::new().id("l-dis").disabled(true).render(),
+            Label::new().for_id("l-dis").render(&text("Disabled (peer-disabled)")),
+        ]
+        .concat(),
+    );
+    let group_disabled = format!(
+        "<div class=\"group demo-w-sm\" data-disabled=\"true\">{}{}</div>",
+        Label::new().for_id("l-gdis").render(&text("Inside .group[data-disabled=true]")),
+        Input::new().id("l-gdis").disabled(true).render()
+    );
+    body.push_str(&section(
+        "Label",
+        &[
+            example("with checkbox", &with_checkbox),
+            example("with input", &with_input),
+            example("disabled peer", &disabled),
+            example("inside a disabled group", &group_disabled),
+        ]
+        .concat(),
+    ));
+
+    Page::new("Label", "Renders an accessible label associated with controls.", body)
+}

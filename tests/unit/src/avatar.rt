@@ -1,0 +1,25 @@
+//! Unit tests for `castanet::avatar`.
+
+use crate::t::T;
+use castanet::avatar::{Avatar, Badge, Fallback, Group, GroupCount, Image, Size};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "avatar",
+        &Avatar::new().render("x"),
+        "<span class=\"cn-avatar group/avatar\" data-slot=\"avatar\" data-size=\"default\">x</span>",
+    );
+    t.contains("size", &Avatar::new().size(Size::Lg).render(""), "data-size=\"lg\"");
+    t.eq(
+        "image",
+        &Image::new().src("/u/1.png?a=1&b=2").alt("Ada \"L\"").render(),
+        "<img class=\"cn-avatar-image\" data-slot=\"avatar-image\" src=\"/u/1.png?a=1&amp;b=2\" alt=\"Ada &quot;L&quot;\">",
+    );
+    t.contains("unsafe src", &Image::new().src("javascript:x").render(), "src=\"#\"");
+    t.eq("image without src", &Image::new().render(), "<img class=\"cn-avatar-image\" data-slot=\"avatar-image\" alt=\"\">");
+    t.eq("fallback", &Fallback::new().render("AL"), "<span class=\"cn-avatar-fallback\" data-slot=\"avatar-fallback\">AL</span>");
+    t.eq("badge", &Badge::new().render(""), "<span class=\"cn-avatar-badge\" data-slot=\"avatar-badge\"></span>");
+    t.eq("group", &Group::new().render(""), "<div class=\"cn-avatar-group group/avatar-group\" data-slot=\"avatar-group\"></div>");
+    t.eq("group count", &GroupCount::new().render("+3"), "<div class=\"cn-avatar-group-count\" data-slot=\"avatar-group-count\">+3</div>");
+    t.ok("sizes", Size::ALL.len() == 3, "");
+}

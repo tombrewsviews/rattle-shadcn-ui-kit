@@ -1,0 +1,28 @@
+//! Unit tests for `castanet::separator`.
+
+use crate::t::T;
+use castanet::separator::Separator;
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "decorative horizontal",
+        &Separator::new().render(),
+        "<div class=\"cn-separator\" data-slot=\"separator\" data-orientation=\"horizontal\" role=\"none\"></div>",
+    );
+    t.eq(
+        "decorative vertical",
+        &Separator::new().orientation(Orientation::Vertical).render(),
+        "<div class=\"cn-separator\" data-slot=\"separator\" data-orientation=\"vertical\" role=\"none\"></div>",
+    );
+    t.eq(
+        "semantic horizontal",
+        &Separator::new().decorative(false).render(),
+        "<div class=\"cn-separator\" data-slot=\"separator\" data-orientation=\"horizontal\" role=\"separator\"></div>",
+    );
+    t.eq(
+        "semantic vertical",
+        &Separator::new().vertical().decorative(false).render(),
+        "<div class=\"cn-separator\" data-slot=\"separator\" data-orientation=\"vertical\" role=\"separator\" aria-orientation=\"vertical\"></div>",
+    );
+}

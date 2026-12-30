@@ -1,0 +1,38 @@
+//! Unit tests for `castanet::sheet`.
+
+use crate::t::T;
+use castanet::button::Button;
+use castanet::sheet::{Close, Content, Description, Footer, Header, Sheet, Side, Title, Trigger};
+
+pub fn run(t: &mut T) {
+    t.eq("root", &Sheet::new().render(""), "<div class=\"cn-sheet\" data-slot=\"sheet\" data-castanet-root=\"\"></div>");
+    let trig = Trigger::new().target("s1").apply(Button::new()).render("Open");
+    t.contains("trigger aria", &trig, "aria-haspopup=\"dialog\" aria-expanded=\"false\" data-state=\"closed\" aria-controls=\"s1\" commandfor=\"s1\" command=\"show-modal\" data-castanet-open=\"s1\"");
+    t.contains("plain trigger", &Trigger::new().render("x"), "<button class=\"cn-sheet-trigger\" type=\"button\" data-slot=\"sheet-trigger\"");
+
+    let c = Content::new().id("s1").render("body");
+    t.contains(
+        "content is a dialog on the right",
+        &c,
+        "<dialog id=\"s1\" class=\"cn-sheet-content\" data-slot=\"sheet-content\" data-side=\"right\" data-state=\"closed\" data-castanet-modal=\"\" data-castanet-outside-close=\"true\">body",
+    );
+    t.contains("X button (closes without JS: the content has an id)", &c, "<button type=\"button\" class=\"cn-sheet-content-close\" data-castanet-close commandfor=\"s1\" command=\"close\"><svg");
+    t.contains("X button without an id", &Content::new().render(""), "class=\"cn-sheet-content-close\" data-castanet-close><svg");
+    t.contains("X sr-only label", &c, "<span class=\"sr-only\">Close</span></button></dialog>");
+    t.eq("sides", &Side::ALL.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(","), "top,right,bottom,left");
+    t.contains("side left", &Content::new().side(Side::Left).render(""), "data-side=\"left\"");
+    let plain = Content::new().show_close_button(false).close_on_outside_click(false).render("");
+    t.lacks("no X", &plain, "cn-sheet-content-close");
+    t.contains("no outside close", &plain, "data-castanet-outside-close=\"false\"");
+    t.contains("close label escaped", &Content::new().close_label("<x>").render(""), "<span class=\"sr-only\">&lt;x&gt;</span>");
+    t.contains("caller can override the slot", &Content::new().attr("data-slot", "sidebar").render(""), "data-slot=\"sidebar\"");
+
+    t.eq("header", &Header::new().render(""), "<div class=\"cn-sheet-header\" data-slot=\"sheet-header\"></div>");
+    t.eq("footer", &Footer::new().render(""), "<div class=\"cn-sheet-footer\" data-slot=\"sheet-footer\"></div>");
+    t.eq("title", &Title::new().render("T"), "<h2 class=\"cn-sheet-title\" data-slot=\"sheet-title\">T</h2>");
+    t.eq("description", &Description::new().render("D"), "<p class=\"cn-sheet-description\" data-slot=\"sheet-description\">D</p>");
+    t.eq("close", &Close::new().render("x"), "<button class=\"cn-sheet-close\" type=\"button\" data-slot=\"sheet-close\" data-castanet-close=\"\">x</button>");
+    let ca = Close::new().id("c1").apply(Button::new()).render("Done");
+    t.contains("close apply", &ca, "data-castanet-close=\"\"");
+    t.contains("close apply keeps id", &ca, "id=\"c1\"");
+}

@@ -1,0 +1,17 @@
+//! Unit tests for `castanet::spinner`.
+
+use crate::t::T;
+use castanet::spinner::Spinner;
+
+pub fn run(t: &mut T) {
+    let s = Spinner::new().render();
+    t.contains("svg", &s, "<svg class=\"lucide lucide-loader-circle cn-icon cn-spinner cn-spinner-size-4\"");
+    t.contains("role", &s, "role=\"status\"");
+    t.contains("label", &s, "aria-label=\"Loading\"");
+    t.lacks("not aria-hidden", &s, "aria-hidden");
+    let sized = Spinner::new().size(32).label("Saving <x>").id("s").render();
+    t.contains("size", &sized, "width=\"32\" height=\"32\"");
+    t.lacks("no default size class", &sized, "cn-spinner-size-4");
+    t.contains("custom label escaped", &sized, "aria-label=\"Saving &lt;x&gt;\"");
+    t.contains("id passed on", &sized, "id=\"s\"");
+}

@@ -1,0 +1,242 @@
+//! Input Group: port of shadcn/ui `input-group` (new-york-v4). Port path A (HTML + CSS; one
+//! delegated click handler in `js/input_group.js`).
+//!
+//! shadcn → Castanet: `InputGroup` → `input_group::InputGroup`; `InputGroupAddon` → `Addon`
+//! (`Align`); `InputGroupButton` → `Button` (a `button::Button`, ghost, `Size`);
+//! `InputGroupText` → `Text`; `InputGroupInput` → `Input` and `InputGroupTextarea` →
+//! `Textarea`. `Input::new()` and `Textarea::new()` return an `input::Input` /
+//! `textarea::Textarea` already set up as the group's control (`data-slot="input-group-control"`
+//! plus the override class), so every Input/Textarea builder is available.
+//!
+//! ```ignore
+//! use castanet::input_group::{Addon, Align, InputGroup, Input, Text};
+//! use castanet::{icon, text};
+//! InputGroup::new().render(&[
+//!     Input::new().placeholder("Search...").aria("label", "Search").render(),
+//!     Addon::new().render(&icon::search().render()),
+//!     Addon::new().align(Align::InlineEnd).render(&text("12 results")),
+//! ].concat());
+//! ```
+//!
+//! Put the control first and the addons after it, as upstream does: `order-first` /
+//! `order-last` place them, and the CSS selects on `>input` / `>textarea` children.
+//! Clicking an addon (outside its buttons) focuses the group's input.
+
+use crate::button;
+use crate::core::{element, Attrs};
+
+/// `<div role="group" data-slot="input-group">`.
+#[derive(Default, Clone, Debug)]
+pub struct InputGroup {
+    attrs: Attrs,
+    disabled: bool,
+}
+
+impl InputGroup {
+    pub fn new() -> Self {
+        InputGroup::default()
+    }
+
+    crate::common_builders!();
+
+    /// `data-disabled="true"`: dims the addons (upstream's `group-data-[disabled=true]`).
+    /// Disable the control itself too (`Input::new().disabled(true)`).
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `children` is trusted HTML: the control, then addons.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "input-group"), ("role", "group")];
+        if self.disabled {
+            d.push(("data-disabled", "true"));
+        }
+        element("div", "cn-input-group group/input-group", &d, &self.attrs, children)
+    }
+}
+
+/// `inputGroupAddonVariants` `align`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Align {
+    #[default]
+    InlineStart,
+    InlineEnd,
+    BlockStart,
+    BlockEnd,
+}
+
+impl Align {
+    pub const ALL: [Align; 4] = [Align::InlineStart, Align::InlineEnd, Align::BlockStart, Align::BlockEnd];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Align::InlineStart => "inline-start",
+            Align::InlineEnd => "inline-end",
+            Align::BlockStart => "block-start",
+            Align::BlockEnd => "block-end",
+        }
+    }
+}
+
+/// `<div role="group" data-slot="input-group-addon" data-align="…">`.
+#[derive(Default, Clone, Debug)]
+pub struct Addon {
+    attrs: Attrs,
+    align: Align,
+}
+
+impl Addon {
+    pub fn new() -> Self {
+        Addon::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// `children` is trusted HTML: icons, `Text`, `Button`s, `kbd`.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-input-group-addon",
+            &[("role", "group"), ("data-slot", "input-group-addon"), ("data-align", self.align.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// `inputGroupButtonVariants` `size` (emitted as `data-size`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    #[default]
+    Xs,
+    Sm,
+    IconXs,
+    IconSm,
+}
+
+impl Size {
+    pub const ALL: [Size; 4] = [Size::Xs, Size::Sm, Size::IconXs, Size::IconSm];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Xs => "xs",
+            Size::Sm => "sm",
+            Size::IconXs => "icon-xs",
+            Size::IconSm => "icon-sm",
+        }
+    }
+}
+
+/// shadcn `InputGroupButton`: a `button::Button` (default variant ghost, `type="button"`)
+/// with `data-size` set to the input-group size.
+#[derive(Clone, Debug)]
+pub struct Button {
+    attrs: Attrs,
+    variant: button::Variant,
+    size: Size,
+    kind: button::Type,
+    disabled: bool,
+}
+
+impl Default for Button {
+    fn default() -> Self {
+        Button {
+            attrs: Attrs::new(),
+            variant: button::Variant::Ghost,
+            size: Size::Xs,
+            kind: button::Type::Button,
+            disabled: false,
+        }
+    }
+}
+
+impl Button {
+    pub fn new() -> Self {
+        Button::default()
+    }
+
+    crate::common_builders!();
+
+    /// A `button::Variant` (default `Ghost`).
+    pub fn variant(mut self, variant: button::Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn kind(mut self, kind: button::Type) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `children` is trusted HTML. Icon-only buttons need `.aria("label", ..)`.
+    pub fn render(&self, children: &str) -> String {
+        let mut b = button::Button::new()
+            .variant(self.variant)
+            .kind(self.kind)
+            .disabled(self.disabled)
+            .attr("data-size", self.size.as_str())
+            .class("cn-input-group-button");
+        for (k, v) in self.attrs.entries() {
+            b = b.attr(k, v);
+        }
+        b.render(children)
+    }
+}
+
+/// shadcn `InputGroupText`: `<span>` (upstream sets no `data-slot`).
+#[derive(Default, Clone, Debug)]
+pub struct Text {
+    attrs: Attrs,
+}
+
+impl Text {
+    pub fn new() -> Self {
+        Text::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML.
+    pub fn render(&self, children: &str) -> String {
+        element("span", "cn-input-group-text", &[], &self.attrs, children)
+    }
+}
+
+/// shadcn `InputGroupInput`. `Input::new()` returns an `input::Input` set up as the control.
+pub struct Input;
+
+impl Input {
+    pub fn new() -> crate::input::Input {
+        crate::input::Input::new()
+            .attr("data-slot", "input-group-control")
+            .class("cn-input-group-control")
+    }
+}
+
+/// shadcn `InputGroupTextarea`. `Textarea::new()` returns a `textarea::Textarea` set up as
+/// the control.
+pub struct Textarea;
+
+impl Textarea {
+    pub fn new() -> crate::textarea::Textarea {
+        crate::textarea::Textarea::new()
+            .attr("data-slot", "input-group-control")
+            .class("cn-input-group-control")
+    }
+}

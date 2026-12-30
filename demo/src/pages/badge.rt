@@ -1,0 +1,76 @@
+//! Demo page for `castanet::badge`.
+
+use crate::shell::{example, section, Page};
+use castanet::badge::{Badge, Variant};
+use castanet::icon;
+use castanet::layout::Inline;
+use castanet::spinner::Spinner;
+use castanet::text;
+
+
+const COUNT: &str = "height:1.25rem;min-width:1.25rem;padding-inline:0.25rem;font-family:var(--font-mono);font-variant-numeric:tabular-nums";
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let mut variants = String::new();
+    for v in Variant::ALL.iter() {
+        variants.push_str(&Badge::new().variant(*v).render(&text(&title(v.as_str()))));
+    }
+    body.push_str(&section("Variants", &example("variant", &Inline::new().wrap(true).render(&variants))));
+
+    // shadcn badge-demo, second row.
+    let demo = [
+        Badge::new()
+            .variant(Variant::Secondary)
+            .id("badge-verified")
+            .attr("style", "background:oklch(0.623 0.214 259.815);color:white")
+            .render(&format!("{}{}", icon::badge_check().render(), text("Verified"))),
+        Badge::new().attr("style", COUNT).render(&text("8")),
+        Badge::new().variant(Variant::Destructive).attr("style", COUNT).render(&text("99")),
+        Badge::new().variant(Variant::Outline).attr("style", COUNT).render(&text("20+")),
+    ]
+    .concat();
+    body.push_str(&section("Icons and counts", &example("badge demo", &Inline::new().wrap(true).render(&demo))));
+
+    let mut icons = String::new();
+    for v in Variant::ALL.iter() {
+        icons.push_str(&Badge::new().variant(*v).render(&format!("{}{}", icon::check().render(), text(&title(v.as_str())))));
+    }
+    icons.push_str(&Badge::new().variant(Variant::Outline).id("badge-spinner").render(&format!("{}{}", Spinner::new().render(), text("Syncing"))));
+    icons.push_str(&Badge::new().variant(Variant::Secondary).render(&format!("{}{}", text("Next"), icon::arrow_right().render())));
+    body.push_str(&section("With icon", &example("icon", &Inline::new().wrap(true).render(&icons))));
+
+    let mut links = String::new();
+    for v in Variant::ALL.iter() {
+        links.push_str(
+            &Badge::new()
+                .variant(*v)
+                .href("#links")
+                .id(format!("badge-link-{}", v.as_str()))
+                .render(&format!("{}{}", text(&title(v.as_str())), icon::arrow_up_right().render())),
+        );
+    }
+    body.push_str(&section("Links (asChild)", &example("links", &Inline::new().wrap(true).render(&links))));
+
+    let invalid = [
+        Badge::new().variant(Variant::Outline).aria("invalid", "true").id("badge-invalid").render(&text("Invalid")),
+        Badge::new().aria("invalid", "true").render(&text("Invalid default")),
+    ]
+    .concat();
+    body.push_str(&section("States", &example("aria-invalid", &Inline::new().render(&invalid))));
+
+    Page::new("Badge", "Displays a badge or a component that looks like a badge.", body)
+}
+
+fn title(s: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i == 0 {
+            out.push(c.to_ascii_uppercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}

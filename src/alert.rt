@@ -1,0 +1,101 @@
+//! Alert: port of shadcn/ui `alert` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Alert`, `AlertTitle`, `AlertDescription` → `alert::{Alert, Title,
+//! Description}`. Every part is a `<div>`; the root carries `role="alert"`.
+//! An icon placed directly in the root (first child) gets the 16px icon column.
+//!
+//! ```ignore
+//! use castanet::alert::{Alert, Description, Title, Variant};
+//! use castanet::{icon, text};
+//! Alert::new().variant(Variant::Destructive).render(&format!("{}{}{}",
+//!     icon::circle_alert().render(),
+//!     Title::new().render(&text("Unable to process your payment.")),
+//!     Description::new().render(&text("Please verify your billing information."))));
+//! ```
+
+use crate::core::{element, Attrs};
+
+/// shadcn `alertVariants` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Variant {
+    #[default]
+    Default,
+    Destructive,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 2] = [Variant::Default, Variant::Destructive];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Variant::Default => "default",
+            Variant::Destructive => "destructive",
+        }
+    }
+}
+
+/// shadcn `Alert`: `<div role="alert" data-slot="alert">`.
+///
+/// Upstream does not emit `data-variant`; Castanet does, because its CSS selects
+/// the variant on it (there is no per-variant class string at runtime).
+#[derive(Default, Clone, Debug)]
+pub struct Alert {
+    attrs: Attrs,
+    variant: Variant,
+}
+
+impl Alert {
+    pub fn new() -> Self {
+        Alert::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// `children` is trusted HTML: an optional icon, then `Title` and `Description`.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-alert",
+            &[("data-slot", "alert"), ("data-variant", self.variant.as_str()), ("role", "alert")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+macro_rules! div_part {
+    ($(#[$doc:meta])* $name:ident, $slot:expr, $class:expr) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            /// Renders the part; `children` is trusted HTML.
+            pub fn render(&self, children: &str) -> String {
+                element("div", $class, &[("data-slot", $slot)], &self.attrs, children)
+            }
+        }
+    };
+}
+
+div_part!(
+    /// shadcn `AlertTitle` (a `<div>`, one line, clamped).
+    Title, "alert-title", "cn-alert-title"
+);
+div_part!(
+    /// shadcn `AlertDescription`. `<p>` children get relaxed leading.
+    Description, "alert-description", "cn-alert-description"
+);

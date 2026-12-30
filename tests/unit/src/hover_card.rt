@@ -1,0 +1,31 @@
+//! Unit tests for `castanet::hover_card`.
+
+use crate::t::T;
+use castanet::button::{Button, Variant};
+use castanet::hover_card::{Content, HoverCard, Trigger};
+use castanet::{Align, Side};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "root with Radix delays",
+        &HoverCard::new().render(""),
+        "<div class=\"cn-hover-card\" data-slot=\"hover-card\" data-open-delay=\"700\" data-close-delay=\"300\"></div>",
+    );
+    t.contains("delays", &HoverCard::new().open_delay(0).close_delay(50).render(""), "data-open-delay=\"0\" data-close-delay=\"50\"");
+    t.eq(
+        "plain trigger is a link",
+        &Trigger::new().href("/u/1").render("@u"),
+        "<a class=\"cn-hover-card-trigger\" data-slot=\"hover-card-trigger\" href=\"/u/1\" data-state=\"closed\" data-castanet-trigger=\"hover-card\">@u</a>",
+    );
+    t.contains("unsafe href", &Trigger::new().href("javascript:x").render(""), "href=\"#\"");
+    t.contains("target", &Trigger::new().target("card-1").render(""), "data-castanet-hover-card=\"card-1\"");
+    let b = Trigger::new().id("h1").apply(Button::new().variant(Variant::Link).href("#x")).render("@x");
+    t.contains("apply keeps the button", &b, "<a id=\"h1\" class=\"cn-button\" data-slot=\"button\" data-variant=\"link\"");
+    t.contains("apply adds behaviour", &b, "data-castanet-trigger=\"hover-card\"");
+    t.eq(
+        "content defaults",
+        &Content::new().render("c"),
+        "<div class=\"cn-hover-card-content\" popover=\"manual\" data-slot=\"hover-card-content\" data-state=\"closed\" data-side=\"bottom\" data-align=\"center\" data-side-offset=\"4\" data-align-offset=\"0\">c</div>",
+    );
+    t.contains("placement", &Content::new().side(Side::Right).align(Align::Start).side_offset(8).render(""), "data-side=\"right\" data-align=\"start\" data-side-offset=\"8\"");
+}

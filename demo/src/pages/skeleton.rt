@@ -1,0 +1,40 @@
+//! Demo page for `castanet::skeleton`.
+
+use crate::shell::{example, section, Page};
+use castanet::card::{Card, Content, Header};
+use castanet::skeleton::Skeleton;
+
+fn sk(style: &str) -> String {
+    Skeleton::new().attr("style", style).render("")
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn skeleton-demo.
+    let demo = format!(
+        "<div style=\"display:flex;align-items:center;gap:1rem\">{}<div style=\"display:flex;flex-direction:column;gap:0.5rem\">{}{}</div></div>",
+        Skeleton::new().id("skeleton-avatar").attr("style", "height:3rem;width:3rem;border-radius:9999px").render(""),
+        Skeleton::new().id("skeleton-line").attr("style", "height:1rem;width:250px").render(""),
+        sk("height:1rem;width:200px"),
+    );
+    body.push_str(&section("Demo", &example("skeleton demo", &demo)));
+
+    // shadcn skeleton-card.
+    let card = format!(
+        "<div style=\"display:flex;flex-direction:column;gap:0.75rem\">{}<div style=\"display:flex;flex-direction:column;gap:0.5rem\">{}{}</div></div>",
+        sk("height:125px;width:250px;border-radius:calc(var(--radius) * 1.4)"),
+        sk("height:1rem;width:250px"),
+        sk("height:1rem;width:200px"),
+    );
+    body.push_str(&section("Card", &example("skeleton card", &card)));
+
+    let in_card = Card::new().attr("style", "max-width:24rem").render(&format!(
+        "{}{}",
+        Header::new().render(&format!("{}{}", sk("height:1rem;width:66%"), sk("height:1rem;width:50%"))),
+        Content::new().render(&sk("aspect-ratio:1/1;width:100%")),
+    ));
+    body.push_str(&section("Loading a card", &example("inside a card", &in_card)));
+
+    Page::new("Skeleton", "Use to show a placeholder while content is loading.", body)
+}

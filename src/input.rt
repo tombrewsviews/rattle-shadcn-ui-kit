@@ -1,0 +1,89 @@
+//! Input: port of shadcn/ui `input` (new-york-v4). Port path A: a native `<input>`.
+//!
+//! ```ignore
+//! use castanet::input::Input;
+//! Input::new().kind("email").id("email").name("email").placeholder("m@example.com").render();
+//! Input::new().invalid(true).aria("describedby", "email-error").render();
+//! ```
+//! `Input` is a void element, so `render()` takes no children.
+
+use crate::core::{void_element, Attrs};
+
+/// `<input data-slot="input">`.
+#[derive(Default, Clone, Debug)]
+pub struct Input {
+    attrs: Attrs,
+    kind: Option<String>,
+    disabled: bool,
+    invalid: bool,
+    required: bool,
+    readonly: bool,
+}
+
+impl Input {
+    pub fn new() -> Self {
+        Input::default()
+    }
+
+    crate::common_builders!();
+
+    /// The `type` (`text` when unset): `email`, `password`, `date`, `file`, ...
+    pub fn kind(mut self, kind: impl Into<String>) -> Self {
+        self.kind = Some(kind.into());
+        self
+    }
+
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.attr("name", name)
+    }
+
+    pub fn value(self, value: impl Into<String>) -> Self {
+        self.attr("value", value)
+    }
+
+    pub fn placeholder(self, placeholder: impl Into<String>) -> Self {
+        self.attr("placeholder", placeholder)
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    pub fn readonly(mut self, readonly: bool) -> Self {
+        self.readonly = readonly;
+        self
+    }
+
+    /// `aria-invalid="true"`: the destructive border and ring.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let kind = match &self.kind {
+            Some(k) => k.as_str(),
+            None => "text",
+        };
+        let mut d: Vec<(&str, &str)> = vec![("type", kind), ("data-slot", "input")];
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        if self.required {
+            d.push(("required", ""));
+        }
+        if self.readonly {
+            d.push(("readonly", ""));
+        }
+        if self.invalid {
+            d.push(("aria-invalid", "true"));
+        }
+        void_element("input", "cn-input", &d, &self.attrs)
+    }
+}

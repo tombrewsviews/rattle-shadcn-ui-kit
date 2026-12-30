@@ -1,0 +1,84 @@
+/* Scroll Area: class strings verbatim from shadcn/ui new-york-v4 ui/scroll-area.tsx. */
+
+.cn-scroll-area {
+  @apply relative;
+}
+
+.cn-scroll-area-viewport {
+  @apply size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1;
+}
+
+.cn-scroll-area-scrollbar {
+  @apply flex touch-none p-px transition-colors select-none;
+}
+.cn-scroll-area-scrollbar[data-orientation="vertical"] {
+  @apply h-full w-2.5 border-l border-l-transparent;
+}
+.cn-scroll-area-scrollbar[data-orientation="horizontal"] {
+  @apply h-2.5 flex-col border-t border-t-transparent;
+}
+
+.cn-scroll-area-thumb {
+  @apply relative flex-1 rounded-full bg-border;
+}
+
+/*
+ * Castanet: what Radix does with inline styles.
+ * Viewport overflow: `scroll` on an axis that has a scrollbar, `hidden` on the other.
+ * Without JS the native scrollbar stays (thin, theme-coloured) and the custom bars are hidden;
+ * js/scroll_area.js sets data-castanet-scrollbars="custom" on the root, which hides the native
+ * bars and shows the custom ones per data-state.
+ */
+.cn-scroll-area-viewport {
+  overflow: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.cn-scroll-area:has(> [data-slot="scroll-area-scrollbar"][data-orientation="vertical"]) > .cn-scroll-area-viewport {
+  overflow-y: auto;
+}
+.cn-scroll-area:has(> [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]) > .cn-scroll-area-viewport {
+  overflow-x: auto;
+}
+.cn-scroll-area[data-castanet-scrollbars="custom"]:has(> [data-slot="scroll-area-scrollbar"][data-orientation="vertical"]) > .cn-scroll-area-viewport {
+  overflow-y: scroll;
+}
+.cn-scroll-area[data-castanet-scrollbars="custom"]:has(> [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"]) > .cn-scroll-area-viewport {
+  overflow-x: scroll;
+}
+.cn-scroll-area[data-castanet-scrollbars="custom"] > .cn-scroll-area-viewport {
+  scrollbar-width: none;
+}
+.cn-scroll-area[data-castanet-scrollbars="custom"] > .cn-scroll-area-viewport::-webkit-scrollbar {
+  display: none;
+}
+/* Radix unmounts a hidden scrollbar. */
+.cn-scroll-area:not([data-castanet-scrollbars="custom"]) > .cn-scroll-area-scrollbar,
+.cn-scroll-area-scrollbar[data-state="hidden"] {
+  display: none;
+}
+/* Radix positions the bars over the viewport edge; the corner leaves room for the other bar. */
+.cn-scroll-area-scrollbar[data-orientation="vertical"] {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  bottom: var(--radix-scroll-area-corner-height, 0px);
+  height: auto;
+}
+.cn-scroll-area-scrollbar[data-orientation="horizontal"] {
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: 0;
+  inset-inline-end: var(--radix-scroll-area-corner-width, 0px);
+}
+/* Radix sizes the thumb with --radix-scroll-area-thumb-width/height and moves it with a transform. */
+.cn-scroll-area-scrollbar[data-orientation="vertical"] > .cn-scroll-area-thumb {
+  flex: none;
+  width: 100%;
+  height: var(--radix-scroll-area-thumb-height, 0px);
+}
+.cn-scroll-area-scrollbar[data-orientation="horizontal"] > .cn-scroll-area-thumb {
+  flex: none;
+  height: 100%;
+  width: var(--radix-scroll-area-thumb-width, 0px);
+}

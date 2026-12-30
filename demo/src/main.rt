@@ -1,0 +1,141 @@
+#![dialect(Rust)]
+//! Castanet UI demo: writes one static HTML page per component, plus index.html and the
+//! compiled castanet.css / castanet.js, into the folder given as the first argument
+//! (default `demo/out`). Each page lives in `pages/<component>.rt`.
+
+mod pages;
+mod shell;
+
+use castanet::text;
+use shell::Page;
+
+macro_rules! all_pages {
+    ($($name:ident),* $(,)?) => {
+        vec![$( (stringify!($name).to_string(), pages::$name::page()) ),*]
+    };
+}
+
+fn write(dir: &str, file: &str, contents: &str) -> bool {
+    let path = format!("{}/{}", dir, file);
+    match std::fs::write(&path, contents) {
+        Ok(_) => true,
+        Err(e) => {
+            eprintln!("demo: cannot write {}: {}", path, e);
+            false
+        }
+    }
+}
+
+fn main() {
+    let out = match std::env::args().nth(1) {
+        Some(dir) => dir,
+        None => "demo/out".to_string(),
+    };
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        eprintln!("demo: cannot create {}: {}", out, e);
+        std::process::exit(1);
+    }
+
+    let pages: Vec<(String, Page)> = all_pages!(
+        accordion,
+        alert,
+        alert_dialog,
+        aspect_ratio,
+        attachment,
+        avatar,
+        badge,
+        breadcrumb,
+        bubble,
+        button,
+        button_group,
+        calendar,
+        card,
+        carousel,
+        chart,
+        checkbox,
+        collapsible,
+        combobox,
+        command,
+        context_menu,
+        dialog,
+        drawer,
+        dropdown_menu,
+        empty,
+        field,
+        hover_card,
+        input,
+        input_group,
+        input_otp,
+        item,
+        kbd,
+        label,
+        marker,
+        menubar,
+        message,
+        message_scroller,
+        native_select,
+        navigation_menu,
+        pagination,
+        popover,
+        progress,
+        radio_group,
+        resizable,
+        scroll_area,
+        select,
+        separator,
+        sheet,
+        sidebar,
+        skeleton,
+        slider,
+        sonner,
+        spinner,
+        switch,
+        table,
+        tabs,
+        textarea,
+        toggle,
+        toggle_group,
+        tooltip,
+        layout,
+    );
+
+    let nav: Vec<(String, String, bool)> =
+        pages.iter().map(|p| (p.0.clone(), p.1.title.clone(), p.1.ported)).collect();
+
+    let mut ok = true;
+    ok &= write(&out, "castanet.css", castanet::CSS);
+    ok &= write(&out, "castanet.js", castanet::JS);
+    ok &= write(&out, "demo.css", shell::DEMO_CSS);
+    ok &= write(&out, "demo.js", shell::DEMO_JS);
+
+    let mut tiles = String::new();
+    let mut ported = 0;
+    for p in pages.iter() {
+        let (name, page) = (&p.0, &p.1);
+        if page.ported {
+            ported += 1;
+        }
+        tiles.push_str(&format!(
+            "<a class=\"demo-tile\" href=\"{}.html\"{}>{}<span class=\"demo-tile-status\">{}</span></a>",
+            castanet::esc(name),
+            if page.ported { " data-ported" } else { "" },
+            text(&page.title),
+            if page.ported { "ported" } else { "not yet ported" }
+        ));
+        ok &= write(&out, &format!("{}.html", name), &shell::document(name, page, &nav));
+    }
+
+    let intro = format!(
+        "A port of shadcn/ui (new-york-v4) for Rattle apps. {} of {} pages ported.",
+        ported,
+        pages.len()
+    );
+    let body = format!("<div class=\"demo-grid\">{}</div>", tiles);
+    let index = Page::new("Castanet UI", &intro, body);
+    ok &= write(&out, "index.html", &shell::document("index", &index, &nav));
+
+    if !ok {
+        std::process::exit(1);
+    }
+    println!("demo: wrote {} pages to {}", pages.len() + 1, out);
+}

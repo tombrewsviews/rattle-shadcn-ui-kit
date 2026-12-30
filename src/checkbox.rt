@@ -1,0 +1,107 @@
+//! Checkbox: port of shadcn/ui `checkbox` (new-york-v4). Port path A: a native
+//! `<input type="checkbox">` styled with `appearance: none`.
+//!
+//! shadcn → Castanet: `Checkbox` (Radix `Checkbox.Root`, a `<button role="checkbox">`) →
+//! `checkbox::Checkbox`, a native checkbox, so it submits, validates (`required`), toggles on a
+//! `<label>` click and answers Space without JS. `CheckboxIndicator` + `CheckIcon` have no
+//! element: the input can't hold children, so the check is the input's `::after` (a masked
+//! Lucide `check`, `size-3.5`). It keeps `data-slot="checkbox"`, `role="checkbox"` and Radix's
+//! `data-state="checked|unchecked|indeterminate"`, which `js/checkbox.js` keeps in sync, so
+//! selectors such as Field's `has-data-[state=checked]` work.
+//!
+//! ```ignore
+//! use castanet::checkbox::Checkbox;
+//! use castanet::label::Label;
+//! Checkbox::new().id("terms").name("terms").checked(true).render();
+//! Label::new().for_id("terms").render(&castanet::text("Accept terms and conditions"));
+//! ```
+
+use crate::core::{void_element, Attrs};
+
+/// `<input type="checkbox" data-slot="checkbox">`.
+#[derive(Default, Clone, Debug)]
+pub struct Checkbox {
+    attrs: Attrs,
+    checked: bool,
+    indeterminate: bool,
+    disabled: bool,
+    required: bool,
+    invalid: bool,
+}
+
+impl Checkbox {
+    pub fn new() -> Self {
+        Checkbox::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.attr("name", name)
+    }
+
+    /// The submitted value (HTML default `on`).
+    pub fn value(self, value: impl Into<String>) -> Self {
+        self.attr("value", value)
+    }
+
+    /// Initially checked (`checked`, `data-state="checked"`).
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    /// Radix's `checked="indeterminate"`: `data-state="indeterminate"`; the script sets the
+    /// input's `indeterminate` property (`aria-checked="mixed"` to assistive tech). A click
+    /// clears it, as in Radix.
+    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
+        self.indeterminate = indeterminate;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// `aria-invalid="true"`: the destructive border and ring.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let state = if self.indeterminate {
+            "indeterminate"
+        } else if self.checked {
+            "checked"
+        } else {
+            "unchecked"
+        };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "checkbox"),
+            ("role", "checkbox"),
+            ("data-slot", "checkbox"),
+            ("data-state", state),
+        ];
+        if self.checked && !self.indeterminate {
+            d.push(("checked", ""));
+        }
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        if self.required {
+            d.push(("required", ""));
+        }
+        if self.invalid {
+            d.push(("aria-invalid", "true"));
+        }
+        void_element("input", "cn-checkbox peer", &d, &self.attrs)
+    }
+}

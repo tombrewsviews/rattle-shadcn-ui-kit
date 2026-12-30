@@ -1,0 +1,60 @@
+//! Unit tests for `castanet::command`.
+
+use crate::t::T;
+use castanet::command::{Command, Dialog, Empty, Group, Input, Item, List, Separator, Shortcut};
+
+pub fn run(t: &mut T) {
+    t.eq("root", &Command::new().render("x"), "<div class=\"cn-command\" cmdk-root=\"\" tabindex=\"-1\" data-slot=\"command\">x</div>");
+    let opts = Command::new().should_filter(false).looping(true).vim_bindings(false).value("a&b").label("Search <it>").render("");
+    t.contains("root options", &opts, "data-should-filter=\"false\" data-loop=\"true\" data-vim-bindings=\"false\" data-value=\"a&amp;b\"");
+    t.contains("root label", &opts, "<label cmdk-label=\"\" class=\"sr-only\">Search &lt;it&gt;</label>");
+
+    let input = Input::new().placeholder("Type…").id("q").disabled(true).render();
+    t.contains("input wrapper", &input, "<div class=\"cn-command-input-wrapper\" data-slot=\"command-input-wrapper\"><svg");
+    t.contains("input icon", &input, "lucide-search cn-icon cn-command-input-icon");
+    t.contains(
+        "input",
+        &input,
+        "<input id=\"q\" class=\"cn-command-input\" type=\"text\" cmdk-input=\"\" data-slot=\"command-input\" role=\"combobox\" aria-autocomplete=\"list\" aria-expanded=\"true\" autocomplete=\"off\" autocorrect=\"off\" spellcheck=\"false\" disabled=\"\" placeholder=\"Type…\"></div>",
+    );
+
+    t.eq(
+        "list",
+        &List::new().render("I"),
+        "<div class=\"cn-command-list\" cmdk-list=\"\" role=\"listbox\" tabindex=\"-1\" aria-label=\"Suggestions\" data-slot=\"command-list\"><div cmdk-list-sizer=\"\">I</div></div>",
+    );
+    t.contains("list label", &List::new().label("Pages").render(""), "aria-label=\"Pages\"");
+    t.eq("empty", &Empty::new().render("No"), "<div class=\"cn-command-empty\" cmdk-empty=\"\" role=\"presentation\" hidden=\"\" data-slot=\"command-empty\">No</div>");
+
+    t.eq(
+        "group",
+        &Group::new().heading("A<b").render("I"),
+        "<div class=\"cn-command-group\" cmdk-group=\"\" role=\"presentation\" data-slot=\"command-group\" data-value=\"A&lt;b\"><div cmdk-group-heading=\"\" aria-hidden=\"true\">A&lt;b</div><div cmdk-group-items=\"\" role=\"group\">I</div></div>",
+    );
+    t.contains("group value + force", &Group::new().value("v").force_mount(true).render(""), "data-value=\"v\" data-force-mount=\"true\"");
+    t.lacks("group no heading", &Group::new().render(""), "cmdk-group-heading");
+
+    t.eq(
+        "item",
+        &Item::new().render("X"),
+        "<div class=\"cn-command-item\" cmdk-item=\"\" role=\"option\" aria-disabled=\"false\" aria-selected=\"false\" data-disabled=\"false\" data-selected=\"false\" data-slot=\"command-item\">X</div>",
+    );
+    let item = Item::new().value("v").keywords(&["a", "b c"]).disabled(true).force_mount(true).render("X");
+    t.contains("item options", &item, "aria-disabled=\"true\" aria-selected=\"false\" data-disabled=\"true\" data-selected=\"false\" data-slot=\"command-item\" data-value=\"v\" data-keywords=\"a b c\" data-force-mount=\"true\"");
+    t.contains("item link", &Item::new().href("/p").render("X"), "<a class=\"cn-command-item\" cmdk-item=\"\"");
+    t.contains("item link href", &Item::new().href("javascript:alert(1)").render("X"), "href=\"#\" tabindex=\"-1\"");
+    t.lacks("disabled link has no href", &Item::new().href("/p").disabled(true).render("X"), "href=");
+
+    t.eq("shortcut", &Shortcut::new().render("⌘K"), "<span class=\"cn-command-shortcut\" data-slot=\"command-shortcut\">⌘K</span>");
+    t.eq("separator", &Separator::new().render(), "<div class=\"cn-command-separator\" cmdk-separator=\"\" role=\"separator\" data-slot=\"command-separator\"></div>");
+    t.contains("separator always", &Separator::new().always_render(true).render(), "data-always-render=\"true\"");
+
+    let d = Dialog::new().id("pal").shortcut('K').title("T<").description("D").command(Command::new().looping(true)).render("C");
+    t.contains("dialog root", &d, "<div class=\"cn-dialog\" data-slot=\"dialog\" data-castanet-root=\"\"><dialog id=\"pal\" class=\"cn-dialog-content cn-command-dialog-content\"");
+    t.contains("dialog shortcut", &d, "data-command-shortcut=\"k\"");
+    t.contains("dialog sr-only header", &d, "<div class=\"cn-dialog-header sr-only\" data-slot=\"dialog-header\"><h2 class=\"cn-dialog-title\" data-slot=\"dialog-title\">T&lt;</h2>");
+    t.contains("dialog command", &d, "<div class=\"cn-command cn-command-dialog\" cmdk-root=\"\" tabindex=\"-1\" data-slot=\"command\" data-loop=\"true\">C</div>");
+    t.contains("dialog close button", &d, "data-slot=\"dialog-close\"");
+    t.lacks("dialog no close button", &Dialog::new().show_close_button(false).render(""), "data-slot=\"dialog-close\"");
+    t.lacks("dialog default: no shortcut", &Dialog::new().render(""), "data-command-shortcut");
+}

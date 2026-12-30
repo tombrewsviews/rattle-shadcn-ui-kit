@@ -1,0 +1,23 @@
+//! Unit tests for `castanet::toggle`.
+
+use crate::t::T;
+use castanet::toggle::{Size, Toggle, Variant};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "default",
+        &Toggle::new().render("B"),
+        "<button class=\"cn-toggle\" type=\"button\" data-slot=\"toggle\" data-variant=\"default\" data-size=\"default\" aria-pressed=\"false\" data-state=\"off\">B</button>",
+    );
+    let on = Toggle::new().variant(Variant::Outline).size(Size::Lg).pressed(true).render("B");
+    t.contains("pressed aria", &on, "aria-pressed=\"true\" data-state=\"on\"");
+    t.contains("variant", &on, "data-variant=\"outline\" data-size=\"lg\"");
+    let dis = Toggle::new().disabled(true).render("");
+    t.contains("disabled", &dis, " disabled=\"\" data-disabled=\"\"");
+    let named = Toggle::new().name("bold").value("<1>").pressed(true).render("B");
+    t.contains("form input inside", &named, "B<input type=\"hidden\" data-castanet-toggle-input name=\"bold\" value=\"&lt;1&gt;\"></button>");
+    t.contains("form input off is disabled", &Toggle::new().name("b").render(""), "value=\"on\" disabled>");
+    t.contains("escapes attrs", &Toggle::new().aria("label", "\"x\"").render(""), "aria-label=\"&quot;x&quot;\"");
+    t.contains("caller overrides state", &Toggle::new().attr("data-state", "on").render(""), "data-state=\"on\"");
+    t.ok("variant/size ALL", Variant::ALL.len() == 2 && Size::ALL.len() == 3, "");
+}

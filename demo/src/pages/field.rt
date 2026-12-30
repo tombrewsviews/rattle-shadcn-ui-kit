@@ -1,0 +1,197 @@
+//! Demo page for `castanet::field`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::checkbox::Checkbox;
+use castanet::field::{Content, Description, Error, Field, Group, Label, Legend, LegendVariant, Orientation, Separator, Set, Title};
+use castanet::input::Input;
+use castanet::text;
+
+fn checkbox(id: &str, checked: bool) -> String {
+    Checkbox::new().id(id).checked(checked).render()
+}
+
+fn text_field(id: &str, label: &str, placeholder: &str, description: &str) -> String {
+    let mut parts = vec![
+        Label::new().for_id(id).render(&text(label)),
+        Input::new().id(id).placeholder(placeholder).render(),
+    ];
+    if !description.is_empty() {
+        parts.push(Description::new().render(&text(description)));
+    }
+    Field::new().render(&parts.concat())
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn field-demo (payment form), with native inputs standing in for Select/Checkbox.
+    let payment = Set::new().render(
+        &[
+            Legend::new().render(&text("Payment Method")),
+            Description::new().render(&text("All transactions are secure and encrypted")),
+            Group::new().render(
+                &[
+                    text_field("f-name", "Name on Card", "Evil Rabbit", ""),
+                    text_field("f-number", "Card Number", "1234 5678 9012 3456", "Enter your 16-digit card number"),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let billing = Set::new().render(
+        &[
+            Legend::new().render(&text("Billing Address")),
+            Description::new().render(&text("The billing address associated with your payment method")),
+            Group::new().render(&Field::new().orientation(Orientation::Horizontal).render(
+                &[checkbox("f-same", true), Label::new().for_id("f-same").render(&text("Same as shipping address"))].concat(),
+            )),
+        ]
+        .concat(),
+    );
+    let comments = Set::new().render(&Group::new().render(&Field::new().render(
+        &[
+            Label::new().for_id("f-comments").render(&text("Comments")),
+            "<textarea id=\"f-comments\" class=\"cn-input\" style=\"height:auto;min-height:4rem\" placeholder=\"Add any additional comments\"></textarea>".to_string(),
+        ]
+        .concat(),
+    )));
+    let actions = Field::new().orientation(Orientation::Horizontal).render(
+        &[
+            Button::new().submit().render(&text("Submit")),
+            Button::new().variant(Variant::Outline).render(&text("Cancel")),
+        ]
+        .concat(),
+    );
+    let form = format!(
+        "<form class=\"demo-w-md\">{}</form>",
+        Group::new().render(&[payment, Separator::new().render(""), billing, comments, actions].concat())
+    );
+    body.push_str(&section("Field set", &example("fieldset, legend, group, separator", &form)));
+
+    // Orientation
+    let vertical = Field::new().render(
+        &[
+            Label::new().for_id("o-v").render(&text("Username")),
+            Input::new().id("o-v").placeholder("shadcn").render(),
+            Description::new().render(&text("Choose a unique username for your account.")),
+        ]
+        .concat(),
+    );
+    let horizontal = Field::new().orientation(Orientation::Horizontal).render(
+        &[
+            checkbox("o-h", false),
+            Content::new().render(
+                &[
+                    Label::new().for_id("o-h").render(&text("Accept terms and conditions")),
+                    Description::new().render(&text("By clicking this checkbox, you agree to the terms.")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let responsive = Group::new().render(
+        &Field::new().orientation(Orientation::Responsive).render(
+            &[
+                Content::new().render(
+                    &[
+                        Label::new().for_id("o-r").render(&text("Name")),
+                        Description::new().render(&text("Provide your full name for identification")),
+                    ]
+                    .concat(),
+                ),
+                Input::new().id("o-r").placeholder("Evil Rabbit").render(),
+            ]
+            .concat(),
+        ),
+    );
+    body.push_str(&section(
+        "Orientation",
+        &[
+            example("vertical", &format!("<div class=\"demo-w-md\">{}</div>", vertical)),
+            example("horizontal (with FieldContent)", &format!("<div class=\"demo-w-md\">{}</div>", horizontal)),
+            example("responsive (horizontal when the group is >= 28rem)", &responsive),
+        ]
+        .concat(),
+    ));
+
+    // Validation
+    let invalid = Field::new().invalid(true).render(
+        &[
+            Label::new().for_id("v-email").render(&text("Email")),
+            Input::new().id("v-email").kind("email").value("not-an-email").invalid(true).aria("describedby", "v-email-error").render(),
+            Error::new().id("v-email-error").render(&text("Enter a valid email address.")),
+        ]
+        .concat(),
+    );
+    let many = Field::new().invalid(true).render(
+        &[
+            Label::new().for_id("v-pass").render(&text("Password")),
+            Input::new().id("v-pass").kind("password").invalid(true).aria("describedby", "v-pass-error").render(),
+            Error::new()
+                .id("v-pass-error")
+                .errors(&["At least 8 characters.", "At least one number.", "At least 8 characters."])
+                .render(""),
+        ]
+        .concat(),
+    );
+    let disabled = Field::new().disabled(true).render(
+        &[
+            Label::new().for_id("v-dis").render(&text("Disabled")),
+            Input::new().id("v-dis").disabled(true).placeholder("Cannot type here").render(),
+            Description::new().render(&text("This field is disabled.")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Validation and state",
+        &[
+            example("invalid with error", &format!("<div class=\"demo-w-md\">{}</div>", invalid)),
+            example("several errors (deduplicated list)", &format!("<div class=\"demo-w-md\">{}</div>", many)),
+            example("disabled", &format!("<div class=\"demo-w-md\">{}</div>", disabled)),
+        ]
+        .concat(),
+    ));
+
+    // Choice card: a FieldLabel wrapping a Field.
+    let choice = Set::new().render(
+        &[
+            Legend::new().variant(LegendVariant::Label).render(&text("Compute environment")),
+            Description::new().render(&text("Select the compute environment for your cluster.")),
+            Label::new().for_id("c-k8s").render(&Field::new().in_label(true).orientation(Orientation::Horizontal).render(
+                &[
+                    Content::new().render(
+                        &[
+                            Title::new().render(&text("Kubernetes")),
+                            Description::new().render(&text("Run GPU workloads on a K8s cluster.")),
+                        ]
+                        .concat(),
+                    ),
+                    checkbox("c-k8s", true),
+                ]
+                .concat(),
+            )),
+        ]
+        .concat(),
+    );
+    let separator = Group::new().render(
+        &[
+            text_field("s-a", "First", "", ""),
+            Separator::new().render(&text("Or continue with")),
+            text_field("s-b", "Second", "", ""),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Composition",
+        &[
+            example("choice card (label wrapping a field), legend variant label", &format!("<div class=\"demo-w-md\">{}</div>", choice)),
+            example("separator with content", &format!("<div class=\"demo-w-md\">{}</div>", separator)),
+        ]
+        .concat(),
+    ));
+
+    Page::new("Field", "Combine labels, controls, and help text to compose accessible form fields.", body)
+}

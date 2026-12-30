@@ -1,0 +1,264 @@
+//! Message Scroller: port of shadcn/ui `message-scroller` (new-york-v4). Port path C
+//! (`js/message_scroller.js`).
+//!
+//! A chat transcript that starts at the newest message, follows new messages and streamed text
+//! while you are at the bottom, stops following when you scroll up, and shows a "scroll to end"
+//! button meanwhile. shadcn `MessageScroller`, `MessageScrollerViewport`,
+//! `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton` →
+//! `message_scroller::{MessageScroller, Viewport, Content, Item, Button}`.
+//! `MessageScrollerProvider` and the `useMessageScroller*` hooks are React state: the script keeps
+//! that state on the element and exposes `Castanet.messageScroller` instead (no struct).
+//!
+//! ```ignore
+//! use castanet::message_scroller::{Button, Content, Item, MessageScroller, Viewport};
+//! let items: String = messages.iter().map(|m| Item::new().render(m)).collect();
+//! MessageScroller::new().class("h-96").render(&format!("{}{}",
+//!     Viewport::new().aria("label", "Conversation").render(&Content::new().render(&items)),
+//!     Button::new().render()));
+//! ```
+//!
+//! Behaviour (see the script): the viewport renders `data-pending-scroll` (hidden) until the
+//! script has scrolled it to the end; an item added with `data-scroll-anchor` is scrolled to the
+//! top of the viewport (a new question, with the answer streaming below it); the buttons get
+//! `data-active="true"` while there is more to scroll in their direction.
+
+use crate::button::{Button as Btn, Size as ButtonSize, Variant as ButtonVariant};
+use crate::core::{element, esc, Attrs};
+use crate::icon;
+
+/// Lucide `arrow-down` (ISC). Proposed for `castanet::icon`.
+
+/// `direction` of `Button` (`data-direction`): which end it scrolls to.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Direction {
+    Start,
+    #[default]
+    End,
+}
+
+impl Direction {
+    pub const ALL: [Direction; 2] = [Direction::Start, Direction::End];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Direction::Start => "start",
+            Direction::End => "end",
+        }
+    }
+}
+
+/// shadcn `MessageScroller`: `<div data-slot="message-scroller">`, the positioned frame that
+/// holds the viewport and the buttons. Give it a height (it fills its parent: `size-full`).
+#[derive(Default, Clone, Debug)]
+pub struct MessageScroller {
+    attrs: Attrs,
+}
+
+impl MessageScroller {
+    pub fn new() -> Self {
+        MessageScroller::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML: a `Viewport` and `Button`s.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-message-scroller group/message-scroller",
+            &[("data-slot", "message-scroller")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `MessageScrollerViewport`: the scrolling `<div role="region">`, focusable
+/// (`tabindex="0"`) so the keyboard can scroll it. Name it: `.aria("label", "Conversation")`
+/// (the role is what allows a name on a `<div>`).
+#[derive(Clone, Debug)]
+pub struct Viewport {
+    attrs: Attrs,
+    pending: bool,
+}
+
+impl Default for Viewport {
+    fn default() -> Self {
+        Viewport { attrs: Attrs::default(), pending: true }
+    }
+}
+
+impl Viewport {
+    pub fn new() -> Self {
+        Viewport::default()
+    }
+
+    crate::common_builders!();
+
+    /// `pending(false)` drops `data-pending-scroll`: the viewport shows at once, scrolled to the
+    /// top, instead of staying hidden until the script has scrolled it to the end.
+    pub fn pending(mut self, pending: bool) -> Self {
+        self.pending = pending;
+        self
+    }
+
+    /// `children` is trusted HTML: a `Content`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "message-scroller-viewport"), ("role", "region"), ("tabindex", "0")];
+        if self.pending {
+            d.push(("data-pending-scroll", ""));
+        }
+        element("div", "cn-message-scroller-viewport", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `MessageScrollerContent`: the column of items, `role="log"` (new items are announced;
+/// `aria-relevant="additions"` keeps streamed text from being read out token by token).
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML: `Item`s.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-message-scroller-content",
+            &[("data-slot", "message-scroller-content"), ("role", "log"), ("aria-relevant", "additions")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `MessageScrollerItem`: one entry (a message, a marker). `.scroll_anchor(true)` marks
+/// it as a scroll anchor (`data-scroll-anchor`): when such an item is added, the viewport
+/// scrolls it to the top.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    scroll_anchor: bool,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn scroll_anchor(mut self, anchor: bool) -> Self {
+        self.scroll_anchor = anchor;
+        self
+    }
+
+    /// `children` is trusted HTML.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "message-scroller-item")];
+        if self.scroll_anchor {
+            d.push(("data-scroll-anchor", ""));
+        }
+        element("div", "cn-message-scroller-item", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `MessageScrollerButton`: a `button::Button` (secondary, `icon-sm` unless set) floating
+/// over the viewport's bottom (`End`) or top (`Start`) edge, hidden until there is more to scroll
+/// that way. Default content: an arrow and an `sr-only` "Scroll to end" / "Scroll to start".
+#[derive(Clone, Debug)]
+pub struct Button {
+    attrs: Attrs,
+    direction: Direction,
+    variant: ButtonVariant,
+    size: ButtonSize,
+    label: Option<String>,
+}
+
+impl Default for Button {
+    fn default() -> Self {
+        Button {
+            attrs: Attrs::default(),
+            direction: Direction::End,
+            variant: ButtonVariant::Secondary,
+            size: ButtonSize::IconSm,
+            label: None,
+        }
+    }
+}
+
+impl Button {
+    pub fn new() -> Self {
+        Button::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn direction(mut self, direction: Direction) -> Self {
+        self.direction = direction;
+        self
+    }
+
+    pub fn variant(mut self, variant: ButtonVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: ButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// The `sr-only` label of the default content (escaped). Default "Scroll to end" /
+    /// "Scroll to start".
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// The `Button` this part renders (inactive at first: `data-active="false"`, out of the tab
+    /// order and hidden from assistive tech until the script activates it).
+    pub fn button(&self) -> Btn {
+        let mut b = Btn::new()
+            .variant(self.variant)
+            .size(self.size)
+            .attr("data-slot", "message-scroller-button")
+            .attr("data-direction", self.direction.as_str())
+            .attr("data-active", "false")
+            .attr("tabindex", "-1")
+            .attr("aria-hidden", "true")
+            .class("cn-message-scroller-button");
+        for (name, value) in self.attrs.entries() {
+            b = b.attr(name, value);
+        }
+        b
+    }
+
+    /// Renders with the default content (arrow + `sr-only` label).
+    pub fn render(&self) -> String {
+        let label = match &self.label {
+            Some(l) => l.clone(),
+            None => match self.direction {
+                Direction::End => "Scroll to end".to_string(),
+                Direction::Start => "Scroll to start".to_string(),
+            },
+        };
+        let children = format!(
+            "{}<span class=\"sr-only\">{}</span>",
+            icon::arrow_down().render(),
+            esc(&label)
+        );
+        self.button().render(&children)
+    }
+
+    /// Renders with your own content; `children` is trusted HTML.
+    pub fn render_with(&self, children: &str) -> String {
+        self.button().render(children)
+    }
+}

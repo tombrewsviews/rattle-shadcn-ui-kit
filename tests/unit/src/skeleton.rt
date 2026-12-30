@@ -1,0 +1,9 @@
+//! Unit tests for `castanet::skeleton`.
+
+use crate::t::T;
+use castanet::skeleton::Skeleton;
+
+pub fn run(t: &mut T) {
+    t.eq("skeleton", &Skeleton::new().render(""), "<div class=\"cn-skeleton\" data-slot=\"skeleton\"></div>");
+    t.contains("style escaped", &Skeleton::new().attr("style", "width:\"1px\"").render(""), "style=\"width:&quot;1px&quot;\"");
+}

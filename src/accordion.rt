@@ -1,0 +1,294 @@
+//! Accordion: port of shadcn/ui `accordion` (new-york-v4). Port path B:
+//! Radix's markup (heading > button with `aria-expanded` / `aria-controls`,
+//! content `role="region"`) with the native `hidden="until-found"` on closed
+//! panels, so find-in-page still reveals their text. `js/accordion.js`
+//! toggles items (single or multiple), sets
+//! `--radix-accordion-content-height` for shadcn's
+//! `animate-accordion-down/up`, and moves focus between triggers with ↑ ↓
+//! Home End (Radix).
+//!
+//! shadcn → Castanet: `Accordion` → `accordion::Accordion`, `AccordionItem`
+//! → `Item`, `AccordionTrigger` → `Trigger` (renders Radix's `Header` `<h3>`
+//! around the button, plus the chevron), `AccordionContent` → `Content`.
+//!
+//! ```ignore
+//! use castanet::{accordion as acc, text};
+//! acc::Accordion::new().collapsible(true).render(&[
+//!     acc::Item::new().value("item-1").open(true).render(&[
+//!         acc::Trigger::new().open(true).render(&text("Is it accessible?")),
+//!         acc::Content::new().open(true).render(&text("Yes. It adheres to the WAI-ARIA design pattern.")),
+//!     ].concat()),
+//! ].concat());
+//! ```
+//!
+//! `item.trigger()` / `item.content()` return parts preset with the item's
+//! open and disabled state. Event (bubbling, on the root):
+//! `castanet:value-change` with `detail.value` (the open item's value for
+//! single, an array for multiple).
+
+use crate::core::{element, Attrs, Orientation};
+use crate::icon;
+
+fn state(open: bool) -> &'static str {
+    if open {
+        "open"
+    } else {
+        "closed"
+    }
+}
+
+/// Radix Accordion `type`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    #[default]
+    Single,
+    Multiple,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 2] = [Kind::Single, Kind::Multiple];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Single => "single",
+            Kind::Multiple => "multiple",
+        }
+    }
+}
+
+/// shadcn `Accordion` (Radix Root): `<div data-slot="accordion">`.
+#[derive(Clone, Debug)]
+pub struct Accordion {
+    attrs: Attrs,
+    kind: Kind,
+    collapsible: bool,
+    orientation: Orientation,
+    disabled: bool,
+}
+
+impl Default for Accordion {
+    fn default() -> Self {
+        Accordion { attrs: Attrs::default(), kind: Kind::Single, collapsible: false, orientation: Orientation::Vertical, disabled: false }
+    }
+}
+
+impl Accordion {
+    pub fn new() -> Self {
+        Accordion::default()
+    }
+
+    crate::common_builders!();
+
+    /// `single` (default: one item open at a time) or `multiple`.
+    pub fn kind(mut self, kind: Kind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// For `single`: allow closing the open item (Radix `collapsible`,
+    /// default false). `multiple` items always close.
+    pub fn collapsible(mut self, collapsible: bool) -> Self {
+        self.collapsible = collapsible;
+        self
+    }
+
+    /// Arrow keys between triggers: ↑↓ (vertical, default) or ←→.
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// Disables every item.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `children` are the rendered `Item`s.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "accordion"),
+            ("data-type", self.kind.as_str()),
+            ("data-orientation", self.orientation.as_str()),
+        ];
+        if self.collapsible || self.kind == Kind::Multiple {
+            d.push(("data-collapsible", ""));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+        }
+        element("div", "cn-accordion", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `AccordionItem`: `<div data-slot="accordion-item">`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    value: String,
+    open: bool,
+    disabled: bool,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    /// The item's value (Radix `value`), rendered as `data-value`.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    /// Initially open (Radix `defaultValue` contains this item).
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// A `Trigger` preset with this item's open and disabled state.
+    pub fn trigger(&self) -> Trigger {
+        Trigger::new().open(self.open).disabled(self.disabled)
+    }
+
+    /// A `Content` preset with this item's open state.
+    pub fn content(&self) -> Content {
+        Content::new().open(self.open)
+    }
+
+    /// `children`: a `Trigger` then a `Content`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "accordion-item"),
+            ("data-state", state(self.open)),
+            ("data-value", self.value.as_str()),
+        ];
+        if self.disabled {
+            d.push(("data-disabled", ""));
+        }
+        element("div", "cn-accordion-item", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `AccordionTrigger`: Radix's `<h3 data-slot="accordion-header">`
+/// around `<button data-slot="accordion-trigger">` with the chevron.
+#[derive(Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    open: bool,
+    disabled: bool,
+    heading: u8,
+}
+
+impl Default for Trigger {
+    fn default() -> Self {
+        Trigger { attrs: Attrs::default(), open: false, disabled: false, heading: 3 }
+    }
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// Matches the item's `.open()`.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Heading level of the header element, 1 to 6 (default 3, as Radix).
+    pub fn heading(mut self, level: u8) -> Self {
+        self.heading = level.clamp(1, 6);
+        self
+    }
+
+    /// `children` is the trigger's label (trusted HTML). Builders apply to the
+    /// `<button>`.
+    pub fn render(&self, children: &str) -> String {
+        let st = state(self.open);
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "button"),
+            ("data-slot", "accordion-trigger"),
+            ("aria-expanded", if self.open { "true" } else { "false" }),
+            ("data-state", st),
+        ];
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        let mut inner = String::from(children);
+        inner.push_str(&icon::chevron_down().class("cn-accordion-trigger-icon").render());
+        let button = element("button", "cn-accordion-trigger", &d, &self.attrs, &inner);
+        let tag = match self.heading {
+            1 => "h1",
+            2 => "h2",
+            4 => "h4",
+            5 => "h5",
+            6 => "h6",
+            _ => "h3",
+        };
+        let mut hd: Vec<(&str, &str)> = vec![("data-slot", "accordion-header"), ("data-state", st)];
+        if self.disabled {
+            hd.push(("data-disabled", ""));
+        }
+        element(tag, "cn-accordion-header", &hd, &Attrs::default(), &button)
+    }
+}
+
+/// shadcn `AccordionContent`: `<div role="region" data-slot="accordion-content">`
+/// with the padded inner `<div>`; `hidden="until-found"` while closed.
+/// As in shadcn, `.class()` goes on the inner `<div>`; `.id()` and other
+/// attributes go on the region.
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    open: bool,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// Matches the item's `.open()`.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut outer = Attrs::default();
+        let mut inner_attrs = Attrs::default();
+        for (name, value) in self.attrs.entries() {
+            if name == "class" {
+                inner_attrs.add_class(value);
+            } else {
+                outer.set(name, value);
+            }
+        }
+        let inner = element("div", "cn-accordion-content-inner", &[], &inner_attrs, children);
+        let mut d: Vec<(&str, &str)> = vec![("role", "region"), ("data-slot", "accordion-content"), ("data-state", state(self.open))];
+        if !self.open {
+            d.push(("hidden", "until-found"));
+        }
+        element("div", "cn-accordion-content", &d, &outer, &inner)
+    }
+}

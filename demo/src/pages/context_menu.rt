@@ -1,0 +1,139 @@
+//! Demo page for `castanet::context_menu`.
+
+use crate::shell::{example, section, Page};
+use castanet::context_menu::{
+    CheckboxItem, Content, ContextMenu, Group, Item, ItemVariant, Label, RadioGroup, RadioItem, Separator, Shortcut, Sub,
+    SubContent, SubTrigger, Trigger,
+};
+use castanet::item;
+use castanet::layout::Inline;
+use castanet::{icon, text};
+
+/// The dashed drop-zone look of shadcn's demo trigger
+/// (`flex h-[150px] w-[300px] items-center justify-center rounded-md border border-dashed text-sm`).
+const AREA: &str = "display:flex;height:150px;width:300px;align-items:center;justify-content:center;border-radius:calc(var(--radius) - 2px);border:1px dashed var(--border);font-size:0.875rem";
+
+fn item(label: &str, shortcut: &str) -> String {
+    let mut inner = text(label);
+    if !shortcut.is_empty() {
+        inner.push_str(&Shortcut::new().render(&text(shortcut)));
+    }
+    Item::new().inset(true).render(&inner)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn context-menu-demo.
+    let tools = Sub::new().render(
+        &[
+            SubTrigger::new().inset(true).id("sub-tools").render(&text("More Tools")),
+            SubContent::new().id("menu-tools").class("demo-w-48").render(
+                &[
+                    Item::new().render(&text("Save Page...")),
+                    Item::new().render(&text("Create Shortcut...")),
+                    Item::new().render(&text("Name Window...")),
+                    Separator::new().render(),
+                    Item::new().render(&text("Developer Tools")),
+                    Separator::new().render(),
+                    Item::new().variant(ItemVariant::Destructive).render(&text("Delete")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let content = Content::new().id("menu-demo").attr("style", "width:13rem").render(
+        &[
+            item("Back", "⌘["),
+            Item::new().inset(true).disabled(true).id("item-forward").render(&format!("{}{}", text("Forward"), Shortcut::new().render(&text("⌘]")))),
+            item("Reload", "⌘R"),
+            tools,
+            Separator::new().render(),
+            CheckboxItem::new().checked(true).id("check-bookmarks").render(&text("Show Bookmarks")),
+            CheckboxItem::new().id("check-urls").render(&text("Show Full URLs")),
+            Separator::new().render(),
+            RadioGroup::new().render(
+                &[
+                    Label::new().inset(true).render(&text("People")),
+                    RadioItem::new().value("pedro").checked(true).id("radio-pedro").render(&text("Pedro Duarte")),
+                    RadioItem::new().value("colm").id("radio-colm").render(&text("Colm Tuite")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let demo = ContextMenu::new().render(&[Trigger::new().id("area-demo").attr("style", AREA).render(&text("Right click here")), content].concat());
+    body.push_str(&section("Context Menu", &example("shortcuts, submenu, checkbox and radio items, disabled", &demo)));
+
+    // Icons and destructive, keyboard-focusable trigger.
+    let icons = ContextMenu::new().render(
+        &[
+            Trigger::new().id("area-icons").attr("tabindex", "0").attr("style", AREA).render(&text("Focus me, then Shift+F10")),
+            Content::new().id("menu-icons").class("demo-w-48").render(
+                &[
+                    Group::new().render(
+                        &[
+                            Item::new().id("item-new").render(&format!("{}{}", icon::plus().render(), text("New file"))),
+                            Item::new().render(&format!("{}{}", icon::search().render(), text("Find in folder"))),
+                            Item::new().href("#rename").render(&format!("{}{}", icon::arrow_right().render(), text("Open link"))),
+                        ]
+                        .concat(),
+                    ),
+                    Separator::new().render(),
+                    Item::new().variant(ItemVariant::Destructive).id("item-delete").render(&format!("{}{}", icon::x().render(), text("Delete"))),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let disabled = ContextMenu::new().render(
+        &[
+            Trigger::new().id("area-disabled").disabled(true).attr("style", AREA).render(&text("Disabled: native menu")),
+            Content::new().id("menu-disabled").render(&item("Never shown", "")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Variants",
+        &example(
+            "icons, link item, destructive; focusable trigger; disabled trigger",
+            &Inline::new().attr("data-castanet-align", "off").render(&[icons, disabled].concat()),
+        ),
+    ));
+
+    // Composition: a file list where each row has its own context menu.
+    let mut rows = String::new();
+    for (i, name) in ["report-q3.pdf", "roadmap.md", "logo.svg"].iter().enumerate() {
+        rows.push_str(&ContextMenu::new().render(
+            &[
+                Trigger::new().id(format!("row-{}", i)).attr("role", "listitem").attr("style", "display:block").render(
+                    &item::Item::new().size(item::Size::Sm).render(&format!(
+                        "{}{}",
+                        item::Content::new().render(&item::Title::new().render(&text(name))),
+                        item::Actions::new().render(&item::Description::new().render(&text("2 days ago")))
+                    )),
+                ),
+                Content::new().id(format!("menu-row-{}", i)).class("demo-w-48").render(
+                    &[
+                        Label::new().render(&text(name)),
+                        Separator::new().render(),
+                        Item::new().render(&format!("{}{}", text("Open"), Shortcut::new().render(&text("↵")))),
+                        Item::new().render(&format!("{}{}", text("Rename"), Shortcut::new().render(&text("F2")))),
+                        Item::new().render(&text("Duplicate")),
+                        Separator::new().render(),
+                        Item::new().variant(ItemVariant::Destructive).render(&format!("{}{}", text("Move to trash"), Shortcut::new().render(&text("⌫")))),
+                    ]
+                    .concat(),
+                ),
+            ]
+            .concat(),
+        ));
+    }
+    let list = item::Group::new().attr("style", "max-width:28rem;border:1px solid var(--border);border-radius:var(--radius)").render(&rows);
+    body.push_str(&section("Composition", &example("file list with a menu per row", &list)));
+
+    Page::new("Context Menu", "Displays a menu to the user — such as a set of actions or functions — triggered by a button.", body)
+}

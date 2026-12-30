@@ -1,0 +1,145 @@
+//! Demo page for `castanet::calendar`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::calendar::{CaptionLayout, Calendar, Date, Mode};
+use castanet::card;
+use castanet::field;
+use castanet::layout::Inline;
+use castanet::popover;
+use castanet::{icon, text, Align};
+
+/// A fixed "today" keeps the page (and its screenshots) the same every day.
+fn today() -> Date {
+    Date::new(2025, 6, 10)
+}
+
+fn d(m: u32, day: u32) -> Date {
+    Date::new(2025, m, day)
+}
+
+fn date_picker(id: &str, label: &str, placeholder: &str, cal: Calendar) -> String {
+    let out = format!("{}-label", id);
+    let trigger = popover::Trigger::new()
+        .apply(Button::new().variant(Variant::Outline).id(&format!("{}-trigger", id)).attr("style", "width:15rem;justify-content:space-between;font-weight:400"))
+        .render(&format!("<span id=\"{}\">{}</span>{}", out, text(placeholder), icon::chevron_down().render()));
+    let content = popover::Content::new()
+        .id(&format!("{}-content", id))
+        .align(Align::Start)
+        .render(&cal.id(id).output(&out).close_popover_on_select(true).render());
+    field::Field::new().attr("style", "width:auto").render(
+        &[
+            field::Label::new().for_id(&format!("{}-trigger", id)).render(&text(label)),
+            popover::Popover::new().render(&[trigger, content].concat()),
+        ]
+        .concat(),
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let single = Calendar::new().id("cal-single").mode(Mode::Single).today(today()).selected(d(6, 12)).name("date").render();
+    let no_selection = Calendar::new().id("cal-empty").today(today()).month(2025, 6).render();
+    body.push_str(&section(
+        "Calendar",
+        &Inline::new().align(castanet::layout::Align::Start).render(&[example("single (June 12 selected, today June 10)", &single), example("nothing selected", &no_selection)].concat()),
+    ));
+
+    let range = Calendar::new().id("cal-range").mode(Mode::Range).today(today()).month(2025, 6).range(d(6, 9), Some(d(6, 26))).number_of_months(2).name("stay").render();
+    let multiple = Calendar::new().id("cal-multiple").mode(Mode::Multiple).today(today()).selected_dates(&[d(6, 3), d(6, 4), d(6, 17)]).name("days").render();
+    body.push_str(&section("Modes", &[example("range, two months", &range), example("multiple", &multiple)].concat()));
+
+    let dropdown = |id: &str, layout: CaptionLayout| {
+        Calendar::new().id(id).today(today()).month(2025, 6).caption_layout(layout).start_month(2020, 1).end_month(2030, 12).render()
+    };
+    body.push_str(&section(
+        "Caption layout",
+        &Inline::new()
+            .align(castanet::layout::Align::Start)
+            .render(
+                &[
+                    example("dropdown", &dropdown("cal-dropdown", CaptionLayout::Dropdown)),
+                    example("dropdown months", &dropdown("cal-dropdown-months", CaptionLayout::DropdownMonths)),
+                    example("dropdown years", &dropdown("cal-dropdown-years", CaptionLayout::DropdownYears)),
+                ]
+                .concat(),
+            ),
+    ));
+
+    let outside = Calendar::new().id("cal-no-outside").today(today()).month(2025, 6).show_outside_days(false).render();
+    let weeks = Calendar::new().id("cal-week-numbers").today(today()).month(2025, 6).show_week_number(true).week_starts_on(1).render();
+    let fixed = Calendar::new().id("cal-fixed").today(today()).month(2025, 2).fixed_weeks(true).render();
+    let outline = Calendar::new().id("cal-outline").today(today()).month(2025, 6).button_variant(Variant::Outline).render();
+    body.push_str(&section(
+        "Options",
+        &Inline::new()
+            .align(castanet::layout::Align::Start)
+            .render(
+                &[
+                    example("outside days hidden", &outside),
+                    example("week numbers, Monday first", &weeks),
+                    example("fixed weeks (February)", &fixed),
+                    example("outline nav buttons", &outline),
+                ]
+                .concat(),
+            ),
+    ));
+
+    let disabled = Calendar::new()
+        .id("cal-disabled")
+        .today(today())
+        .month(2025, 6)
+        .disabled_weekdays(&[0, 6])
+        .disabled_dates(&[d(6, 18), d(6, 19)])
+        .render();
+    let bounded = Calendar::new()
+        .id("cal-bounded")
+        .today(today())
+        .month(2025, 6)
+        .disabled_before(d(6, 5))
+        .disabled_after(d(7, 20))
+        .start_month(2025, 6)
+        .end_month(2025, 7)
+        .render();
+    let required = Calendar::new().id("cal-required").today(today()).selected(d(6, 12)).required(true).render();
+    body.push_str(&section(
+        "States",
+        &Inline::new()
+            .align(castanet::layout::Align::Start)
+            .render(
+                &[
+                    example("weekends and June 18-19 disabled", &disabled),
+                    example("June 5 to July 20, months June-July", &bounded),
+                    example("required (can't unselect)", &required),
+                ]
+                .concat(),
+            ),
+    ));
+
+    let picker = date_picker("dp-single", "Date of birth", "Select date", Calendar::new().today(today()).month(2025, 6).caption_layout(CaptionLayout::Dropdown).name("dob"));
+    let range_picker = date_picker(
+        "dp-range",
+        "Stay",
+        "Pick a date range",
+        Calendar::new().mode(Mode::Range).today(today()).month(2025, 6).number_of_months(2).range(d(6, 20), Some(d(6, 24))),
+    );
+    let in_card = card::Card::new().attr("style", "width:fit-content").render(
+        &[
+            card::Header::new().render(&[card::Title::new().render(&text("Appointment")), card::Description::new().render(&text("Pick a day for your visit."))].concat()),
+            card::Content::new().render(&Calendar::new().id("cal-card").today(today()).selected(d(6, 13)).disabled_weekdays(&[0, 6]).render()),
+            card::Footer::new().render(&Button::new().attr("style", "width:100%").render(&text("Book"))),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Compositions",
+        &[
+            example("date picker (popover)", &Inline::new().align(castanet::layout::Align::End).render(&[picker, range_picker].concat())),
+            example("in a card", &in_card),
+        ]
+        .concat(),
+    ));
+
+    Page::new("Calendar", "A date field component that allows users to enter and edit date.", body)
+}

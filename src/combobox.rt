@@ -1,0 +1,781 @@
+//! Combobox: port of shadcn/ui `combobox` (new-york-v4), which is built on
+//! Base UI's Combobox (not Radix). Port path C: an input (or a button) with
+//! a `popover="manual"` listbox, driven by `js/combobox.js`: filtering as you
+//! type, keyboard highlight with `aria-activedescendant`, single or multiple
+//! selection, chips. Hidden `<input>`s carry the value for forms.
+//!
+//! shadcn → Castanet: `Combobox` → `combobox::Combobox`, `ComboboxInput` →
+//! `Input` (an input group with the trigger and optional clear buttons),
+//! `ComboboxContent` → `Content`, `ComboboxList` → `List`, `ComboboxItem` →
+//! `Item`, `ComboboxGroup` → `Group`, `ComboboxLabel` → `Label`,
+//! `ComboboxCollection` → `Collection`, `ComboboxEmpty` → `Empty`,
+//! `ComboboxSeparator` → `Separator`, `ComboboxChips` → `Chips`,
+//! `ComboboxChip` → `Chip`, `ComboboxChipsInput` → `ChipsInput`,
+//! `ComboboxTrigger` → `Trigger`, `ComboboxValue` → `Value`.
+//! `useComboboxAnchor` becomes `Content::anchor(id)`; Base UI's Portal and
+//! Positioner have no struct (the top layer is the portal; the script
+//! positions the content).
+//!
+//! ```ignore
+//! use castanet::{combobox as cb, text};
+//! cb::Combobox::new().name("framework").render(&[
+//!     cb::Input::new().placeholder("Select a framework").render(""),
+//!     cb::Content::new().render(&[
+//!         cb::Empty::new().render(&text("No items found.")),
+//!         cb::List::new().render(&[
+//!             cb::Item::new().value("next").render(&text("Next.js")),
+//!             cb::Item::new().value("svelte").render(&text("SvelteKit")),
+//!         ].concat()),
+//!     ].concat()),
+//! ].concat());
+//! ```
+//!
+//! Behaviour (JS): typing opens the list and filters it (case- and
+//! accent-insensitive "contains"); ↓ ↑ Home End move the highlight, Enter or
+//! a click selects, Esc closes, Tab and a pointer down outside close. In a
+//! single combobox the input shows the selected item's text; in a multiple
+//! one (`Combobox::multiple`) selecting toggles items, chips show them,
+//! Backspace in the empty input removes the last chip.
+//!
+//! Events (bubbling, on the `Combobox` root): `castanet:value-change` with
+//! `detail.value` (single: a string, `""` for none) and `detail.values` (an
+//! array); each hidden input fires `change`. On the content:
+//! `castanet:open` / `castanet:close`.
+
+use crate::button::{Button, Size as ButtonSize, Variant as ButtonVariant};
+use crate::core::{element, esc, void_element, Align, Attrs, Side};
+use crate::icon;
+
+/// shadcn `Combobox` (Base UI Root): `<div data-slot="combobox">` with
+/// `display: contents`, holding the value as hidden inputs.
+#[derive(Default, Clone, Debug)]
+pub struct Combobox {
+    attrs: Attrs,
+    name: Option<String>,
+    values: Vec<String>,
+    multiple: bool,
+    disabled: bool,
+    auto_highlight: bool,
+    form: Option<String>,
+}
+
+impl Combobox {
+    pub fn new() -> Self {
+        Combobox::default()
+    }
+
+    crate::common_builders!();
+
+    /// Form field name of the hidden input(s).
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// The selected value (Base UI `defaultValue`).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.values = vec![value.into()];
+        self
+    }
+
+    /// Selected values of a multiple combobox.
+    pub fn values(mut self, values: &[&str]) -> Self {
+        self.values = values.iter().map(|v| v.to_string()).collect();
+        self
+    }
+
+    /// Base UI `multiple`: items toggle and the list stays open.
+    pub fn multiple(mut self, multiple: bool) -> Self {
+        self.multiple = multiple;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Base UI `autoHighlight`: highlight the first match while typing.
+    pub fn auto_highlight(mut self, on: bool) -> Self {
+        self.auto_highlight = on;
+        self
+    }
+
+    /// The `form` attribute of the hidden inputs.
+    pub fn form(mut self, form_id: impl Into<String>) -> Self {
+        self.form = Some(form_id.into());
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "combobox")];
+        if self.multiple {
+            d.push(("data-multiple", ""));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+        }
+        if self.auto_highlight {
+            d.push(("data-auto-highlight", ""));
+        }
+        let mut inner = String::from(children);
+        for v in self.values.iter() {
+            inner.push_str(&hidden_input(self.name.as_deref(), v, self.form.as_deref()));
+        }
+        // A template for the inputs the script adds as the value changes.
+        inner.push_str("<template data-slot=\"combobox-value-template\">");
+        inner.push_str(&hidden_input(self.name.as_deref(), "", self.form.as_deref()));
+        inner.push_str("</template>");
+        element("div", "cn-combobox", &d, &self.attrs, &inner)
+    }
+}
+
+fn hidden_input(name: Option<&str>, value: &str, form: Option<&str>) -> String {
+    let mut a = Attrs::new();
+    a.set("type", "hidden");
+    if let Some(n) = name {
+        a.set("name", n);
+    }
+    a.set("value", value);
+    if let Some(f) = form {
+        a.set("form", f);
+    }
+    a.set("data-slot", "combobox-hidden-input");
+    void_element("input", "", &[], &a)
+}
+
+// `size(16)` = shadcn's `className="size-4"`: its "size-" class opts out of the buttons' default icon size.
+fn trigger_icon() -> String {
+    icon::chevron_down().size(16).class("cn-combobox-trigger-icon").attr("data-slot", "combobox-trigger-icon").render()
+}
+
+fn input_group_button(slot: &str, class: &str, label: &str, disabled: bool, icon_html: &str) -> String {
+    Button::new()
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::IconXs)
+        .class(format!("cn-combobox-input-button {}", class))
+        .attr("data-slot", slot)
+        .attr("tabindex", "-1")
+        .aria("label", label)
+        .disabled(disabled)
+        .render(icon_html)
+}
+
+/// shadcn `ComboboxInput`: an input group (`data-slot="input-group"`) with
+/// the `<input role="combobox">`, the trigger button and optionally a clear
+/// button. Builders apply to the `<input>`; `.group_class()` styles the group.
+#[derive(Clone, Debug)]
+pub struct Input {
+    attrs: Attrs,
+    group_classes: Vec<String>,
+    disabled: bool,
+    invalid: bool,
+    show_trigger: bool,
+    show_clear: bool,
+    trigger_label: String,
+    clear_label: String,
+}
+
+impl Default for Input {
+    fn default() -> Self {
+        Input {
+            attrs: Attrs::default(),
+            group_classes: Vec::new(),
+            disabled: false,
+            invalid: false,
+            show_trigger: true,
+            show_clear: false,
+            trigger_label: "Open".to_string(),
+            clear_label: "Clear".to_string(),
+        }
+    }
+}
+
+impl Input {
+    pub fn new() -> Self {
+        Input::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn placeholder(self, text: impl Into<String>) -> Self {
+        self.attr("placeholder", text)
+    }
+
+    /// Classes on the input group (shadcn's `className`).
+    pub fn group_class(mut self, class: impl Into<String>) -> Self {
+        self.group_classes.push(class.into());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `aria-invalid="true"` on the input: the group's destructive border and ring.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// Default `true` (shadcn `showTrigger`): the chevron button.
+    pub fn show_trigger(mut self, show: bool) -> Self {
+        self.show_trigger = show;
+        self
+    }
+
+    /// Default `false` (shadcn `showClear`): an X button that clears the value
+    /// (it replaces the chevron while shown).
+    pub fn show_clear(mut self, show: bool) -> Self {
+        self.show_clear = show;
+        self
+    }
+
+    /// `aria-label` of the chevron button (default "Open"); plain text.
+    pub fn trigger_label(mut self, label: impl Into<String>) -> Self {
+        self.trigger_label = label.into();
+        self
+    }
+
+    /// `aria-label` of the clear button (default "Clear"); plain text.
+    pub fn clear_label(mut self, label: impl Into<String>) -> Self {
+        self.clear_label = label.into();
+        self
+    }
+
+    /// `children` (trusted HTML) go at the end of the group, as in shadcn.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "text"),
+            ("data-slot", "input-group-control"),
+            ("data-combobox-input", ""),
+            ("role", "combobox"),
+            ("aria-autocomplete", "list"),
+            ("aria-expanded", "false"),
+            ("aria-haspopup", "listbox"),
+            ("autocomplete", "off"),
+        ];
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        if self.invalid {
+            d.push(("aria-invalid", "true"));
+        }
+        let mut inner = void_element("input", "cn-input cn-combobox-control", &d, &self.attrs);
+        let mut addon = String::new();
+        if self.show_trigger {
+            addon.push_str(&input_group_button("input-group-button", "cn-combobox-input-trigger", &self.trigger_label, self.disabled, &trigger_icon()));
+        }
+        if self.show_clear {
+            addon.push_str(&input_group_button("combobox-clear", "cn-combobox-clear", &self.clear_label, self.disabled, &icon::x().class("cn-combobox-clear-icon").render()));
+        }
+        if !addon.is_empty() {
+            inner.push_str("<div class=\"cn-combobox-addon\" role=\"group\" data-slot=\"input-group-addon\" data-align=\"inline-end\">");
+            inner.push_str(&addon);
+            inner.push_str("</div>");
+        }
+        inner.push_str(children);
+        let mut group = Attrs::new();
+        for c in self.group_classes.iter() {
+            group.add_class(c.as_str());
+        }
+        let mut gd: Vec<(&str, &str)> = vec![("data-slot", "input-group"), ("role", "group")];
+        if self.disabled {
+            gd.push(("data-disabled", "true"));
+        }
+        element("div", "cn-combobox-input group/input-group", &gd, &group, &inner)
+    }
+}
+
+/// shadcn `ComboboxContent` (Base UI Popup): `<div popover="manual">`.
+#[derive(Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    side: Side,
+    align: Align,
+    side_offset: i32,
+    align_offset: i32,
+    anchor: Option<String>,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content { attrs: Attrs::default(), side: Side::Bottom, align: Align::Start, side_offset: 6, align_offset: 0, anchor: None }
+    }
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// Default bottom (flips when there's no room).
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// Default start.
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Default 6 (px).
+    pub fn side_offset(mut self, px: i32) -> Self {
+        self.side_offset = px;
+        self
+    }
+
+    pub fn align_offset(mut self, px: i32) -> Self {
+        self.align_offset = px;
+        self
+    }
+
+    /// shadcn's `anchor` (`useComboboxAnchor`): the id of the element to
+    /// position against, normally the `Chips`; sets `data-chips="true"`.
+    /// An empty id means "the `Chips` of this combobox".
+    pub fn anchor(mut self, id: impl Into<String>) -> Self {
+        self.anchor = Some(id.into());
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let so = self.side_offset.to_string();
+        let ao = self.align_offset.to_string();
+        let anchor = self.anchor.clone().unwrap_or_default();
+        let mut d: Vec<(&str, &str)> = vec![
+            ("popover", "manual"),
+            ("data-slot", "combobox-content"),
+            ("data-chips", if self.anchor.is_some() { "true" } else { "false" }),
+            ("data-closed", ""),
+            ("data-side", self.side.as_str()),
+            ("data-align", self.align.as_str()),
+            ("data-side-offset", so.as_str()),
+            ("data-align-offset", ao.as_str()),
+        ];
+        if self.anchor.is_some() {
+            d.push(("data-anchor", anchor.as_str()));
+        }
+        element("div", "cn-combobox-content group/combobox-content", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `ComboboxList`: `role="listbox"`.
+#[derive(Default, Clone, Debug)]
+pub struct List {
+    attrs: Attrs,
+}
+
+impl List {
+    pub fn new() -> Self {
+        List::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-combobox-list", &[("role", "listbox"), ("tabindex", "-1"), ("data-slot", "combobox-list")], &self.attrs, children)
+    }
+}
+
+/// shadcn `ComboboxItem`: `<div role="option">` with the check indicator.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    value: String,
+    label: Option<String>,
+    disabled: bool,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    /// The value submitted and reported (`data-value`).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    /// The text put in the input / chip / value when selected (default: the
+    /// item's text). Also what filtering matches.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let label = self.label.clone().unwrap_or_default();
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "option"),
+            ("aria-selected", "false"),
+            ("tabindex", "-1"),
+            ("data-slot", "combobox-item"),
+            ("data-value", self.value.as_str()),
+        ];
+        if self.label.is_some() {
+            d.push(("data-label", label.as_str()));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        let mut inner = String::from(children);
+        inner.push_str("<span class=\"cn-combobox-item-indicator\" data-slot=\"combobox-item-indicator\">");
+        inner.push_str(&icon::check().size(16).class("cn-combobox-item-check").render());
+        inner.push_str("</span>");
+        element("div", "cn-combobox-item", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `ComboboxGroup`: `role="group"`, labelled by its `Label`.
+#[derive(Default, Clone, Debug)]
+pub struct Group {
+    attrs: Attrs,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Group::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-combobox-group", &[("role", "group"), ("data-slot", "combobox-group")], &self.attrs, children)
+    }
+}
+
+/// shadcn `ComboboxLabel` (Base UI GroupLabel).
+#[derive(Default, Clone, Debug)]
+pub struct Label {
+    attrs: Attrs,
+}
+
+impl Label {
+    pub fn new() -> Self {
+        Label::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-combobox-label", &[("data-slot", "combobox-label")], &self.attrs, children)
+    }
+}
+
+/// shadcn `ComboboxCollection`: groups items (Base UI renders them from
+/// data); here a `display: contents` wrapper.
+#[derive(Default, Clone, Debug)]
+pub struct Collection {
+    attrs: Attrs,
+}
+
+impl Collection {
+    pub fn new() -> Self {
+        Collection::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-combobox-collection", &[("role", "presentation"), ("data-slot", "combobox-collection")], &self.attrs, children)
+    }
+}
+
+/// shadcn `ComboboxEmpty`: shown while nothing matches.
+#[derive(Default, Clone, Debug)]
+pub struct Empty {
+    attrs: Attrs,
+}
+
+impl Empty {
+    pub fn new() -> Self {
+        Empty::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-combobox-empty", &[("role", "status"), ("data-slot", "combobox-empty")], &self.attrs, children)
+    }
+}
+
+/// shadcn `ComboboxSeparator`.
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    /// No children.
+    pub fn render(&self) -> String {
+        element("div", "cn-combobox-separator", &[("role", "separator"), ("data-slot", "combobox-separator")], &self.attrs, "")
+    }
+}
+
+/// shadcn `ComboboxChips`: the box holding the `Chip`s and the `ChipsInput`
+/// of a multiple combobox. The script adds and removes chips as the value
+/// changes (from a template of `Chip`).
+#[derive(Clone, Debug)]
+pub struct Chips {
+    attrs: Attrs,
+    remove_label: String,
+}
+
+impl Default for Chips {
+    fn default() -> Self {
+        Chips { attrs: Attrs::default(), remove_label: "Remove".to_string() }
+    }
+}
+
+impl Chips {
+    pub fn new() -> Self {
+        Chips::default()
+    }
+
+    crate::common_builders!();
+
+    /// `aria-label` of the chips' remove buttons the script adds (default "Remove").
+    pub fn remove_label(mut self, label: impl Into<String>) -> Self {
+        self.remove_label = label.into();
+        self
+    }
+
+    /// `children`: initial `Chip`s (optional; the script creates missing
+    /// ones from the selected values) and the `ChipsInput`.
+    pub fn render(&self, children: &str) -> String {
+        let mut inner = String::from(children);
+        inner.push_str("<template data-slot=\"combobox-chip-template\">");
+        inner.push_str(&Chip::new().remove_label(self.remove_label.clone()).render(""));
+        inner.push_str("</template>");
+        element("div", "cn-combobox-chips", &[("data-slot", "combobox-chips")], &self.attrs, &inner)
+    }
+}
+
+/// shadcn `ComboboxChip`: one selected value, with a remove button.
+#[derive(Clone, Debug)]
+pub struct Chip {
+    attrs: Attrs,
+    value: Option<String>,
+    show_remove: bool,
+    remove_label: String,
+}
+
+impl Default for Chip {
+    fn default() -> Self {
+        Chip { attrs: Attrs::default(), value: None, show_remove: true, remove_label: "Remove".to_string() }
+    }
+}
+
+impl Chip {
+    pub fn new() -> Self {
+        Chip::default()
+    }
+
+    crate::common_builders!();
+
+    /// The item value this chip stands for (`data-value`).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    /// Default `true` (shadcn `showRemove`).
+    pub fn show_remove(mut self, show: bool) -> Self {
+        self.show_remove = show;
+        self
+    }
+
+    /// `aria-label` of the remove button (default "Remove"); plain text.
+    pub fn remove_label(mut self, label: impl Into<String>) -> Self {
+        self.remove_label = label.into();
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let value = self.value.clone().unwrap_or_default();
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "combobox-chip")];
+        if self.value.is_some() {
+            d.push(("data-value", value.as_str()));
+        }
+        let mut inner = String::from("<span data-slot=\"combobox-chip-text\">");
+        inner.push_str(children);
+        inner.push_str("</span>");
+        if self.show_remove {
+            inner.push_str(
+                &Button::new()
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::IconXs)
+                    .class("cn-combobox-chip-remove")
+                    .attr("data-slot", "combobox-chip-remove")
+                    .attr("tabindex", "-1")
+                    .aria("label", self.remove_label.as_str())
+                    .render(&icon::x().class("cn-combobox-chip-remove-icon").render()),
+            );
+        }
+        element("div", "cn-combobox-chip", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `ComboboxChipsInput`: the `<input role="combobox">` inside `Chips`.
+#[derive(Default, Clone, Debug)]
+pub struct ChipsInput {
+    attrs: Attrs,
+    disabled: bool,
+}
+
+impl ChipsInput {
+    pub fn new() -> Self {
+        ChipsInput::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn placeholder(self, text: impl Into<String>) -> Self {
+        self.attr("placeholder", text)
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "text"),
+            ("data-slot", "combobox-chip-input"),
+            ("data-combobox-input", ""),
+            ("role", "combobox"),
+            ("aria-autocomplete", "list"),
+            ("aria-expanded", "false"),
+            ("aria-haspopup", "listbox"),
+            ("autocomplete", "off"),
+        ];
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        void_element("input", "cn-combobox-chip-input", &d, &self.attrs)
+    }
+}
+
+const TRIGGER_BEHAVIOUR: [(&str, &str); 4] = [
+    ("data-slot", "combobox-trigger"),
+    ("aria-haspopup", "listbox"),
+    ("aria-expanded", "false"),
+    ("data-combobox-trigger", ""),
+];
+
+/// shadcn `ComboboxTrigger`: a button that opens the list (put an `Input`
+/// inside the `Content` to search). Ends with a chevron.
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    button: Option<Button>,
+    disabled: bool,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// shadcn's `render={<Button …/>}`: render as this button (it keeps its
+    /// variant and size; `data-slot` becomes `combobox-trigger`).
+    pub fn button(mut self, button: Button) -> Self {
+        self.button = Some(button);
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The trigger behaviour on any button (no chevron added).
+    pub fn apply(&self, button: Button) -> Button {
+        let mut b = button;
+        for pair in TRIGGER_BEHAVIOUR.iter() {
+            b = b.attr(pair.0, pair.1);
+        }
+        if self.disabled {
+            b = b.disabled(true);
+        }
+        for (name, value) in self.attrs.entries() {
+            b = b.attr(name, value);
+        }
+        b
+    }
+
+    /// `children` (trusted HTML, often a `Value`) followed by the chevron.
+    pub fn render(&self, children: &str) -> String {
+        let mut inner = String::from(children);
+        inner.push_str(&trigger_icon());
+        match &self.button {
+            Some(b) => self.apply(b.clone().class("cn-combobox-trigger")).render(&inner),
+            None => {
+                let mut d: Vec<(&str, &str)> = vec![("type", "button")];
+                for pair in TRIGGER_BEHAVIOUR.iter() {
+                    d.push(*pair);
+                }
+                if self.disabled {
+                    d.push(("disabled", ""));
+                }
+                element("button", "cn-combobox-trigger", &d, &self.attrs, &inner)
+            }
+        }
+    }
+}
+
+/// shadcn `ComboboxValue`: the selected item's text, or the placeholder.
+#[derive(Default, Clone, Debug)]
+pub struct Value {
+    attrs: Attrs,
+    placeholder: String,
+}
+
+impl Value {
+    pub fn new() -> Self {
+        Value::default()
+    }
+
+    crate::common_builders!();
+
+    /// Shown while nothing is selected (plain text).
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.placeholder = text.into();
+        self
+    }
+
+    /// `children` (trusted HTML): what to show before the script runs, or `""`.
+    pub fn render(&self, children: &str) -> String {
+        let shown = if children.is_empty() { esc(&self.placeholder) } else { children.to_string() };
+        element(
+            "span",
+            "cn-combobox-value",
+            &[("data-slot", "combobox-value"), ("data-placeholder-text", self.placeholder.as_str())],
+            &self.attrs,
+            &shown,
+        )
+    }
+}

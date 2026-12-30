@@ -1,0 +1,117 @@
+//! Demo page for `castanet::toggle_group`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant as ButtonVariant};
+use castanet::icon::{self, Icon};
+use castanet::input::Input;
+use castanet::layout::{Inline, Toolbar};
+use castanet::text;
+use castanet::toggle::{Size, Variant};
+use castanet::toggle_group::{Kind, ToggleGroup};
+
+
+fn ic(name: &str, paths: &str) -> String {
+    Icon::lucide(name, paths).render()
+}
+
+/// Bold / italic / underline items for group `g`; `id` prefixes the item ids.
+fn format_items(g: &ToggleGroup, id: &str, pressed: &[&str]) -> String {
+    [("bold", icon::BOLD), ("italic", icon::ITALIC), ("strikethrough", icon::UNDERLINE)]
+        .iter()
+        .map(|(value, paths)| {
+            g.item()
+                .id(format!("{}-{}", id, value))
+                .value(*value)
+                .pressed(pressed.contains(value))
+                .aria("label", &format!("Toggle {}", value))
+                .render(&ic(value, paths))
+        })
+        .collect()
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn toggle-group-demo: multiple, outline.
+    let demo = ToggleGroup::new().id("tg-demo").kind(Kind::Multiple).variant(Variant::Outline);
+    body.push_str(&section("Demo", &example("multiple outline", &demo.render(&format_items(&demo, "tg-demo", &[])))));
+
+    let single = ToggleGroup::new().id("tg-single").kind(Kind::Single);
+    let multiple = ToggleGroup::new().id("tg-multiple").kind(Kind::Multiple);
+    let outline = ToggleGroup::new().id("tg-outline").kind(Kind::Single).variant(Variant::Outline);
+    body.push_str(&section(
+        "Type and variant",
+        &[
+            example("single", &single.render(&format_items(&single, "tg-single", &["italic"]))),
+            example("multiple", &multiple.render(&format_items(&multiple, "tg-multiple", &["bold", "italic"]))),
+            example("single outline", &outline.render(&format_items(&outline, "tg-outline", &["bold"]))),
+        ]
+        .concat(),
+    ));
+
+    let mut sizes = String::new();
+    for v in Variant::ALL.iter() {
+        let mut row = String::new();
+        for s in Size::ALL.iter() {
+            let g = ToggleGroup::new().kind(Kind::Single).variant(*v).size(*s).attr("data-demo-size", s.as_str());
+            row.push_str(&g.render(&format_items(&g, &format!("tg-{}-{}", v.as_str(), s.as_str()), &["bold"])));
+        }
+        sizes.push_str(&Inline::new().gap(castanet::layout::Gap::Lg).attr("data-castanet-align", "off").render(&row));
+    }
+    body.push_str(&section("Sizes", &example("every variant and size", &sizes)));
+
+    let spaced = ToggleGroup::new().id("tg-spacing").kind(Kind::Single).variant(Variant::Outline).spacing(2).size(Size::Sm);
+    let spaced_default = ToggleGroup::new().id("tg-spacing-default").kind(Kind::Multiple).spacing(1);
+    body.push_str(&section(
+        "Spacing",
+        &[
+            example("spacing 2 outline sm", &spaced.render(&format_items(&spaced, "tg-spacing", &["italic"]))),
+            example("spacing 1", &spaced_default.render(&format_items(&spaced_default, "tg-spacing-default", &[]))),
+        ]
+        .concat(),
+    ));
+
+    let disabled = ToggleGroup::new().id("tg-disabled").kind(Kind::Multiple).disabled(true);
+    let one_disabled = ToggleGroup::new().id("tg-one-disabled").kind(Kind::Single).variant(Variant::Outline);
+    let items = [
+        one_disabled.item().id("tg-one-disabled-a").value("a").aria("label", "Left").render(&text("Left")),
+        one_disabled.item().id("tg-one-disabled-b").value("b").disabled(true).render(&text("Center")),
+        one_disabled.item().id("tg-one-disabled-c").value("c").render(&text("Right")),
+    ]
+    .concat();
+    let vertical = ToggleGroup::new()
+        .id("tg-vertical")
+        .kind(Kind::Single)
+        .variant(Variant::Outline)
+        .spacing(1)
+        .orientation(castanet::Orientation::Vertical)
+        .attr("style", "--gap: 1; flex-direction: column");
+    body.push_str(&section(
+        "States",
+        &[
+            example("disabled", &disabled.render(&format_items(&disabled, "tg-disabled", &["bold"]))),
+            example("one item disabled", &one_disabled.render(&items)),
+            example("vertical", &vertical.render(&format_items(&vertical, "tg-vertical", &["bold"]))),
+        ]
+        .concat(),
+    ));
+
+    // A data-table toolbar: search, view switcher and an action, aligned on one line.
+    let view = ToggleGroup::new().id("tg-view").kind(Kind::Single).variant(Variant::Outline).name("view");
+    let view_items = [
+        view.item().id("tg-view-list").value("list").pressed(true).aria("label", "List view").render(&ic("list", icon::LIST)),
+        view.item().id("tg-view-grid").value("grid").aria("label", "Grid view").render(&ic("layout-grid", icon::LAYOUT_GRID)),
+    ]
+    .concat();
+    let toolbar = Toolbar::new().render(
+        &[
+            Input::new().placeholder("Filter tasks...").aria("label", "Filter tasks").attr("style", "width: 16rem").render(),
+            view.render(&view_items),
+            Button::new().variant(ButtonVariant::Outline).render(&text("Export")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Composition", &example("table toolbar", &format!("<form id=\"tg-form\">{}</form>", toolbar))));
+
+    Page::new("Toggle Group", "A set of two-state buttons that can be toggled on or off.", body)
+}

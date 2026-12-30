@@ -1,0 +1,24 @@
+//! Unit tests for `castanet::checkbox`.
+
+use crate::t::T;
+use castanet::checkbox::Checkbox;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "default",
+        &Checkbox::new().render(),
+        "<input class=\"cn-checkbox peer\" type=\"checkbox\" role=\"checkbox\" data-slot=\"checkbox\" data-state=\"unchecked\">",
+    );
+    t.eq(
+        "checked, named, required, invalid",
+        &Checkbox::new().id("terms").name("terms").value("yes").checked(true).required(true).invalid(true).render(),
+        "<input id=\"terms\" class=\"cn-checkbox peer\" type=\"checkbox\" role=\"checkbox\" data-slot=\"checkbox\" data-state=\"checked\" checked=\"\" required=\"\" aria-invalid=\"true\" name=\"terms\" value=\"yes\">",
+    );
+    let ind = Checkbox::new().indeterminate(true).checked(true).render();
+    t.contains("indeterminate state", &ind, "data-state=\"indeterminate\"");
+    t.lacks("indeterminate is not checked", &ind, "checked=\"\"");
+    let dis = Checkbox::new().disabled(true).render();
+    t.contains("disabled", &dis, " disabled=\"\"");
+    t.contains("disabled data attr", &dis, " data-disabled=\"\"");
+    t.contains("escapes", &Checkbox::new().aria("label", "<x>").render(), "aria-label=\"&lt;x&gt;\"");
+}

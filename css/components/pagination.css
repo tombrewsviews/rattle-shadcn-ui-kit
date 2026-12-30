@@ -1,0 +1,43 @@
+/* Pagination: class strings verbatim from shadcn/ui new-york-v4 ui/pagination.tsx.
+   PaginationLink is an <a> with buttonVariants: the markup carries `cn-button` plus
+   data-variant (outline when active, ghost otherwise) and data-size, so button.css styles it. */
+
+.cn-pagination {
+  @apply mx-auto flex w-full justify-center;
+}
+
+.cn-pagination-content {
+  @apply flex flex-row items-center gap-1;
+}
+
+/* PaginationPrevious / PaginationNext className, merged after buttonVariants upstream.
+   tailwind-merge drops the size's px-4 / gap-2 but keeps its has-[>svg]:px-3 (another variant), so
+   upstream's cascade is px-2.5 < has-[>svg]:px-3 < sm:pl-2.5 (sm:pr-2.5): 12px below sm, then 10px
+   on the chevron side. The doubled class outranks `.cn-button[data-size]` (gap-1), and px-2.5
+   still loses to `.cn-button[data-size="default"]:has(>svg)`, as upstream. */
+.cn-pagination-link.cn-pagination-previous {
+  @apply gap-1 px-2.5 sm:pl-2.5;
+}
+.cn-pagination-link.cn-pagination-next {
+  @apply gap-1 px-2.5 sm:pr-2.5;
+}
+/* Castanet: the sm: padding again, above the has-[>svg]:px-3 rule's specificity, so it wins at sm
+   as the later utility does upstream. */
+.cn-pagination-link.cn-pagination-previous:has(> svg) {
+  @apply sm:pl-2.5;
+}
+.cn-pagination-link.cn-pagination-next:has(> svg) {
+  @apply sm:pr-2.5;
+}
+/* <span className="hidden sm:block">Previous|Next</span> */
+.cn-pagination-label {
+  @apply hidden sm:block;
+}
+
+.cn-pagination-ellipsis {
+  @apply flex size-9 items-center justify-center;
+}
+/* <MoreHorizontalIcon className="size-4" /> */
+.cn-pagination-ellipsis-icon {
+  @apply size-4;
+}

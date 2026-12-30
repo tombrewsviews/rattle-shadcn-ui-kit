@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Runs the Rattle compiler (x86-64 Linux only) inside an amd64 Docker container,
+# with the castanet crate linked in.
+#
+#   scripts/rattle check               compile the library and run the Rust unit tests (tests/unit)
+#   scripts/rattle build-demo [OUT]    compile demo/ and write the demo pages to OUT (default demo/out)
+#   scripts/rattle link NAME ROOT OUT  compile your program ROOT linked against castanet, writing
+#                                      the executable to OUT. ROOT and OUT are relative to the
+#                                      current folder (your app), which is mounted at /app; run it
+#                                      from your app: /path/to/castanet-ui/scripts/rattle link app src/main.rt build/app
+#   scripts/rattle exec ARGS...        run the raw `rattle` compiler with ARGS
+#
+# Environment:
+#   RATTLE_TOOLCHAIN  (required) the prebuilt toolchain folder, the one holding bin/rattle and
+#                     toolchain/steps/layout (e.g. .../rattle-x86_64-linux)
+#   RATTLE_IMAGE      Docker image to run in (default debian:trixie-slim)
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+if [ -z "${RATTLE_TOOLCHAIN:-}" ]; then
+  echo "scripts/rattle: RATTLE_TOOLCHAIN is not set." >&2
+  echo "  Point it at the prebuilt Rattle toolchain folder (the one containing bin/rattle)," >&2
+  echo "  e.g.  export RATTLE_TOOLCHAIN=\$HOME/.rattle/rattle-x86_64-linux" >&2
+  exit 2
+fi
+toolchain=$(cd "$RATTLE_TOOLCHAIN" 2>/dev/null && pwd) || {
+  echo "scripts/rattle: RATTLE_TOOLCHAIN=$RATTLE_TOOLCHAIN is not a folder" >&2
+  exit 2
+}
+[ -x "$toolchain/bin/rattle" ] && [ -f "$toolchain/toolchain/steps/layout" ] || {
+  echo "scripts/rattle: $toolchain has no bin/rattle or toolchain/steps/layout" >&2
+  exit 2
+}
+command -v docker >/dev/null || { echo "scripts/rattle: docker is required" >&2; exit 2; }
+
+image=${RATTLE_IMAGE:-debian:trixie-slim}
+layout=$toolchain/toolchain/steps/layout
+bin_dir=$(sed -n 's/^BIN=//p' "$layout")
+library=$(sed -n 's/^LIBRARY=//p' "$layout")
+deps=$(sed -n 's/^DEPS=//p' "$layout")
+lib=/opt/rattle/toolchain/root/$bin_dir/library
+
+user=()
+if [ "$(uname -s)" = Linux ]; then
+  user=(--user "$(id -u):$(id -g)" -e HOME=/tmp)
+fi
+
+# docker_sh SCRIPT ARGS...: run a POSIX sh script in the container, castanet-ui mounted at /work
+# (plus whatever `mounts` adds, e.g. the app folder at /app).
+mounts=()
+workdir=/work
+docker_sh() {
+  local script=$1
+  shift
+  docker run --rm --init --platform linux/amd64 \
+    -v "$toolchain":/opt/rattle:ro \
+    -v "$root":/work \
+    ${mounts[@]+"${mounts[@]}"} \
+    -w "$workdir" \
+    ${user[@]+"${user[@]}"} \
+    "$image" sh -c "$script" castanet "$@"
+}
+
+# link_args NAME ROOT OUT: the `rattle build` arguments for a program linked with castanet.
+link_args() {
+  local name=$1 crate_root=$2 out=$3 it
+  args=(build --unproved --crate-name "$name" --output "$out" --library-crates "$library")
+  for it in ${library//,/ }; do
+    args+=("$it=$lib/$it/$it.rti")
+  done
+  args+=("castanet=/work/src/lib.rt,$deps" "$name=$crate_root,$deps,castanet")
+}
+
+ensure_assets() {
+  [ -f "$root/src/assets/castanet.css" ] && [ -f "$root/src/assets/castanet.js" ] || {
+    echo "scripts/rattle: src/assets/castanet.{css,js} missing; run scripts/build-css and scripts/build-js" >&2
+    exit 2
+  }
+}
+
+cmd=${1:-}
+shift || true
+case $cmd in
+  check)
+    ensure_assets
+    mkdir -p "$root/tests/unit/build"
+    # A per-run executable name, so parallel runs don't overwrite each other's binary.
+    bin=tests/unit/build/castanet_unit.$$
+    trap 'rm -f "$root/$bin"' EXIT
+    link_args castanet_unit /work/tests/unit/src/main.rt "/work/$bin"
+    docker_sh 'bin=$1; shift; /opt/rattle/bin/rattle "$@" && "/work/$bin"' "$bin" "${args[@]}"
+    ;;
+  build-demo)
+    ensure_assets
+    out=${1:-demo/out}
+    case $out in /* | *..*) echo "scripts/rattle: OUT must be a path inside castanet-ui, e.g. demo/out-mine" >&2; exit 2 ;; esac
+    mkdir -p "$root/demo/build" "$root/$out"
+    bin=demo/build/castanet_demo.$$
+    trap 'rm -f "$root/$bin"' EXIT
+    link_args castanet_demo /work/demo/src/main.rt "/work/$bin"
+    docker_sh 'bin=$1; out=$2; shift 2; /opt/rattle/bin/rattle "$@" && "/work/$bin" "/work/$out"' "$bin" "$out" "${args[@]}"
+    ;;
+  link)
+    [ $# = 3 ] || { echo "usage: scripts/rattle link NAME ROOT OUT (ROOT and OUT relative to the current folder)" >&2; exit 2; }
+    ensure_assets
+    for p in "$2" "$3"; do
+      case $p in /* | *..*) echo "scripts/rattle link: $p must be a relative path inside the current folder (run it from your app)" >&2; exit 2 ;; esac
+    done
+    app=$(pwd)
+    [ -f "$app/$2" ] || { echo "scripts/rattle link: no file $app/$2" >&2; exit 2; }
+    mkdir -p "$app/$(dirname "$3")"
+    mounts=(-v "$app":/app)
+    workdir=/app
+    link_args "$1" "/app/$2" "/app/$3"
+    docker_sh '/opt/rattle/bin/rattle "$@"' "${args[@]}"
+    ;;
+  exec)
+    docker_sh '/opt/rattle/bin/rattle "$@"' "$@"
+    ;;
+  *)
+    echo "usage: scripts/rattle check | build-demo [OUT] | link NAME ROOT OUT | exec ARGS..." >&2
+    exit 2
+    ;;
+esac

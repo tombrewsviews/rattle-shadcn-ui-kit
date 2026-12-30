@@ -1,0 +1,262 @@
+//! Demo page for `castanet::sidebar`.
+//!
+//! Every example is an app shell in a fixed-height frame. The frame has `transform`, so the
+//! sidebar's `position: fixed` container is placed relative to the frame instead of the window
+//! (shadcn's docs use iframes for the same reason).
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size, Variant as ButtonVariant};
+use castanet::collapsible as co;
+use castanet::dropdown_menu as dm;
+use castanet::icon::{self, Icon};
+use castanet::input::Input;
+use castanet::layout::Toolbar;
+use castanet::sidebar::*;
+use castanet::{text, Align, Side as MenuSide};
+
+
+fn ic(name: &str, paths: &str) -> String {
+    Icon::lucide(name, paths).render()
+}
+fn label(s: &str) -> String {
+    format!("<span>{}</span>", text(s))
+}
+
+// The frame for one shell (see the module doc).
+fn frame(id: &str, html: &str) -> String {
+    format!(
+        "<div id=\"{}\" style=\"position: relative; transform: translateZ(0); height: 40rem; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius)\">{}</div>",
+        id, html
+    )
+}
+const FILL: &str = "min-height: 0; height: 100%";
+
+fn nav_items(prefix: &str, active: &str) -> String {
+    [
+        ("Home", "house", icon::HOUSE, ""),
+        ("Inbox", "inbox", icon::INBOX, "24"),
+        ("Calendar", "calendar", castanet::icon::CALENDAR, ""),
+        ("Search", "search", castanet::icon::SEARCH, ""),
+        ("Settings", "settings", icon::SETTINGS, ""),
+    ]
+    .iter()
+    .map(|(title, name, paths, badge)| {
+        let mut inner = MenuButton::new()
+            .id(format!("{}-{}", prefix, name))
+            .href(format!("#{}", name))
+            .active(*title == active)
+            .tooltip(*title)
+            .render(&format!("{}{}", ic(name, paths), label(title)));
+        if !badge.is_empty() {
+            inner.push_str(&MenuBadge::new().render(&text(badge)));
+        }
+        MenuItem::new().render(&inner)
+    })
+    .collect()
+}
+
+fn group(label_text: &str, menu: &str) -> String {
+    Group::new().render(&[GroupLabel::new().render(&text(label_text)), GroupContent::new().render(&Menu::new().render(menu))].concat())
+}
+
+fn team_switcher(prefix: &str) -> String {
+    let logo = "<div style=\"display: flex; aspect-ratio: 1 / 1; width: 2rem; align-items: center; justify-content: center; border-radius: calc(var(--radius) - 2px); background: var(--sidebar-primary); color: var(--sidebar-primary-foreground)\">"
+        .to_string()
+        + &ic("panels-top-left", icon::PANELS_TOP_LEFT)
+        + "</div>";
+    let text_block = format!(
+        "<div style=\"display: flex; flex-direction: column; gap: 0.125rem; line-height: 1\"><span style=\"font-weight: 500\">{}</span><span style=\"font-size: 0.75rem; opacity: 0.7\">{}</span></div>",
+        text("Acme Inc"),
+        text("v1.0.0")
+    );
+    let trigger = MenuButton::new()
+        .id(format!("{}-team", prefix))
+        .size(MenuButtonSize::Lg)
+        .attr("aria-haspopup", "menu")
+        .attr("aria-expanded", "false")
+        .attr("data-state", "closed")
+        .attr("data-castanet-trigger", "dropdown-menu")
+        .render(&format!("{}{}{}", logo, text_block, icon::chevrons_up_down().attr("style", "margin-left: auto").render()));
+    let menu = dm::Content::new()
+        .align(Align::Start)
+        .side(MenuSide::Bottom)
+        .attr("style", "min-width: 14rem")
+        .render(&[dm::Label::new().render(&text("Teams")), dm::Item::new().render(&text("Acme Inc")), dm::Item::new().render(&text("Acme Corp."))].concat());
+    Menu::new().render(&MenuItem::new().render(&dm::DropdownMenu::new().render(&[trigger, menu].concat())))
+}
+
+fn projects(prefix: &str) -> String {
+    ["Design Engineering", "Sales & Marketing", "Travel"]
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let action = dm::DropdownMenu::new().render(
+                &[
+                    MenuAction::new()
+                        .id(format!("{}-project-{}-action", prefix, i))
+                        .show_on_hover(true)
+                        .attr("aria-haspopup", "menu")
+                        .attr("aria-expanded", "false")
+                        .attr("data-state", "closed")
+                        .attr("data-castanet-trigger", "dropdown-menu")
+                        .render(&format!("{}<span class=\"sr-only\">{}</span>", icon::more_horizontal().render(), text("More"))),
+                    dm::Content::new()
+                        .side(MenuSide::Right)
+                        .align(Align::Start)
+                        .render(&[dm::Item::new().render(&text("View Project")), dm::Item::new().render(&text("Share Project")), dm::Separator::new().render(), dm::Item::new().variant(dm::ItemVariant::Destructive).render(&text("Delete Project"))].concat()),
+                ]
+                .concat(),
+            );
+            MenuItem::new().render(
+                &[MenuButton::new().href("#project").tooltip(*name).render(&format!("{}{}", ic("folder", icon::FOLDER), label(name))), action].concat(),
+            )
+        })
+        .collect()
+}
+
+/// A collapsible menu entry with a sub menu (shadcn's "Getting Started" pattern). shadcn makes
+/// the `<li>` the Collapsible root (`asChild`); here the trigger names the content by id.
+fn docs_tree(prefix: &str) -> String {
+    let sub_id = format!("{}-docs-sub", prefix);
+    let mut button = MenuButton::new().id(format!("{}-docs", prefix)).tooltip("Documentation");
+    for (k, v) in co::Trigger::new().open(true).target(sub_id.clone()).attributes() {
+        button = button.attr(k, v);
+    }
+    let trigger = button.render(&format!("{}{}", ic("folder", icon::FOLDER), label("Documentation")));
+    let sub = MenuSub::new().render(
+        &[
+            MenuSubItem::new().render(&MenuSubButton::new().href("#intro").render(&label("Introduction"))),
+            MenuSubItem::new().render(&MenuSubButton::new().href("#start").active(true).render(&label("Get Started"))),
+            MenuSubItem::new().render(&MenuSubButton::new().href("#tutorials").size(SubButtonSize::Sm).render(&label("Tutorials (sm)"))),
+            MenuSubItem::new().render(&MenuSubButton::new().disabled(true).render(&label("Changelog (disabled)"))),
+        ]
+        .concat(),
+    );
+    Menu::new().render(&MenuItem::new().render(&[trigger, co::Content::new().open(true).id(sub_id).render(&sub)].concat()))
+}
+
+fn user_footer(prefix: &str) -> String {
+    let avatar = "<span style=\"display: flex; width: 2rem; height: 2rem; flex: none; align-items: center; justify-content: center; border-radius: calc(var(--radius) - 2px); background: var(--sidebar-accent); font-size: 0.75rem; font-weight: 500\">CN</span>";
+    let text_block = format!(
+        "<div style=\"display: grid; flex: 1; text-align: left; font-size: 0.875rem; line-height: 1.25\"><span style=\"font-weight: 500\">{}</span><span style=\"font-size: 0.75rem; opacity: 0.7\">{}</span></div>",
+        text("shadcn"),
+        text("m@example.com")
+    );
+    Menu::new().render(&MenuItem::new().render(
+        &MenuButton::new().id(format!("{}-user", prefix)).size(MenuButtonSize::Lg).tooltip("Account").render(&format!("{}{}", avatar, text_block)),
+    ))
+}
+
+/// The page next to the sidebar: a header bar with the trigger, then a table toolbar.
+fn inset(prefix: &str, title: &str) -> String {
+    let header = format!(
+        "<header style=\"display: flex; height: 3.5rem; flex: none; align-items: center; gap: 0.5rem; padding: 0 1rem; border-bottom: 1px solid var(--border)\">{}<div role=\"none\" style=\"width: 1px; height: 1rem; background: var(--border); margin: 0 0.25rem\"></div><span style=\"font-size: 0.875rem; font-weight: 500\">{}</span></header>",
+        Trigger::new().id(format!("{}-trigger", prefix)).attr("style", "margin-left: -0.25rem").render(),
+        text(title)
+    );
+    let toolbar = Toolbar::new().render(
+        &[
+            Input::new().placeholder("Filter...").aria("label", "Filter").attr("style", "max-width: 16rem").render(),
+            Button::new().variant(ButtonVariant::Outline).render(&text("View")),
+            Button::new().render(&text("New task")),
+        ]
+        .concat(),
+    );
+    let blocks = "<div style=\"display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem\"><div style=\"aspect-ratio: 16 / 9; border-radius: 0.75rem; background: var(--muted)\"></div><div style=\"aspect-ratio: 16 / 9; border-radius: 0.75rem; background: var(--muted)\"></div><div style=\"aspect-ratio: 16 / 9; border-radius: 0.75rem; background: var(--muted)\"></div></div><div style=\"flex: 1; min-height: 8rem; border-radius: 0.75rem; background: var(--muted)\"></div>";
+    Inset::new().render(&format!(
+        "{}<div style=\"display: flex; flex: 1; flex-direction: column; gap: 1rem; padding: 1rem\">{}{}</div>",
+        header, toolbar, blocks
+    ))
+}
+
+fn shell(prefix: &str, provider: Provider, sidebar: Sidebar, title: &str, right: bool) -> String {
+    let sb = sidebar.id(format!("{}-sidebar", prefix)).attr("style", "height: 100%").render(
+        &[
+            Header::new().render(&team_switcher(prefix)),
+            Content::new().render(
+                &[
+                    group("Application", &nav_items(prefix, "Inbox")),
+                    group("Projects", &projects(prefix)),
+                    Group::new().render(&[GroupLabel::new().render(&text("Docs")), GroupContent::new().render(&docs_tree(prefix))].concat()),
+                ]
+                .concat(),
+            ),
+            Footer::new().render(&user_footer(prefix)),
+            Rail::new().id(format!("{}-rail", prefix)).render(),
+        ]
+        .concat(),
+    );
+    let main = inset(prefix, title);
+    // As in shadcn, a right-hand sidebar comes after the inset.
+    let parts = if right { [main, sb].concat() } else { [sb, main].concat() };
+    let html = provider.id(format!("{}-provider", prefix)).attr("style", FILL).render(&parts);
+    frame(&format!("{}-frame", prefix), &html)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // The full app shell: variant sidebar, collapsible offcanvas, Ctrl/Cmd+B.
+    let p = Provider::new();
+    body.push_str(&section("Demo", &example("app shell offcanvas", &shell("sb-demo", p.clone(), p.sidebar(), "Inbox", false))));
+
+    let icon_p = Provider::new().open(false).keyboard_shortcut(false).cookie_name(None);
+    let icon_sb = icon_p.sidebar().collapsible(Collapsible::Icon);
+    let floating_p = Provider::new().keyboard_shortcut(false).cookie_name(None);
+    let floating_sb = floating_p.sidebar().variant(Variant::Floating).collapsible(Collapsible::Icon);
+    let inset_p = Provider::new().keyboard_shortcut(false).cookie_name(None);
+    let inset_sb = inset_p.sidebar().variant(Variant::Inset).collapsible(Collapsible::Icon);
+    body.push_str(&section(
+        "Variants",
+        &[
+            example("collapsed to icons", &shell("sb-icon", icon_p.clone(), icon_sb, "Collapsed to icons (hover for tooltips)", false)),
+            example("floating", &shell("sb-floating", floating_p.clone(), floating_sb, "Floating", false)),
+            example("inset", &shell("sb-inset", inset_p.clone(), inset_sb, "Inset", false)),
+        ]
+        .concat(),
+    ));
+
+    let right_p = Provider::new().keyboard_shortcut(false).cookie_name(None);
+    let right_sb = right_p.sidebar().side(Side::Right);
+    body.push_str(&section("Side", &example("right", &shell("sb-right", right_p.clone(), right_sb, "Right side", true))));
+
+    // collapsible="none": a plain column; plus every menu button variant and size, skeletons,
+    // a group action and the input.
+    let mut buttons = String::new();
+    for v in MenuButtonVariant::ALL.iter() {
+        for s in MenuButtonSize::ALL.iter() {
+            buttons.push_str(&MenuItem::new().render(
+                &MenuButton::new().variant(*v).size(*s).data("demo", &format!("{}-{}", v.as_str(), s.as_str())).render(&format!("{}{}", ic("house", icon::HOUSE), label(&format!("{} / {}", v.as_str(), s.as_str())))),
+            ));
+        }
+    }
+    buttons.push_str(&MenuItem::new().render(&MenuButton::new().disabled(true).render(&format!("{}{}", ic("inbox", icon::INBOX), label("Disabled")))));
+    let skeletons: String = [true, false, true].iter().enumerate().map(|(i, show)| MenuItem::new().render(&MenuSkeleton::new().show_icon(*show).width(50 + 15 * i as u32).render())).collect();
+    let static_sb = Sidebar::new().collapsible(Collapsible::None).id("sb-static").attr("style", "height: 100%; border-right: 1px solid var(--sidebar-border)").render(
+        &[
+            Header::new().render(&castanet::sidebar::Input::new().apply(Input::new().placeholder("Search the docs...").aria("label", "Search the docs")).render()),
+            Content::new().render(
+                &[
+                    Group::new().render(
+                        &[
+                            GroupLabel::new().render(&text("Menu buttons")),
+                            GroupAction::new().id("sb-static-add").attr("title", "Add Project").render(&format!("{}<span class=\"sr-only\">{}</span>", icon::plus().render(), text("Add Project"))),
+                            GroupContent::new().render(&Menu::new().render(&buttons)),
+                        ]
+                        .concat(),
+                    ),
+                    Separator::new().render(),
+                    group("Loading", &skeletons),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let static_provider = Provider::new().keyboard_shortcut(false).cookie_name(None).attr("style", FILL).render(
+        &[static_sb, Inset::new().render("<div style=\"padding: 1rem; font-size: 0.875rem\">collapsible=\"none\"</div>")].concat(),
+    );
+    body.push_str(&section("Parts", &example("collapsible none", &frame("sb-static-frame", &static_provider))));
+
+    Page::new("Sidebar", "A composable, themeable and customizable sidebar component.", body)
+}

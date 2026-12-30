@@ -1,0 +1,43 @@
+//! Unit tests for `castanet::carousel`.
+
+use crate::t::T;
+use castanet::carousel::{Carousel, Content, Item, Next, Previous};
+use castanet::{Align, Orientation};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "root",
+        &Carousel::new().render(""),
+        "<div class=\"cn-carousel\" role=\"region\" aria-roledescription=\"carousel\" data-slot=\"carousel\" data-orientation=\"horizontal\" data-align=\"start\"></div>",
+    );
+    t.contains("opts", &Carousel::new().align(Align::Center).looping(true).render(""), "data-align=\"center\" data-loop=\"\"");
+    t.eq(
+        "content",
+        &Content::new().class("x").render("i"),
+        "<div class=\"cn-carousel-content\" data-slot=\"carousel-content\" data-orientation=\"horizontal\"><div class=\"cn-carousel-track x\" data-orientation=\"horizontal\">i</div></div>",
+    );
+    t.eq(
+        "item",
+        &Item::new().render("1"),
+        "<div class=\"cn-carousel-item\" role=\"group\" aria-roledescription=\"slide\" data-slot=\"carousel-item\" data-orientation=\"horizontal\">1</div>",
+    );
+    t.contains("basis", &Item::new().basis(1, 3).render(""), "style=\"flex-basis: 33.3333%\"");
+    t.contains("basis as data too (CSP-safe re-apply)", &Item::new().basis(1, 3).render(""), "data-basis=\"33.3333%\"");
+    t.lacks("bad basis ignored", &Item::new().basis(4, 3).render(""), "style");
+    let c = Carousel::new().orientation(Orientation::Vertical);
+    t.contains("preset item", &c.item().render(""), "data-orientation=\"vertical\"");
+    t.contains("preset content", &c.content().render(""), "data-orientation=\"vertical\"");
+    let p = Previous::new().render();
+    t.contains("previous button", &p, "class=\"cn-button cn-carousel-previous\"");
+    t.contains("previous variant", &p, "data-variant=\"outline\" data-size=\"icon\"");
+    t.contains("previous slot", &p, "data-slot=\"carousel-previous\"");
+    t.contains("previous disabled until js", &p, " disabled=\"\"");
+    t.contains("previous label", &p, "<span class=\"sr-only\">Previous slide</span>");
+    t.contains("previous icon", &p, "lucide-arrow-left");
+    let n = c.next().label("Weiter").render();
+    t.contains("next", &n, "data-slot=\"carousel-next\"");
+    t.contains("next vertical", &n, "data-orientation=\"vertical\"");
+    t.contains("next label", &n, "Weiter");
+    t.contains("next icon", &n, "lucide-arrow-right");
+    t.contains("next hook", &Next::new().render(), "data-castanet-carousel=\"next\"");
+}

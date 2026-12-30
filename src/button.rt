@@ -1,0 +1,203 @@
+//! Button: port of shadcn/ui `button` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! ```ignore
+//! use castanet::button::{Button, Size, Variant};
+//! Button::new().variant(Variant::Outline).size(Size::Sm).render(&castanet::text("Save"));
+//! Button::new().href("/docs").render("Docs");   // asChild with <a> → .href()
+//! ```
+
+use crate::core::{element, safe_url, Attrs};
+
+/// shadcn `buttonVariants` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Variant {
+    #[default]
+    Default,
+    Destructive,
+    Outline,
+    Secondary,
+    Ghost,
+    Link,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 6] = [
+        Variant::Default,
+        Variant::Destructive,
+        Variant::Outline,
+        Variant::Secondary,
+        Variant::Ghost,
+        Variant::Link,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Variant::Default => "default",
+            Variant::Destructive => "destructive",
+            Variant::Outline => "outline",
+            Variant::Secondary => "secondary",
+            Variant::Ghost => "ghost",
+            Variant::Link => "link",
+        }
+    }
+}
+
+/// shadcn `buttonVariants` size.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    #[default]
+    Default,
+    Xs,
+    Sm,
+    Lg,
+    Icon,
+    IconXs,
+    IconSm,
+    IconLg,
+}
+
+impl Size {
+    pub const ALL: [Size; 8] = [
+        Size::Default,
+        Size::Xs,
+        Size::Sm,
+        Size::Lg,
+        Size::Icon,
+        Size::IconXs,
+        Size::IconSm,
+        Size::IconLg,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Default => "default",
+            Size::Xs => "xs",
+            Size::Sm => "sm",
+            Size::Lg => "lg",
+            Size::Icon => "icon",
+            Size::IconXs => "icon-xs",
+            Size::IconSm => "icon-sm",
+            Size::IconLg => "icon-lg",
+        }
+    }
+}
+
+/// The `type` of a `<button>`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Type {
+    #[default]
+    Button,
+    Submit,
+    Reset,
+}
+
+impl Type {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 3] = [Type::Button, Type::Submit, Type::Reset];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Type::Button => "button",
+            Type::Submit => "submit",
+            Type::Reset => "reset",
+        }
+    }
+}
+
+/// `<button data-slot="button">`, or `<a>` with `.href()`.
+#[derive(Default, Clone, Debug)]
+pub struct Button {
+    attrs: Attrs,
+    variant: Variant,
+    size: Size,
+    kind: Type,
+    href: Option<String>,
+    disabled: bool,
+}
+
+impl Button {
+    pub fn new() -> Self {
+        Button::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// `type="submit|reset|button"` (default `button`, unlike HTML's `submit`).
+    pub fn kind(mut self, kind: Type) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// Shorthand for `.kind(Type::Submit)`.
+    pub fn submit(self) -> Self {
+        self.kind(Type::Submit)
+    }
+
+    /// Renders an `<a href>` styled as a button (shadcn's `asChild` + `<a>`).
+    /// Unsafe schemes (`javascript:` ...) become `#`.
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// `disabled` on a `<button>`; on a link, `aria-disabled="true"`, no
+    /// `href` and `tabindex="-1"`.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Shorthand for `.attr("name", ..)`.
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.attr("name", name)
+    }
+
+    /// Shorthand for `.attr("value", ..)`.
+    pub fn value(self, value: impl Into<String>) -> Self {
+        self.attr("value", value)
+    }
+
+    /// The variant this button renders with (used by parts that wrap a Button).
+    pub fn get_variant(&self) -> Variant {
+        self.variant
+    }
+
+    /// Renders the button. `children` is trusted HTML: wrap text in
+    /// `castanet::text()`; icons go in as `icon::x().render()`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "button"),
+            ("data-variant", self.variant.as_str()),
+            ("data-size", self.size.as_str()),
+        ];
+        match &self.href {
+            Some(url) => {
+                if self.disabled {
+                    d.push(("aria-disabled", "true"));
+                    d.push(("tabindex", "-1"));
+                } else {
+                    d.push(("href", url.as_str()));
+                }
+                element("a", "cn-button", &d, &self.attrs, children)
+            }
+            None => {
+                d.push(("type", self.kind.as_str()));
+                if self.disabled {
+                    d.push(("disabled", ""));
+                }
+                element("button", "cn-button", &d, &self.attrs, children)
+            }
+        }
+    }
+}

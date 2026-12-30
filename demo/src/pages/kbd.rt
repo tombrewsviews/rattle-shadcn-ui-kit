@@ -1,0 +1,61 @@
+//! Demo page for `castanet::kbd`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size, Variant};
+use castanet::icon;
+use castanet::kbd::{Group, Kbd};
+use castanet::layout::{Gap, Inline, Stack};
+use castanet::text;
+use castanet::tooltip::{self, Tooltip};
+
+
+fn k(s: &str) -> String {
+    Kbd::new().render(&text(s))
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn kbd-demo.
+    let demo = Stack::new().gap(Gap::Md).align(castanet::layout::Align::Center).render(&[
+        Group::new().id("kbd-modifiers").render(&[k("⌘"), k("⇧"), k("⌥"), k("⌃")].concat()),
+        Group::new().id("kbd-combo").render(&format!("{}<span>+</span>{}", k("Ctrl"), k("B"))),
+    ].concat());
+    body.push_str(&section("Demo", &example("kbd demo", &demo)));
+
+    let single = Inline::new().wrap(true).render(&[
+        Kbd::new().id("kbd-single").render(&text("K")),
+        k("Esc"),
+        k("Enter"),
+        k("Space"),
+        Kbd::new().id("kbd-icon").render(&icon::command().render()),
+        Kbd::new().render(&format!("{}{}", icon::command().render(), text("K"))),
+    ].concat());
+    body.push_str(&section("Keys", &example("single keys and icons", &single)));
+
+    let sentence = format!(
+        "<p class=\"demo-muted\" id=\"kbd-sentence\" style=\"margin:0\">{} {} {} {} {}</p>",
+        text("Use"),
+        Group::new().render(&[k("Ctrl"), k("K")].concat()),
+        text("or"),
+        Group::new().render(&[k("⌘"), k("K")].concat()),
+        text("to open the command palette.")
+    );
+    body.push_str(&section("In text", &example("in a sentence", &sentence)));
+
+    let buttons = Inline::new().render(&[
+        Button::new().variant(Variant::Outline).size(Size::Sm).id("kbd-button").render(&format!("{}{}", text("Accept"), k("⏎"))),
+        Button::new().variant(Variant::Outline).size(Size::Sm).render(&format!("{}{}", text("Cancel"), k("Esc"))),
+    ].concat());
+    body.push_str(&section("In a button", &example("button", &buttons)));
+
+    // Kbd inside a tooltip's content turns translucent (hover or focus the button).
+    let tooltip = Tooltip::new().render(&format!(
+        "{}{}",
+        tooltip::Trigger::new().apply(Button::new().variant(Variant::Outline).size(Size::Sm).id("kbd-tooltip-trigger")).render(&text("Save")),
+        tooltip::Content::new().id("kbd-tooltip").render(&format!("{}{}", text("Save changes"), Group::new().render(&[k("⌘"), k("S")].concat())))
+    ));
+    body.push_str(&section("In a tooltip", &example("tooltip", &tooltip)));
+
+    Page::new("Kbd", "Used to display textual user input from keyboard.", body)
+}

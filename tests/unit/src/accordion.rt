@@ -1,0 +1,41 @@
+//! Unit tests for `castanet::accordion`.
+
+use crate::t::T;
+use castanet::accordion::{Accordion, Content, Item, Kind, Trigger};
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "root",
+        &Accordion::new().render(""),
+        "<div class=\"cn-accordion\" data-slot=\"accordion\" data-type=\"single\" data-orientation=\"vertical\"></div>",
+    );
+    t.contains("collapsible", &Accordion::new().collapsible(true).render(""), "data-collapsible=\"\"");
+    t.contains("multiple is collapsible", &Accordion::new().kind(Kind::Multiple).render(""), "data-type=\"multiple\" data-orientation=\"vertical\" data-collapsible=\"\"");
+    t.contains("horizontal", &Accordion::new().orientation(Orientation::Horizontal).render(""), "data-orientation=\"horizontal\"");
+    t.eq(
+        "item",
+        &Item::new().value("a").render(""),
+        "<div class=\"cn-accordion-item\" data-slot=\"accordion-item\" data-state=\"closed\" data-value=\"a\"></div>",
+    );
+    let tr = Trigger::new().render("Q");
+    t.contains("header h3", &tr, "<h3 class=\"cn-accordion-header\" data-slot=\"accordion-header\" data-state=\"closed\"><button");
+    t.contains("trigger", &tr, "<button class=\"cn-accordion-trigger\" type=\"button\" data-slot=\"accordion-trigger\" aria-expanded=\"false\" data-state=\"closed\">Q<svg");
+    t.contains("chevron", &tr, "lucide-chevron-down cn-icon cn-accordion-trigger-icon");
+    t.contains("heading level", &Trigger::new().heading(2).render(""), "<h2 ");
+    t.contains("heading clamp", &Trigger::new().heading(9).render(""), "<h6 ");
+    t.eq(
+        "content closed",
+        &Content::new().render("A"),
+        "<div class=\"cn-accordion-content\" role=\"region\" data-slot=\"accordion-content\" data-state=\"closed\" hidden=\"until-found\"><div class=\"cn-accordion-content-inner\">A</div></div>",
+    );
+    let c = Content::new().open(true).id("p1").class("extra").render("A");
+    t.contains("content id on region", &c, "<div id=\"p1\" class=\"cn-accordion-content\"");
+    t.contains("content class on inner", &c, "class=\"cn-accordion-content-inner extra\"");
+    t.lacks("open content not hidden", &c, "hidden");
+    let it = Item::new().open(true).disabled(true);
+    t.contains("preset trigger", &it.trigger().render(""), "aria-expanded=\"true\" data-state=\"open\" disabled=\"\" data-disabled=\"\"");
+    t.contains("preset content", &it.content().render(""), "data-state=\"open\"");
+    t.contains("escapes value", &Item::new().value("a\"<b>").render(""), "data-value=\"a&quot;&lt;b&gt;\"");
+    t.contains("heading 0 clamps to h1", &Trigger::new().heading(0).render("x"), "<h1 ");
+}

@@ -1,0 +1,81 @@
+/* Context Menu: class strings verbatim from shadcn/ui new-york-v4 ui/context-menu.tsx.
+   js/context_menu.js sets the --radix-context-menu-content-* variables, data-side and
+   data-state, so the upstream strings work unchanged. */
+
+.cn-context-menu,
+.cn-context-menu-sub {
+  display: contents;
+}
+/* Castanet: Radix sets -webkit-touch-callout: none on the trigger so a long-press opens our menu. */
+.cn-context-menu-trigger {
+  -webkit-touch-callout: none;
+}
+
+.cn-context-menu-content {
+  @apply z-50 max-h-(--radix-context-menu-content-available-height) min-w-[8rem] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95;
+}
+.cn-context-menu-sub-content {
+  @apply z-50 min-w-[8rem] origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-lg data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95;
+}
+/* Castanet: undo the user-agent [popover] box; the JS sets top/left. */
+.cn-context-menu-content,
+.cn-context-menu-sub-content {
+  margin: 0;
+  inset: auto;
+}
+
+.cn-context-menu-item {
+  @apply relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:*:[svg]:text-destructive!;
+}
+/* Castanet: items rendered as <button type=submit> (Item::submit) fill the row like the <div>. */
+button.cn-context-menu-item {
+  @apply w-full text-left;
+}
+
+.cn-context-menu-checkbox-item,
+.cn-context-menu-radio-item {
+  @apply relative flex cursor-default items-center gap-2 rounded-sm py-1.5 pr-2 pl-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+}
+/* The <span> around ContextMenuPrimitive.ItemIndicator. */
+.cn-context-menu-item-indicator {
+  @apply pointer-events-none absolute left-2 flex size-3.5 items-center justify-center;
+}
+/* ItemIndicator renders only when checked. */
+[data-state="unchecked"] > .cn-context-menu-item-indicator {
+  visibility: hidden;
+}
+/* <CircleIcon className="size-2 fill-current" /> */
+.cn-context-menu-radio-item > .cn-context-menu-item-indicator > svg {
+  @apply size-2 fill-current;
+}
+
+.cn-context-menu-label {
+  @apply px-2 py-1.5 text-sm font-medium text-foreground data-[inset]:pl-8;
+}
+
+.cn-context-menu-separator {
+  @apply -mx-1 my-1 h-px bg-border;
+}
+
+.cn-context-menu-shortcut {
+  @apply ml-auto text-xs tracking-widest text-muted-foreground;
+}
+
+.cn-context-menu-sub-trigger {
+  @apply flex cursor-default items-center rounded-sm px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[inset]:pl-8 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground;
+}
+/* Castanet: disabled sub trigger (Radix supports it; upstream has no class for it). */
+.cn-context-menu-sub-trigger[data-disabled] {
+  @apply pointer-events-none opacity-50;
+}
+/* <ChevronRightIcon className="ml-auto" /> */
+.cn-context-menu-sub-trigger-icon {
+  @apply ml-auto;
+}
+
+/* Castanet: a pointer open focuses the panel itself (Radix does the same and sets an inline
+   outline: none), so it must not draw the base outline-ring/50 ring around the whole menu. */
+.cn-context-menu-content,
+.cn-context-menu-sub-content {
+  @apply outline-none;
+}

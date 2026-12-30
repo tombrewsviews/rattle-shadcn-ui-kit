@@ -1,0 +1,16 @@
+//! Unit tests for `castanet::marker`.
+
+use crate::t::T;
+use castanet::marker::{Content, Icon, Marker, Variant};
+
+pub fn run(t: &mut T) {
+    t.eq("default", &Marker::new().render("x"), "<div class=\"cn-marker group/marker\" data-slot=\"marker\" data-variant=\"default\">x</div>");
+    t.contains("separator", &Marker::new().variant(Variant::Separator).render(""), "data-variant=\"separator\"");
+    t.contains("border", &Marker::new().variant(Variant::Border).render(""), "data-variant=\"border\"");
+    t.eq("all variants", &Variant::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>().join(","), "default,separator,border");
+    t.eq("href", &Marker::new().href("/h").render("x"), "<a class=\"cn-marker group/marker\" data-slot=\"marker\" data-variant=\"default\" href=\"/h\">x</a>");
+    t.contains("unsafe href", &Marker::new().href("javascript:alert(1)").render(""), "href=\"#\"");
+    t.eq("icon", &Icon::new().render("i"), "<span class=\"cn-marker-icon\" data-slot=\"marker-icon\" aria-hidden=\"true\">i</span>");
+    t.eq("content", &Content::new().render("c"), "<span class=\"cn-marker-content\" data-slot=\"marker-content\">c</span>");
+    t.contains("escapes attrs", &Content::new().attr("title", "<&>").render(""), "title=\"&lt;&amp;&gt;\"");
+}

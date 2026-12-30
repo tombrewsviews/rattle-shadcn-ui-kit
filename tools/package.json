@@ -1,0 +1,11 @@
+{
+  "name": "castanet-ui-tools",
+  "private": true,
+  "description": "Maintainer-only build tools for Castanet UI (compiles css/ into src/assets/castanet.css). Apps never need Node.",
+  "license": "MIT",
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5",
+    "tw-animate-css": "1.5.0"
+  }
+}

@@ -1,0 +1,905 @@
+//! Calendar: port of shadcn/ui `calendar` (new-york-v4), which wraps
+//! react-day-picker v9. Port path C: the month grid is rendered here on the
+//! server (react-day-picker's markup, with its states as `data-*`
+//! attributes), and `js/calendar.js` re-renders it when the month changes and
+//! handles selection and the keyboard (WAI-ARIA date grid).
+//!
+//! shadcn → Castanet: `Calendar` → `calendar::Calendar`,
+//! `CalendarDayButton` → `DayButton` (the day `<button>`, also used by the
+//! script). react-day-picker's own parts (months, nav, caption, grid, weeks,
+//! days) are rendered by `Calendar` with `cn-calendar-<part>` classes.
+//! `calendar::Date` is a small panic-free calendar date.
+//!
+//! ```ignore
+//! use castanet::calendar::{Calendar, Date, Mode};
+//! Calendar::new()
+//!     .mode(Mode::Single)
+//!     .selected(Date::new(2025, 6, 12))
+//!     .today(Date::new(2025, 6, 10))
+//!     .name("due")
+//!     .render();
+//! ```
+//!
+//! Behaviour (JS): the previous / next buttons (and the month / year
+//! dropdowns of `CaptionLayout::Dropdown`) change the month; clicking a day
+//! selects it (single: toggle; multiple: toggle each; range: start, then
+//! end, as react-day-picker). Keyboard on a day: ← → ±1 day, ↑ ↓ ±1 week,
+//! Home / End start / end of the week, PageUp / PageDown ±1 month (with
+//! Shift ±1 year), Enter / Space select; moving past the shown months
+//! changes the month. Without `.today()`, the script marks today from the
+//! browser clock.
+//!
+//! Events (bubbling, on the root): `castanet:value-change` with
+//! `detail.value` (single: `"YYYY-MM-DD"` or `""`; multiple: an array;
+//! range: `{ from, to }`), `castanet:month-change` with `detail.month`
+//! (`"YYYY-MM"`). Hidden inputs carry the value for forms (`.name()`).
+
+use crate::button::Variant as ButtonVariant;
+use crate::core::{element, esc, void_element, Attrs};
+use crate::icon;
+
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/// Days from 1970-01-01 to beyond either end of the `i32` years (366 days a year is an upper bound).
+const MAX_DAYS: i64 = (i32::MAX as i64 + 1) * 366;
+/// The year dropdown lists at most this many years either side of the shown month.
+const YEAR_SPAN: i32 = 1000;
+const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/// A calendar date (proleptic Gregorian). Always valid: constructors clamp.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Date {
+    year: i32,
+    month: u32,
+    day: u32,
+}
+
+impl Default for Date {
+    fn default() -> Self {
+        Date { year: 1970, month: 1, day: 1 }
+    }
+}
+
+/// Days in `month` (1–12) of `year`.
+pub fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        _ => {
+            let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
+    }
+}
+
+impl Date {
+    /// Clamps `month` to 1–12 and `day` to the month's length.
+    pub fn new(year: i32, month: u32, day: u32) -> Date {
+        let month = month.clamp(1, 12);
+        let day = day.clamp(1, days_in_month(year, month));
+        Date { year, month, day }
+    }
+
+    /// Parses `"YYYY-MM-DD"` (also `"YYYY-MM"`, as the 1st). `None` if malformed
+    /// or out of range.
+    pub fn parse(s: &str) -> Option<Date> {
+        let mut parts = s.trim().split('-');
+        let y: i32 = parts.next()?.parse().ok()?;
+        let m: u32 = parts.next()?.parse().ok()?;
+        let d: u32 = match parts.next() {
+            Some(p) => p.parse().ok()?,
+            None => 1,
+        };
+        if parts.next().is_some() || m < 1 || m > 12 || d < 1 || d > days_in_month(y, m) {
+            return None;
+        }
+        Some(Date { year: y, month: m, day: d })
+    }
+
+    pub fn year(&self) -> i32 {
+        self.year
+    }
+
+    pub fn month(&self) -> u32 {
+        self.month
+    }
+
+    pub fn day(&self) -> u32 {
+        self.day
+    }
+
+    /// `"YYYY-MM-DD"`.
+    pub fn iso(&self) -> String {
+        format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+
+    /// `"YYYY-MM"`.
+    pub fn iso_month(&self) -> String {
+        format!("{:04}-{:02}", self.year, self.month)
+    }
+
+    /// Days since 1970-01-01 (H. Hinnant's `days_from_civil`).
+    pub fn days(&self) -> i64 {
+        let m = self.month as i64;
+        let d = self.day as i64;
+        let y = if m <= 2 { self.year as i64 - 1 } else { self.year as i64 };
+        let era = if y >= 0 { y } else { y - 399 } / 400;
+        let yoe = y - era * 400;
+        let mp = (m + 9) % 12;
+        let doy = (153 * mp + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146097 + doe - 719468
+    }
+
+    /// The date `days` after 1970-01-01.
+    pub fn from_days(days: i64) -> Date {
+        // Clamped to the days an `i32` year can reach, so nothing below overflows.
+        let z = days.clamp(-MAX_DAYS, MAX_DAYS) + 719468;
+        let era = if z >= 0 { z } else { z - 146096 } / 146097;
+        let doe = z - era * 146097;
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+        Date { year: y.clamp(i32::MIN as i64, i32::MAX as i64) as i32, month: m as u32, day: d as u32 }
+    }
+
+    /// 0 = Sunday … 6 = Saturday.
+    pub fn weekday(&self) -> u32 {
+        (self.days() + 4).rem_euclid(7) as u32
+    }
+
+    pub fn add_days(&self, n: i64) -> Date {
+        Date::from_days(self.days().saturating_add(n))
+    }
+
+    /// Adds months, clamping the day (Jan 31 + 1 month = Feb 28/29).
+    pub fn add_months(&self, n: i32) -> Date {
+        let total = self.year as i64 * 12 + (self.month as i64 - 1) + n as i64;
+        let y = total.div_euclid(12).clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+        let m = (total.rem_euclid(12) + 1) as u32;
+        Date::new(y, m, self.day)
+    }
+
+    /// The 1st of this date's month.
+    pub fn first_of_month(&self) -> Date {
+        Date { year: self.year, month: self.month, day: 1 }
+    }
+
+    fn month_key(&self) -> i64 {
+        self.year as i64 * 12 + self.month as i64
+    }
+}
+
+/// Calendar selection mode (react-day-picker `mode`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Mode {
+    #[default]
+    Single,
+    Multiple,
+    Range,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::Single, Mode::Multiple, Mode::Range];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Mode::Single => "single",
+            Mode::Multiple => "multiple",
+            Mode::Range => "range",
+        }
+    }
+}
+
+/// shadcn `captionLayout`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum CaptionLayout {
+    /// "June 2025" (default).
+    #[default]
+    Label,
+    /// Month and year dropdowns.
+    Dropdown,
+    /// A month dropdown and the year as text.
+    DropdownMonths,
+    /// The month as text and a year dropdown.
+    DropdownYears,
+}
+
+impl CaptionLayout {
+    pub const ALL: [CaptionLayout; 4] = [CaptionLayout::Label, CaptionLayout::Dropdown, CaptionLayout::DropdownMonths, CaptionLayout::DropdownYears];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CaptionLayout::Label => "label",
+            CaptionLayout::Dropdown => "dropdown",
+            CaptionLayout::DropdownMonths => "dropdown-months",
+            CaptionLayout::DropdownYears => "dropdown-years",
+        }
+    }
+}
+
+fn ordinal(n: u32) -> String {
+    let suffix = match (n % 10, n % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{}{}", n, suffix)
+}
+
+fn month_name(m: u32) -> &'static str {
+    MONTHS.get((m as usize).wrapping_sub(1)).copied().unwrap_or("")
+}
+
+fn weekday_name(w: u32) -> &'static str {
+    WEEKDAYS.get(w as usize).copied().unwrap_or("")
+}
+
+/// react-day-picker's "PPPP": "Monday, June 2nd, 2025".
+pub fn format_long(d: Date) -> String {
+    format!("{}, {} {}, {}", weekday_name(d.weekday()), month_name(d.month), ordinal(d.day), d.year)
+}
+
+/// The state of one day cell (react-day-picker's modifiers).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub struct DayState {
+    pub selected: bool,
+    pub today: bool,
+    pub outside: bool,
+    pub disabled: bool,
+    pub range_start: bool,
+    pub range_middle: bool,
+    pub range_end: bool,
+    /// Holds the grid's tab stop (`tabindex="0"`).
+    pub focus_target: bool,
+}
+
+/// shadcn `CalendarDayButton`: the ghost icon `Button` of one day.
+#[derive(Default, Clone, Debug)]
+pub struct DayButton {
+    attrs: Attrs,
+}
+
+impl DayButton {
+    pub fn new() -> Self {
+        DayButton::default()
+    }
+
+    crate::common_builders!();
+
+    /// The button for `date` in `state`; `children` is its content (the day number).
+    pub fn render(&self, date: Date, state: DayState, children: &str) -> String {
+        let iso = date.iso();
+        let tf = |b: bool| if b { "true" } else { "false" };
+        let single = state.selected && !state.range_start && !state.range_end && !state.range_middle;
+        let mut label = format_long(date);
+        if state.today {
+            label = format!("Today, {}", label);
+        }
+        if state.selected {
+            label.push_str(", selected");
+        }
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "button"),
+            ("data-slot", "button"),
+            ("data-variant", "ghost"),
+            ("data-size", "icon"),
+            ("data-day", iso.as_str()),
+            ("data-selected-single", tf(single)),
+            ("data-range-start", tf(state.range_start)),
+            ("data-range-end", tf(state.range_end)),
+            ("data-range-middle", tf(state.range_middle)),
+            ("tabindex", if state.focus_target { "0" } else { "-1" }),
+            ("aria-label", label.as_str()),
+        ];
+        if state.disabled {
+            d.push(("disabled", ""));
+        }
+        element("button", "cn-button cn-calendar-day-button", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `Calendar`. `render()` takes no children.
+#[derive(Clone, Debug)]
+pub struct Calendar {
+    attrs: Attrs,
+    mode: Mode,
+    month: Option<Date>,
+    today: Option<Date>,
+    selected: Vec<Date>,
+    range_from: Option<Date>,
+    range_to: Option<Date>,
+    required: bool,
+    show_outside_days: bool,
+    caption_layout: CaptionLayout,
+    button_variant: ButtonVariant,
+    week_starts_on: u32,
+    show_week_number: bool,
+    number_of_months: u32,
+    fixed_weeks: bool,
+    disabled_dates: Vec<Date>,
+    disabled_before: Option<Date>,
+    disabled_after: Option<Date>,
+    disabled_weekdays: Vec<u32>,
+    start_month: Option<Date>,
+    end_month: Option<Date>,
+    name: Option<String>,
+    output: Option<String>,
+    close_popover_on_select: bool,
+}
+
+impl Default for Calendar {
+    fn default() -> Self {
+        Calendar {
+            attrs: Attrs::default(),
+            mode: Mode::Single,
+            month: None,
+            today: None,
+            selected: Vec::new(),
+            range_from: None,
+            range_to: None,
+            required: false,
+            show_outside_days: true,
+            caption_layout: CaptionLayout::Label,
+            button_variant: ButtonVariant::Ghost,
+            week_starts_on: 0,
+            show_week_number: false,
+            number_of_months: 1,
+            fixed_weeks: false,
+            disabled_dates: Vec::new(),
+            disabled_before: None,
+            disabled_after: None,
+            disabled_weekdays: Vec::new(),
+            start_month: None,
+            end_month: None,
+            name: None,
+            output: None,
+            close_popover_on_select: false,
+        }
+    }
+}
+
+fn join_dates(list: &[Date]) -> String {
+    list.iter().map(|d| d.iso()).collect::<Vec<String>>().join(",")
+}
+
+impl Calendar {
+    pub fn new() -> Self {
+        Calendar::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn mode(mut self, mode: Mode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    /// The (first) month shown. Default: the selection, else `today`.
+    pub fn month(mut self, year: i32, month: u32) -> Self {
+        self.month = Some(Date::new(year, month, 1));
+        self
+    }
+
+    /// Today's date (the server's). Without it the script uses the browser's.
+    pub fn today(mut self, date: Date) -> Self {
+        self.today = Some(date);
+        self
+    }
+
+    /// Single mode: the selected date.
+    pub fn selected(mut self, date: Date) -> Self {
+        self.selected = vec![date];
+        self
+    }
+
+    /// Multiple mode: the selected dates.
+    pub fn selected_dates(mut self, dates: &[Date]) -> Self {
+        self.selected = dates.to_vec();
+        self
+    }
+
+    /// Range mode: the selected range (`to` may be open).
+    pub fn range(mut self, from: Date, to: Option<Date>) -> Self {
+        self.range_from = Some(from);
+        self.range_to = to;
+        self
+    }
+
+    /// react-day-picker `required`: clicking the selected day doesn't unselect it.
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// Default `true` (shadcn's default): days of the adjacent months fill the weeks.
+    pub fn show_outside_days(mut self, show: bool) -> Self {
+        self.show_outside_days = show;
+        self
+    }
+
+    pub fn caption_layout(mut self, layout: CaptionLayout) -> Self {
+        self.caption_layout = layout;
+        self
+    }
+
+    /// shadcn `buttonVariant` of the previous / next buttons (default ghost).
+    pub fn button_variant(mut self, variant: ButtonVariant) -> Self {
+        self.button_variant = variant;
+        self
+    }
+
+    /// 0 = Sunday (default) … 6 = Saturday.
+    pub fn week_starts_on(mut self, weekday: u32) -> Self {
+        self.week_starts_on = weekday % 7;
+        self
+    }
+
+    pub fn show_week_number(mut self, show: bool) -> Self {
+        self.show_week_number = show;
+        self
+    }
+
+    /// How many months side by side (default 1; stacked on narrow screens).
+    pub fn number_of_months(mut self, n: u32) -> Self {
+        self.number_of_months = n.clamp(1, 12);
+        self
+    }
+
+    /// Always six weeks per month.
+    pub fn fixed_weeks(mut self, fixed: bool) -> Self {
+        self.fixed_weeks = fixed;
+        self
+    }
+
+    /// These dates can't be selected.
+    pub fn disabled_dates(mut self, dates: &[Date]) -> Self {
+        self.disabled_dates = dates.to_vec();
+        self
+    }
+
+    /// Days before this date are disabled.
+    pub fn disabled_before(mut self, date: Date) -> Self {
+        self.disabled_before = Some(date);
+        self
+    }
+
+    /// Days after this date are disabled.
+    pub fn disabled_after(mut self, date: Date) -> Self {
+        self.disabled_after = Some(date);
+        self
+    }
+
+    /// Weekdays that are disabled (0 = Sunday … 6 = Saturday), e.g. `&[0, 6]`.
+    pub fn disabled_weekdays(mut self, weekdays: &[u32]) -> Self {
+        self.disabled_weekdays = weekdays.iter().map(|w| w % 7).collect();
+        self
+    }
+
+    /// The earliest month navigation reaches (and the dropdowns' first year).
+    pub fn start_month(mut self, year: i32, month: u32) -> Self {
+        self.start_month = Some(Date::new(year, month, 1));
+        self
+    }
+
+    /// The last month navigation reaches (and the dropdowns' last year).
+    pub fn end_month(mut self, year: i32, month: u32) -> Self {
+        self.end_month = Some(Date::new(year, month, 1));
+        self
+    }
+
+    /// Form field name. Single: one hidden input; multiple: one per date;
+    /// range: `<name>_from` and `<name>_to`.
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// Castanet extra: the id of an element whose text the script sets to the
+    /// selection ("June 12th, 2025", "Jun 2, 2025 – Jun 9, 2025", "3 dates"),
+    /// e.g. a date picker's trigger label.
+    pub fn output(mut self, id: impl Into<String>) -> Self {
+        self.output = Some(id.into());
+        self
+    }
+
+    /// Castanet extra: in a `popover`, close it once a single date (or a
+    /// complete range) is chosen.
+    pub fn close_popover_on_select(mut self, close: bool) -> Self {
+        self.close_popover_on_select = close;
+        self
+    }
+
+    fn initial_month(&self) -> Option<Date> {
+        if let Some(m) = self.month {
+            return Some(m);
+        }
+        let from_selection = match self.mode {
+            Mode::Range => self.range_from,
+            _ => self.selected.first().copied(),
+        };
+        match from_selection.or(self.today) {
+            Some(d) => Some(d.first_of_month()),
+            None => None,
+        }
+    }
+
+    fn is_disabled(&self, d: Date) -> bool {
+        if self.disabled_dates.iter().any(|x| *x == d) {
+            return true;
+        }
+        if let Some(b) = self.disabled_before {
+            if d.days() < b.days() {
+                return true;
+            }
+        }
+        if let Some(a) = self.disabled_after {
+            if d.days() > a.days() {
+                return true;
+            }
+        }
+        self.disabled_weekdays.contains(&d.weekday())
+    }
+
+    fn state(&self, d: Date, outside: bool) -> DayState {
+        let mut s = DayState { outside, today: self.today == Some(d), disabled: self.is_disabled(d), ..DayState::default() };
+        match self.mode {
+            Mode::Range => {
+                if let Some(from) = self.range_from {
+                    let to = self.range_to.unwrap_or(from);
+                    let (lo, hi) = if to.days() < from.days() { (to, from) } else { (from, to) };
+                    s.range_start = d == lo;
+                    s.range_end = self.range_to.is_some() && d == hi;
+                    s.range_middle = d.days() > lo.days() && d.days() < hi.days();
+                    s.selected = d.days() >= lo.days() && d.days() <= hi.days();
+                }
+            }
+            _ => s.selected = self.selected.iter().any(|x| *x == d),
+        }
+        s
+    }
+
+    /// The date that holds the tab stop: the first selected day shown, else
+    /// today if shown, else the first enabled day of the first month.
+    fn focus_target(&self, first: Date) -> Option<Date> {
+        let last = first.add_months(self.number_of_months as i32).add_days(-1);
+        let shown = |d: &Date| d.days() >= first.days() && d.days() <= last.days();
+        let mut candidates: Vec<Date> = match self.mode {
+            Mode::Range => self.range_from.into_iter().collect(),
+            _ => self.selected.clone(),
+        };
+        candidates.sort_by_key(|d| d.days());
+        if let Some(d) = candidates.iter().find(|d| shown(d) && !self.is_disabled(**d)) {
+            return Some(*d);
+        }
+        if let Some(t) = self.today {
+            if shown(&t) && !self.is_disabled(t) {
+                return Some(t);
+            }
+        }
+        let mut d = first;
+        while d.days() <= last.days() {
+            if !self.is_disabled(d) {
+                return Some(d);
+            }
+            d = d.add_days(1);
+        }
+        None
+    }
+
+    fn week_number(&self, week_start: Date) -> u32 {
+        // date-fns getWeek with the en-US defaults (firstWeekContainsDate 1): week 1 holds Jan 1.
+        let year = week_start.add_days(6).year;
+        let jan1 = Date::new(year, 1, 1);
+        let back = (jan1.weekday() + 7 - self.week_starts_on) % 7;
+        let start = jan1.add_days(-(back as i64));
+        ((week_start.days() - start.days()) / 7 + 1) as u32
+    }
+
+    fn nav_button(&self, dir: i32, disabled: bool) -> String {
+        let (class, label, icon_html, data) = if dir < 0 {
+            ("cn-button cn-calendar-button-previous", "Go to the Previous Month", icon::chevron_left().class("cn-calendar-chevron").render(), "-1")
+        } else {
+            ("cn-button cn-calendar-button-next", "Go to the Next Month", icon::chevron_right().class("cn-calendar-chevron").render(), "1")
+        };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "button"),
+            ("data-slot", "button"),
+            ("data-variant", self.button_variant.as_str()),
+            ("data-size", "default"),
+            ("aria-label", label),
+            ("data-calendar-nav", data),
+        ];
+        if disabled {
+            d.push(("disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        element("button", class, &d, &Attrs::new(), &icon_html)
+    }
+
+    fn year_range(&self, month: Date) -> (i32, i32) {
+        let start = match self.start_month {
+            Some(s) => s.year,
+            None => month.year.saturating_sub(100),
+        };
+        let end = match self.end_month {
+            Some(e) => e.year,
+            None => month.year.max(self.today.map(|t| t.year).unwrap_or(month.year)),
+        };
+        // Bounded, so extreme start / end months can't produce billions of options.
+        let lo = start.min(month.year).max(month.year.saturating_sub(YEAR_SPAN));
+        let hi = end.max(month.year).min(month.year.saturating_add(YEAR_SPAN));
+        (lo, hi)
+    }
+
+    fn dropdown(&self, kind: &str, label: &str, options: &[(String, String, bool)], current: &str, shown: &str) -> String {
+        let mut opts = String::new();
+        for (value, text, disabled) in options.iter() {
+            opts.push_str("<option value=\"");
+            opts.push_str(&esc(value));
+            opts.push('"');
+            if value.as_str() == current {
+                opts.push_str(" selected");
+            }
+            if *disabled {
+                opts.push_str(" disabled");
+            }
+            opts.push('>');
+            opts.push_str(&esc(text));
+            opts.push_str("</option>");
+        }
+        let mut s = String::from("<span class=\"cn-calendar-dropdown-root\">");
+        s.push_str(&format!(
+            "<select class=\"cn-calendar-dropdown\" aria-label=\"{}\" data-calendar-dropdown=\"{}\">{}</select>",
+            esc(label),
+            esc(kind),
+            opts
+        ));
+        s.push_str("<span class=\"cn-calendar-caption-label\" aria-hidden=\"true\">");
+        s.push_str(&esc(shown));
+        s.push_str(&icon::chevron_down().render());
+        s.push_str("</span></span>");
+        s
+    }
+
+    fn caption(&self, month: Date) -> String {
+        let title = format!("{} {}", month_name(month.month), month.year);
+        let label = |t: &str| format!("<span class=\"cn-calendar-caption-label\" role=\"status\" aria-live=\"polite\">{}</span>", esc(t));
+        let month_dd = || {
+            let opts: Vec<(String, String, bool)> = (1..=12u32)
+                .map(|m| {
+                    let d = Date::new(month.year, m, 1);
+                    let off = self.start_month.map(|s| d.month_key() < s.month_key()).unwrap_or(false)
+                        || self.end_month.map(|e| d.month_key() > e.month_key()).unwrap_or(false);
+                    (m.to_string(), month_name(m).chars().take(3).collect::<String>(), off)
+                })
+                .collect();
+            self.dropdown("month", "Choose the Month", &opts, &month.month.to_string(), &month_name(month.month).chars().take(3).collect::<String>())
+        };
+        let year_dd = || {
+            let (a, b) = self.year_range(month);
+            let opts: Vec<(String, String, bool)> = (a..=b).map(|y| (y.to_string(), y.to_string(), false)).collect();
+            self.dropdown("year", "Choose the Year", &opts, &month.year.to_string(), &month.year.to_string())
+        };
+        let inner = match self.caption_layout {
+            CaptionLayout::Label => label(&title),
+            CaptionLayout::Dropdown => format!("<div class=\"cn-calendar-dropdowns\">{}{}</div>", month_dd(), year_dd()),
+            // react-day-picker renders the part without a dropdown as a plain span.
+            CaptionLayout::DropdownMonths => format!("<div class=\"cn-calendar-dropdowns\">{}<span>{}</span></div>", month_dd(), month.year),
+            CaptionLayout::DropdownYears => format!(
+                "<div class=\"cn-calendar-dropdowns\"><span>{}</span>{}</div>",
+                month_name(month.month).chars().take(3).collect::<String>(),
+                year_dd()
+            ),
+        };
+        format!("<div class=\"cn-calendar-month-caption\">{}</div>", inner)
+    }
+
+    fn month_grid(&self, month: Date, focus: Option<Date>) -> String {
+        let title = format!("{} {}", month_name(month.month), month.year);
+        let mut s = String::from("<table role=\"grid\" class=\"cn-calendar-month-grid\" aria-label=\"");
+        s.push_str(&esc(&title));
+        s.push('"');
+        if self.mode != Mode::Single {
+            s.push_str(" aria-multiselectable=\"true\"");
+        }
+        s.push_str("><thead aria-hidden=\"true\"><tr class=\"cn-calendar-weekdays\">");
+        if self.show_week_number {
+            s.push_str("<th class=\"cn-calendar-week-number-header\" aria-label=\"Week Number\" scope=\"col\"></th>");
+        }
+        for i in 0..7u32 {
+            let w = (self.week_starts_on + i) % 7;
+            let name = weekday_name(w);
+            s.push_str(&format!("<th class=\"cn-calendar-weekday\" aria-label=\"{}\" scope=\"col\">{}</th>", name, name.chars().take(2).collect::<String>()));
+        }
+        s.push_str("</tr></thead><tbody class=\"cn-calendar-weeks\">");
+        let first = month.first_of_month();
+        let back = (first.weekday() + 7 - self.week_starts_on) % 7;
+        let mut day = first.add_days(-(back as i64));
+        let last = first.add_months(1).add_days(-1);
+        let mut weeks = 0;
+        loop {
+            if weeks >= 6 || (!self.fixed_weeks && day.days() > last.days()) {
+                break;
+            }
+            s.push_str("<tr class=\"cn-calendar-week\">");
+            if self.show_week_number {
+                let n = self.week_number(day);
+                s.push_str(&format!(
+                    "<td class=\"cn-calendar-week-number\" role=\"rowheader\" aria-label=\"Week {}\"><div class=\"cn-calendar-week-number-inner\">{}</div></td>",
+                    n, n
+                ));
+            }
+            for _ in 0..7 {
+                let outside = day.month != month.month || day.year != month.year;
+                let mut st = self.state(day, outside);
+                st.focus_target = !outside && focus == Some(day);
+                s.push_str(&self.day_cell(day, st));
+                day = day.add_days(1);
+            }
+            s.push_str("</tr>");
+            weeks += 1;
+        }
+        s.push_str("</tbody></table>");
+        s
+    }
+
+    fn day_cell(&self, day: Date, st: DayState) -> String {
+        let iso = day.iso();
+        let hidden = st.outside && !self.show_outside_days;
+        let mut d: Vec<(&str, &str)> = vec![("role", "gridcell"), ("data-day", iso.as_str())];
+        if st.today {
+            d.push(("data-today", "true"));
+        }
+        if st.selected && !hidden {
+            d.push(("data-selected", "true"));
+            d.push(("aria-selected", "true"));
+        }
+        if st.disabled {
+            d.push(("data-disabled", "true"));
+        }
+        if st.outside {
+            d.push(("data-outside", "true"));
+        }
+        if hidden {
+            d.push(("data-hidden", "true"));
+        }
+        if !hidden {
+            if st.range_start {
+                d.push(("data-range-start", "true"));
+            }
+            if st.range_middle {
+                d.push(("data-range-middle", "true"));
+            }
+            if st.range_end {
+                d.push(("data-range-end", "true"));
+            }
+        }
+        let inner = if hidden { String::new() } else { DayButton::new().render(day, st, &day.day.to_string()) };
+        element("td", "cn-calendar-day group/day", &d, &Attrs::new(), &inner)
+    }
+
+    pub fn render(&self) -> String {
+        let month = self.initial_month();
+        let mut d: Vec<(&str, String)> = vec![
+            ("data-slot", "calendar".to_string()),
+            ("data-mode", self.mode.as_str().to_string()),
+            ("data-month", month.map(|m| m.iso_month()).unwrap_or_default()),
+            ("data-caption-layout", self.caption_layout.as_str().to_string()),
+            ("data-button-variant", self.button_variant.as_str().to_string()),
+            ("data-week-starts-on", self.week_starts_on.to_string()),
+            ("data-number-of-months", self.number_of_months.to_string()),
+            ("data-show-outside-days", if self.show_outside_days { "true" } else { "false" }.to_string()),
+        ];
+        for (name, on) in [
+            ("data-show-week-number", self.show_week_number),
+            ("data-fixed-weeks", self.fixed_weeks),
+            ("data-required", self.required),
+            ("data-close-popover", self.close_popover_on_select),
+        ] {
+            if on {
+                d.push((name, "true".to_string()));
+            }
+        }
+        if let Some(t) = self.today {
+            d.push(("data-today", t.iso()));
+        }
+        match self.mode {
+            Mode::Range => {
+                if let Some(f) = self.range_from {
+                    d.push(("data-range-from", f.iso()));
+                }
+                if let Some(t) = self.range_to {
+                    d.push(("data-range-to", t.iso()));
+                }
+            }
+            _ => {
+                if !self.selected.is_empty() {
+                    d.push(("data-selected", join_dates(&self.selected)));
+                }
+            }
+        }
+        if !self.disabled_dates.is_empty() {
+            d.push(("data-disabled-dates", join_dates(&self.disabled_dates)));
+        }
+        if let Some(b) = self.disabled_before {
+            d.push(("data-disabled-before", b.iso()));
+        }
+        if let Some(a) = self.disabled_after {
+            d.push(("data-disabled-after", a.iso()));
+        }
+        if !self.disabled_weekdays.is_empty() {
+            d.push(("data-disabled-weekdays", self.disabled_weekdays.iter().map(|w| w.to_string()).collect::<Vec<String>>().join(",")));
+        }
+        if let Some(s) = self.start_month {
+            d.push(("data-start-month", s.iso_month()));
+        }
+        if let Some(e) = self.end_month {
+            d.push(("data-end-month", e.iso_month()));
+        }
+        if let Some(o) = &self.output {
+            d.push(("data-output", o.clone()));
+        }
+        let defaults: Vec<(&str, &str)> = d.iter().map(|(k, v)| (*k, v.as_str())).collect();
+
+        let mut inner = String::from("<div class=\"cn-calendar-months\">");
+        if let Some(first) = month {
+            let prev_off = self.start_month.map(|s| first.month_key() <= s.month_key()).unwrap_or(false);
+            let last_shown = first.add_months(self.number_of_months as i32 - 1);
+            let next_off = self.end_month.map(|e| last_shown.month_key() >= e.month_key()).unwrap_or(false);
+            inner.push_str("<nav class=\"cn-calendar-nav\" aria-label=\"Navigation bar\">");
+            inner.push_str(&self.nav_button(-1, prev_off));
+            inner.push_str(&self.nav_button(1, next_off));
+            inner.push_str("</nav>");
+            let focus = self.focus_target(first);
+            for i in 0..self.number_of_months {
+                let m = first.add_months(i as i32);
+                inner.push_str(&format!("<div class=\"cn-calendar-month\" data-calendar-month=\"{}\">", m.iso_month()));
+                inner.push_str(&self.caption(m));
+                inner.push_str(&self.month_grid(m, focus));
+                inner.push_str("</div>");
+            }
+        }
+        inner.push_str("</div>");
+        inner.push_str(&self.hidden_inputs());
+        element("div", "cn-calendar group/calendar", &defaults, &self.attrs, &inner)
+    }
+
+    fn hidden_inputs(&self) -> String {
+        let name = match &self.name {
+            Some(n) => n.clone(),
+            None => return String::new(),
+        };
+        let input = |n: &str, v: &str| {
+            let mut a = Attrs::new();
+            a.set("type", "hidden");
+            a.set("name", n);
+            a.set("value", v);
+            a.set("data-slot", "calendar-input");
+            void_element("input", "", &[], &a)
+        };
+        let mut s = format!("<div hidden data-calendar-inputs=\"{}\">", esc(&name));
+        match self.mode {
+            Mode::Single => s.push_str(&input(&name, &self.selected.first().map(|d| d.iso()).unwrap_or_default())),
+            Mode::Multiple => {
+                for d in self.selected.iter() {
+                    s.push_str(&input(&name, &d.iso()));
+                }
+            }
+            Mode::Range => {
+                s.push_str(&input(&format!("{}_from", name), &self.range_from.map(|d| d.iso()).unwrap_or_default()));
+                s.push_str(&input(&format!("{}_to", name), &self.range_to.map(|d| d.iso()).unwrap_or_default()));
+            }
+        }
+        s.push_str("</div>");
+        s
+    }
+}

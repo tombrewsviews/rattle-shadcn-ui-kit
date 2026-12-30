@@ -1,0 +1,21 @@
+//! Unit tests for `castanet::card`.
+
+use crate::t::T;
+use castanet::card::{Action, Card, Content, Description, Footer, Header, Title};
+
+pub fn run(t: &mut T) {
+    let parts = [
+        (Card::new().render("x"), "card"),
+        (Header::new().render("x"), "card-header"),
+        (Title::new().render("x"), "card-title"),
+        (Description::new().render("x"), "card-description"),
+        (Action::new().render("x"), "card-action"),
+        (Content::new().render("x"), "card-content"),
+        (Footer::new().render("x"), "card-footer"),
+    ];
+    for (html, slot) in parts.iter() {
+        let want = format!("<div class=\"cn-{}\" data-slot=\"{}\">x</div>", slot, slot);
+        t.eq(slot, html, &want);
+    }
+    t.contains("class builder", &Header::new().class("border-b").render(""), "class=\"cn-card-header border-b\"");
+}

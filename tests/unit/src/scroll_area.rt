@@ -1,0 +1,29 @@
+//! Unit tests for `castanet::scroll_area`.
+
+use crate::t::T;
+use castanet::scroll_area::{ScrollArea, ScrollBar, Type};
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    let thumb = "<div class=\"cn-scroll-area-thumb\" data-slot=\"scroll-area-thumb\"></div>";
+    let vbar = format!(
+        "<div class=\"cn-scroll-area-scrollbar\" data-slot=\"scroll-area-scrollbar\" data-orientation=\"vertical\" data-state=\"hidden\" aria-hidden=\"true\">{}</div>",
+        thumb
+    );
+    t.eq("scrollbar", &ScrollBar::new().render(), &vbar);
+    t.eq(
+        "scroll area",
+        &ScrollArea::new().id("s").render("x"),
+        &format!(
+            "<div id=\"s\" class=\"cn-scroll-area\" data-slot=\"scroll-area\" data-type=\"hover\" data-scroll-hide-delay=\"600\"><div class=\"cn-scroll-area-viewport\" data-slot=\"scroll-area-viewport\" data-radix-scroll-area-viewport=\"\">x</div>{}</div>",
+            vbar
+        ),
+    );
+    let both = ScrollArea::new().scrollbar(ScrollBar::new().orientation(Orientation::Horizontal)).render("");
+    t.contains("horizontal bar", &both, "data-orientation=\"horizontal\"");
+    t.ok("one vertical bar", both.matches("data-orientation=\"vertical\"").count() == 1, &both);
+    let restyled = ScrollArea::new().scrollbar(ScrollBar::new().class("mine")).render("");
+    t.ok("replacing the vertical bar", restyled.matches("data-orientation=\"vertical\"").count() == 1 && restyled.contains("cn-scroll-area-scrollbar mine"), &restyled);
+    t.contains("type and delay", &ScrollArea::new().kind(Type::Always).scroll_hide_delay(100).render(""), "data-type=\"always\" data-scroll-hide-delay=\"100\"");
+    t.contains("viewport attr", &ScrollArea::new().viewport_attr("tabindex", "0").render(""), "data-radix-scroll-area-viewport=\"\" tabindex=\"0\"");
+}

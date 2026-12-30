@@ -1,0 +1,146 @@
+//! Demo page for `castanet::drawer`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size as ButtonSize, Variant};
+use castanet::drawer::{Close, Content, Description, Direction, Drawer, Footer, Header, Title, Trigger};
+use castanet::field::{Field, Group, Label};
+use castanet::input::Input;
+use castanet::layout::Inline;
+use castanet::{icon, text};
+
+/// The bars of shadcn's drawer-demo goal chart (calories per day).
+const GOALS: [u32; 13] = [400, 300, 200, 300, 200, 278, 189, 239, 300, 200, 278, 189, 349];
+
+fn goal_drawer() -> String {
+    let mut bars = String::new();
+    for g in GOALS.iter() {
+        bars.push_str(&format!(
+            "<div style=\"flex:1;height:{}%;background:var(--foreground);opacity:0.9;border-radius:2px 2px 0 0\"></div>",
+            g * 100 / 400
+        ));
+    }
+    let stepper = format!(
+        "<div style=\"display:flex;align-items:center;justify-content:center;gap:0.5rem\">{}<div style=\"flex:1;text-align:center\"><div style=\"font-size:4.5rem;font-weight:700;letter-spacing:-0.05em;line-height:1\" id=\"goal-value\">350</div><div style=\"font-size:0.7rem;text-transform:uppercase;color:var(--muted-foreground)\">{}</div></div>{}</div>",
+        Button::new().variant(Variant::Outline).size(ButtonSize::Icon).id("goal-decrease").attr("style", "border-radius:9999px").aria("label", "Decrease").render(&icon::minus().render()),
+        text("Calories/day"),
+        Button::new().variant(Variant::Outline).size(ButtonSize::Icon).id("goal-increase").attr("style", "border-radius:9999px").aria("label", "Increase").render(&icon::plus().render()),
+    );
+    Drawer::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Outline).id("open-drawer")).render(&text("Open Drawer")),
+            Content::new().id("drawer-demo").render(&format!(
+                "<div style=\"margin:0 auto;width:100%;max-width:24rem\">{}<div style=\"padding:1rem;padding-bottom:0\">{}<div style=\"margin-top:0.75rem;height:120px;display:flex;align-items:flex-end;gap:4px\">{}</div></div>{}</div>",
+                Header::new().render(
+                    &[Title::new().render(&text("Move Goal")), Description::new().render(&text("Set your daily activity goal."))].concat()
+                ),
+                stepper,
+                bars,
+                Footer::new().render(
+                    &[
+                        Button::new().id("drawer-submit").render(&text("Submit")),
+                        Close::new().apply(Button::new().variant(Variant::Outline).id("drawer-cancel")).render(&text("Cancel")),
+                    ]
+                    .concat()
+                ),
+            )),
+        ]
+        .concat(),
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    body.push_str(&section("Drawer", &example("move goal (bottom, the default)", &goal_drawer())));
+
+    // One drawer per direction.
+    let mut dirs = String::new();
+    for d in Direction::ALL.iter() {
+        let s = d.as_str();
+        dirs.push_str(&Drawer::new().render(
+            &[
+                Trigger::new().apply(Button::new().variant(Variant::Outline).id(format!("open-{}", s))).render(&text(s)),
+                Content::new().id(format!("drawer-{}", s)).direction(*d).render(
+                    &[
+                        Header::new().render(
+                            &[
+                                Title::new().render(&text("Edit profile")),
+                                Description::new().render(&text("Make changes to your profile here. Click save when you're done.")),
+                            ]
+                            .concat(),
+                        ),
+                        Group::new().attr("style", "padding:0 1rem").render(
+                            &[Field::new().render(
+                                &[
+                                    Label::new().for_id(format!("drawer-{}-name", s)).render(&text("Name")),
+                                    Input::new().id(format!("drawer-{}-name", s)).value("Pedro Duarte").render(),
+                                ]
+                                .concat(),
+                            )]
+                            .concat(),
+                        ),
+                        Footer::new().render(
+                            &[
+                                Button::new().render(&text("Save changes")),
+                                Close::new().apply(Button::new().variant(Variant::Outline)).render(&text("Cancel")),
+                            ]
+                            .concat(),
+                        ),
+                    ]
+                    .concat(),
+                ),
+            ]
+            .concat(),
+        ));
+    }
+    body.push_str(&section("Direction", &example("top, bottom, left, right", &Inline::new().render(&dirs))));
+
+    // Scrollable content, no outside close, trigger by id.
+    let mut long = String::new();
+    for i in 1..=30 {
+        long.push_str(&format!("<p class=\"demo-muted\" style=\"margin:0\">{}</p>", text(&format!("Line {} of the release notes, scrolling inside the drawer.", i))));
+    }
+    let scroll = Drawer::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Secondary).id("open-long")).render(&text("Release notes")),
+            Content::new().id("drawer-long").render(
+                &[
+                    Header::new().render(&[Title::new().render(&text("What's new")), Description::new().render(&text("Version 2.4"))].concat()),
+                    format!("<div style=\"display:flex;flex-direction:column;gap:0.75rem;padding:0 1rem;overflow-y:auto\">{}</div>", long),
+                    Footer::new().render(&Close::new().apply(Button::new().variant(Variant::Outline)).render(&text("Close"))),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let sticky = Content::new().id("drawer-sticky").close_on_outside_click(false).render(
+        &[
+            Header::new().render(
+                &[
+                    Title::new().render(&text("Stays open")),
+                    Description::new().render(&text("A click on the backdrop doesn't close this drawer; Esc and the buttons do.")),
+                ]
+                .concat(),
+            ),
+            Footer::new().render(&Close::new().apply(Button::new().variant(Variant::Outline).id("drawer-sticky-close")).render(&text("Close"))),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Options",
+        &example(
+            "long content scrolls, no outside close (trigger by id)",
+            &Inline::new().render(
+                &[
+                    scroll,
+                    Trigger::new().target("drawer-sticky").apply(Button::new().variant(Variant::Ghost).id("open-sticky")).render(&text("No outside close")),
+                    sticky,
+                ]
+                .concat(),
+            ),
+        ),
+    ));
+
+    Page::new("Drawer", "A drawer component, sliding in from an edge of the screen.", body)
+}

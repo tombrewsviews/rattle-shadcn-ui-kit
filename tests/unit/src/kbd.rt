@@ -1,0 +1,14 @@
+//! Unit tests for `castanet::kbd`.
+
+use crate::t::T;
+use castanet::kbd::{Group, Kbd};
+use castanet::text;
+
+pub fn run(t: &mut T) {
+    t.eq("kbd", &Kbd::new().render(&text("<K>")), "<kbd class=\"cn-kbd\" data-slot=\"kbd\">&lt;K&gt;</kbd>");
+    t.eq(
+        "group",
+        &Group::new().render(&Kbd::new().render("A")),
+        "<kbd class=\"cn-kbd-group\" data-slot=\"kbd-group\"><kbd class=\"cn-kbd\" data-slot=\"kbd\">A</kbd></kbd>",
+    );
+}

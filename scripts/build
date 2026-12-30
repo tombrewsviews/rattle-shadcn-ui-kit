@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Full build: CSS, JS, then compile the crate and run its Rust unit tests.
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+"$here/build-css"
+"$here/build-js"
+"$here/rattle" check

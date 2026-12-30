@@ -1,0 +1,65 @@
+//! Demo page for `castanet::slider`.
+
+use crate::shell::{example, section, Page};
+use castanet::field::{Description, Field, Label};
+use castanet::layout::{Gap, Inline, Stack};
+use castanet::slider::Slider;
+use castanet::{text, Orientation};
+
+fn w(html: &str) -> String {
+    format!("<div class=\"demo-w-md\">{}</div>", html)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    body.push_str(&section(
+        "Slider",
+        &[
+            example("default", &w(&Slider::new().id("sl-default").value(50.0).max(100.0).step(1.0).thumb_labels(&["Volume"]).render())),
+            example("range (two thumbs)", &w(&Slider::new().id("sl-range").values(&[25.0, 75.0]).name("price").render())),
+            example("three thumbs", &w(&Slider::new().id("sl-multi").values(&[10.0, 20.0, 70.0]).step(10.0).render())),
+            example("step 10", &w(&Slider::new().id("sl-step").value(20.0).step(10.0).thumb_labels(&["Step 10"]).render())),
+            example("min 0 max 1 step 0.05", &w(&Slider::new().id("sl-fraction").min(0.0).max(1.0).step(0.05).value(0.3).thumb_labels(&["Opacity"]).render())),
+            example("inverted", &w(&Slider::new().id("sl-inverted").inverted(true).value(30.0).thumb_labels(&["Inverted"]).render())),
+            example("disabled", &w(&Slider::new().id("sl-disabled").disabled(true).value(40.0).thumb_labels(&["Disabled"]).render())),
+            example("right to left", &format!("<div class=\"demo-w-md\" dir=\"rtl\">{}</div>", Slider::new().id("sl-rtl").value(25.0).thumb_labels(&["RTL"]).render())),
+        ]
+        .concat(),
+    ));
+
+    let vertical = Inline::new().gap(Gap::Xxl).attr("style", "height:11rem").render(
+        &[
+            Slider::new().id("sl-vertical").orientation(Orientation::Vertical).value(50.0).thumb_labels(&["Vertical"]).render(),
+            Slider::new().id("sl-vertical-range").orientation(Orientation::Vertical).values(&[25.0, 75.0]).render(),
+            Slider::new().orientation(Orientation::Vertical).value(80.0).thumb_labels(&["Vertical, disabled"]).disabled(true).render(),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Orientation", &example("vertical", &vertical)));
+
+    // A settings panel: labelled sliders in a form (the hidden inputs submit the values).
+    let setting = |id: &str, label: &str, value: f64, max: f64, desc: &str| -> String {
+        Field::new().render(
+            &[
+                Label::new().id(format!("{}-label", id)).render(&text(label)),
+                Slider::new().id(id).value(value).max(max).step(0.1).name(id).thumb_labelledby(format!("{}-label", id)).render(),
+                Description::new().render(&text(desc)),
+            ]
+            .concat(),
+        )
+    };
+    let panel = format!(
+        "<form id=\"sl-form\" class=\"demo-w-sm\">{}</form>",
+        Stack::new().gap(Gap::Xl).render(
+            &[
+                setting("sl-temperature", "Temperature", 0.7, 2.0, "Higher values make the output more random."),
+                setting("sl-top-p", "Top P", 0.9, 1.0, "Nucleus sampling threshold."),
+            ]
+            .concat(),
+        )
+    );
+    body.push_str(&section("Composition", &example("settings panel", &panel)));
+
+    Page::new("Slider", "An input where the user selects a value from within a given range.", body)
+}

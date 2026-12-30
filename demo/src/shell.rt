@@ -1,0 +1,131 @@
+//! Demo page chrome and helpers shared by every page in `pages/`.
+//! Component pages should only need `Page`, `section` and `example`.
+
+use castanet::button::{Button, Size, Variant};
+use castanet::{esc, icon, text};
+
+/// Stylesheet for the demo chrome only (written to out/demo.css). Never needed by apps.
+pub const DEMO_CSS: &str = include_str!("demo.css");
+/// Demo-only behaviour (an external file, so the pages need no inline script).
+pub const DEMO_JS: &str = include_str!("demo.js");
+
+/// One demo page.
+pub struct Page {
+    pub title: String,
+    pub ported: bool,
+    pub intro: String,
+    pub body: String,
+}
+
+impl Page {
+    /// A ported component: `intro` is plain text, `body` trusted HTML (sections).
+    pub fn new(title: &str, intro: &str, body: String) -> Page {
+        Page { title: title.to_string(), ported: true, intro: intro.to_string(), body }
+    }
+
+    /// A component that is not yet ported.
+    pub fn stub(title: &str) -> Page {
+        let body = format!(
+            "<div class=\"demo-stub\" data-demo-stub><p>{}</p><p>{}</p></div>",
+            text("Not yet ported."),
+            text("See docs/CONVENTIONS.md for the recipe and docs/COMPONENTS.md for its port path.")
+        );
+        Page { title: title.to_string(), ported: false, intro: String::new(), body }
+    }
+}
+
+/// A titled section. `title` is plain text, `body` trusted HTML.
+pub fn section(title: &str, body: &str) -> String {
+    let id = slug(title);
+    format!(
+        "<section class=\"demo-section\" id=\"{}\"><h2 class=\"demo-h2\">{}</h2>{}</section>",
+        esc(&id),
+        text(title),
+        body
+    )
+}
+
+/// A labelled preview box. `label` is plain text (also the `data-demo` hook for tests),
+/// `html` the trusted markup to show.
+pub fn example(label: &str, html: &str) -> String {
+    format!(
+        "<div class=\"demo-example\" data-demo=\"{}\"><div class=\"demo-label\">{}</div><div class=\"demo-preview\">{}</div></div>",
+        esc(&slug(label)),
+        text(label),
+        html
+    )
+}
+
+/// lower-case, ASCII letters/digits, other runs become '-'.
+pub fn slug(s: &str) -> String {
+    let mut out = String::new();
+    let mut dash = false;
+    for c in s.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+            dash = false;
+        } else if !dash && !out.is_empty() {
+            out.push('-');
+            dash = true;
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    out
+}
+
+fn theme_toggle() -> String {
+    let icons = format!(
+        "{}{}<span class=\"sr-only\">{}</span>",
+        icon::sun().class("demo-icon-sun").render(),
+        icon::moon().class("demo-icon-moon").render(),
+        text("Toggle theme")
+    );
+    Button::new()
+        .variant(Variant::Ghost)
+        .size(Size::IconSm)
+        .attr("data-castanet-theme-toggle", "")
+        .attr("aria-pressed", "false")
+        .attr("title", "Toggle theme")
+        .render(&icons)
+}
+
+/// The whole HTML document for one page. `pages` is (file name, title, ported) for the nav.
+pub fn document(name: &str, page: &Page, pages: &[(String, String, bool)]) -> String {
+    let mut nav = String::new();
+    nav.push_str("<a class=\"demo-nav-link\" href=\"index.html\"");
+    if name == "index" {
+        nav.push_str(" aria-current=\"page\"");
+    }
+    nav.push_str(">Overview</a>");
+    for p in pages.iter() {
+        let (file, title, ported) = (&p.0, &p.1, p.2);
+        nav.push_str("<a class=\"demo-nav-link\" href=\"");
+        nav.push_str(&esc(file));
+        nav.push_str(".html\"");
+        if file.as_str() == name {
+            nav.push_str(" aria-current=\"page\"");
+        }
+        if !ported {
+            nav.push_str(" data-stub");
+        }
+        nav.push('>');
+        nav.push_str(&text(title));
+        nav.push_str("</a>");
+    }
+    let intro = if page.intro.is_empty() {
+        String::new()
+    } else {
+        format!("<p class=\"demo-intro\">{}</p>", text(&page.intro))
+    };
+    format!(
+        "<!doctype html>\n<html lang=\"en\" data-castanet-theme-key=\"castanet-demo.theme\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title} · Castanet UI</title>\n<link rel=\"stylesheet\" href=\"castanet.css\">\n<link rel=\"stylesheet\" href=\"demo.css\">\n<script src=\"castanet.js\"></script>\n<script src=\"demo.js\" defer></script>\n</head>\n<body data-demo-page=\"{name}\">\n<div class=\"demo-shell\">\n<aside class=\"demo-nav\"><div class=\"demo-brand\">Castanet UI</div><nav aria-label=\"Components\">{nav}</nav></aside>\n<main class=\"demo-main\">\n<header class=\"demo-header\"><h1 class=\"demo-h1\">{title}</h1>{toggle}</header>\n{intro}\n{body}\n</main>\n</div>\n</body>\n</html>\n",
+        title = text(&page.title),
+        name = esc(name),
+        nav = nav,
+        toggle = theme_toggle(),
+        intro = intro,
+        body = page.body
+    )
+}

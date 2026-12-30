@@ -1,0 +1,22 @@
+//! Unit tests for `castanet::switch`.
+
+use crate::t::T;
+use castanet::switch::{Size, Switch};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "default",
+        &Switch::new().render(),
+        "<input class=\"cn-switch peer group/switch\" type=\"checkbox\" role=\"switch\" data-slot=\"switch\" data-size=\"default\" data-state=\"unchecked\">",
+    );
+    t.eq(
+        "sm, checked, named",
+        &Switch::new().size(Size::Sm).checked(true).id("s").name("wifi").render(),
+        "<input id=\"s\" class=\"cn-switch peer group/switch\" type=\"checkbox\" role=\"switch\" data-slot=\"switch\" data-size=\"sm\" data-state=\"checked\" checked=\"\" name=\"wifi\">",
+    );
+    let dis = Switch::new().disabled(true).required(true).invalid(true).render();
+    t.contains("disabled", &dis, " disabled=\"\" data-disabled=\"\"");
+    t.contains("required", &dis, " required=\"\"");
+    t.contains("invalid", &dis, " aria-invalid=\"true\"");
+    t.eq("sizes", &Size::ALL.iter().map(|s| s.as_str()).collect::<Vec<&str>>().join(","), "sm,default");
+}

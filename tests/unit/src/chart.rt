@@ -1,0 +1,77 @@
+//! Unit tests for `castanet::chart`.
+
+use crate::t::T;
+use castanet::chart::{format_number, BarChart, ChartContainer, ChartStyle, Config, Curve, Indicator, LegendContent, LineChart, AreaChart, TooltipContent};
+
+pub fn run(t: &mut T) {
+    let cfg = Config::new().color("desktop", "Desktop", "var(--chart-1)").theme("mobile", "Mobile", "#111", "#eee");
+    let c = ChartContainer::new("x", &cfg).render("K");
+    t.contains("container", &c, "<div class=\"cn-chart\" data-slot=\"chart\" data-chart=\"chart-x\"><style>");
+    t.contains("container children", &c, "</style>K</div>");
+    let css = ChartStyle::new("chart-x", &cfg).css();
+    t.contains("light vars", &css, " [data-chart=chart-x] {\n  --color-desktop: var(--chart-1);\n  --color-mobile: #111;\n}");
+    t.contains("dark vars", &css, ".dark [data-chart=chart-x] {\n  --color-desktop: var(--chart-1);\n  --color-mobile: #eee;\n}");
+    t.contains("system dark", &css, ":root:not(.light):not(.dark) [data-chart=chart-x]");
+    t.contains("swatch map", &css, "[data-chart=chart-x] [data-chart-key=\"desktop\"] { --color-bg: var(--color-desktop); --color-border: var(--color-desktop); }");
+    t.contains("nonce", &ChartStyle::new("chart-x", &cfg).nonce("n\"1").render(), "<style nonce=\"n&quot;1\">");
+    let evil = Config::new().color("a\"}<b", "A", "red;}</style><script>");
+    let ecss = ChartStyle::new("chart-e", &evil).render();
+    t.lacks("no style break", &ecss, "</style><script>");
+    t.contains("key cleaned", &ecss, "--color-ab: red/stylescript");
+    t.eq("no colours, no style", &ChartStyle::new("c", &Config::new().label("k", "K")).render(), "");
+
+    t.eq("fmt int", &format_number(1234.0), "1,234");
+    t.eq("fmt small", &format_number(186.0), "186");
+    t.eq("fmt dec", &format_number(1234567.5), "1,234,567.5");
+    t.eq("fmt neg", &format_number(-0.25), "-0.25");
+    t.eq("fmt zero", &format_number(0.0), "0");
+
+    let tip = TooltipContent::new().label("Jan").item("desktop", "Desktop", "186").render();
+    t.eq(
+        "tooltip",
+        &tip,
+        "<div class=\"cn-chart-tooltip\"><div class=\"cn-chart-tooltip-label\">Jan</div><div class=\"cn-chart-tooltip-items\"><div class=\"cn-chart-tooltip-item\" data-indicator=\"dot\"><div class=\"cn-chart-tooltip-indicator\" data-indicator=\"dot\" data-chart-key=\"desktop\"></div><div class=\"cn-chart-tooltip-row\"><div class=\"cn-chart-tooltip-names\"><span class=\"cn-chart-tooltip-name\">Desktop</span></div><span class=\"cn-chart-tooltip-value\">186</span></div></div></div></div>",
+    );
+    let nested = TooltipContent::new().label("Jan").indicator(Indicator::Line).item("desktop", "D", "1").render();
+    t.contains("nested label", &nested, "<div class=\"cn-chart-tooltip-names\"><div class=\"cn-chart-tooltip-label\">Jan</div>");
+    t.contains("nested flag", &nested, "data-indicator=\"line\" data-nest");
+    t.lacks("hide label", &TooltipContent::new().label("Jan").hide_label(true).item("k", "K", "1").render(), "Jan");
+    t.lacks("hide indicator", &TooltipContent::new().hide_indicator(true).item("k", "K", "1").render(), "cn-chart-tooltip-indicator");
+    t.contains("tooltip escapes", &TooltipContent::new().label("<a>").item("k", "<b>", "1").render(), "&lt;a&gt;");
+
+    let legend = LegendContent::new().render(&cfg);
+    t.eq(
+        "legend",
+        &legend,
+        "<div class=\"cn-chart-legend\" data-vertical-align=\"bottom\"><div class=\"cn-chart-legend-item\"><div class=\"cn-chart-legend-swatch\" data-chart-key=\"desktop\"></div>Desktop</div><div class=\"cn-chart-legend-item\"><div class=\"cn-chart-legend-swatch\" data-chart-key=\"mobile\"></div>Mobile</div></div>",
+    );
+    t.contains("legend icon", &LegendContent::new().render(&cfg.clone().icon("desktop", "<svg></svg>")), "<div class=\"cn-chart-legend-item\"><svg></svg>Desktop</div>");
+
+    let bar = BarChart::new(&["A", "B"]).series("desktop", &[50.0, 100.0]).label("L").render(&cfg);
+    t.contains("bar wrapper", &bar, "data-castanet-chart=\"bar\" data-scale=\"band\" data-count=\"2\" data-y-axis=\"false\" role=\"group\" aria-label=\"L\" tabindex=\"0\"");
+    t.contains("bar fill", &bar, "fill=\"var(--color-desktop)\"");
+    t.contains("bar full height", &bar, "y=\"0%\" width=\"40%\" height=\"100%\" rx=\"4\"");
+    t.contains("bar half", &bar, "y=\"50%\" width=\"40%\" height=\"50%\"");
+    t.contains("grid", &bar, "<line stroke=\"#ccc\"");
+    t.contains("tooltip template", &bar, "<template data-chart-tooltip=\"1\">");
+    t.contains("sr table", &bar, "<table class=\"sr-only\">");
+    t.contains("x tick", &bar, "text-anchor=\"middle\" fill=\"#666\"");
+    t.lacks("no y axis", &bar, "yAxis");
+    t.contains("y axis", &BarChart::new(&["A"]).series("k", &[3.0]).y_axis(true).render(&cfg), "yAxis");
+    t.contains("tick chars", &BarChart::new(&["January"]).series("k", &[1.0]).x_tick_chars(3).render(&cfg), ">Jan</text>");
+    t.contains("stacked no radius", &BarChart::new(&["A"]).series("a", &[1.0]).series("b", &[1.0]).stacked(true).render(&cfg), "rx=\"0\"");
+    t.contains("nan safe", &BarChart::new(&["A"]).series("a", &[f64::NAN]).render(&cfg), "height=\"0%\"");
+    t.contains("empty safe", &BarChart::new(&[]).render(&cfg), "data-count=\"0\"");
+
+    let line = LineChart::new(&["A", "B", "C"]).series("desktop", &[0.0, 100.0, 50.0]).curve(Curve::Linear).render(&cfg);
+    t.contains("line path", &line, "d=\"M0,1000L500,0L1000,500\"");
+    t.contains("line scale", &line, "data-scale=\"point\"");
+    t.contains("active dot", &line, "class=\"recharts-dot recharts-active-dot\" data-index=\"1\" r=\"4\" cx=\"50%\" cy=\"0%\"");
+    t.contains("step", &LineChart::new(&["A", "B"]).series("k", &[1.0, 2.0]).curve(Curve::Step).render(&cfg), "M0,500H500V0H1000");
+    t.contains("natural", &LineChart::new(&["A", "B", "C"]).series("k", &[1.0, 2.0, 1.0]).render(&cfg), "C");
+    t.contains("monotone", &LineChart::new(&["A", "B", "C"]).series("k", &[1.0, 2.0, 1.0]).curve(Curve::Monotone).render(&cfg), "C");
+    t.contains("single point", &LineChart::new(&["A"]).series("k", &[1.0]).render(&cfg), "d=\"M500,");
+    let area = AreaChart::new(&["A", "B"]).series("desktop", &[100.0, 100.0]).curve(Curve::Linear).render(&cfg);
+    t.contains("area closes on base", &area, "d=\"M0,0L1000,0L1000,1000L0,1000Z\"");
+    t.contains("area opacity", &area, "fill-opacity=\"0.4\"");
+}

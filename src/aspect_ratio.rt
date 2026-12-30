@@ -1,0 +1,70 @@
+//! Aspect Ratio: port of shadcn/ui `aspect-ratio` (new-york-v4). Port path A
+//! (HTML + CSS `aspect-ratio`).
+//!
+//! shadcn `AspectRatio` → `aspect_ratio::AspectRatio`. Markup follows Radix: an
+//! outer wrapper `<div data-radix-aspect-ratio-wrapper>` sized by the ratio, and
+//! the inner `<div data-slot="aspect-ratio">` filling it (absolutely positioned),
+//! which gets the caller's id, classes and attributes. Radix sizes the wrapper
+//! with `padding-bottom`; Castanet uses CSS `aspect-ratio` (same box).
+//!
+//! The ratio is an inline `style` on the wrapper; under a CSP without
+//! `'unsafe-inline'` styles the bundled JS applies it from `data-ratio`.
+//!
+//! ```ignore
+//! use castanet::aspect_ratio::AspectRatio;
+//! AspectRatio::new().ratio(16.0 / 9.0).render("<img src=\"/photo.jpg\" alt=\"\">");
+//! ```
+
+use crate::core::{element, Attrs};
+
+/// shadcn `AspectRatio`.
+#[derive(Clone, Debug)]
+pub struct AspectRatio {
+    attrs: Attrs,
+    ratio: f64,
+}
+
+impl Default for AspectRatio {
+    fn default() -> Self {
+        AspectRatio { attrs: Attrs::default(), ratio: 1.0 }
+    }
+}
+
+impl AspectRatio {
+    pub fn new() -> Self {
+        AspectRatio::default()
+    }
+
+    crate::common_builders!();
+
+    /// Width / height (Radix's `ratio`, default 1). Non-positive or NaN values fall back to 1.
+    pub fn ratio(mut self, ratio: f64) -> Self {
+        self.ratio = ratio;
+        self
+    }
+
+    /// The effective ratio.
+    pub fn get_ratio(&self) -> f64 {
+        if self.ratio.is_finite() && self.ratio > 0.0 {
+            self.ratio
+        } else {
+            1.0
+        }
+    }
+
+    /// `children` is trusted HTML (an `<img>`, a map, a video…). Children that
+    /// should fill the box need `width:100%; height:100%` (shadcn's `h-full w-full`);
+    /// a direct `<img>` child gets that and `object-fit: cover` by default.
+    pub fn render(&self, children: &str) -> String {
+        let r = format!("{}", self.get_ratio());
+        let style = format!("aspect-ratio: {}", r);
+        let inner = element("div", "cn-aspect-ratio", &[("data-slot", "aspect-ratio")], &self.attrs, children);
+        element(
+            "div",
+            "cn-aspect-ratio-wrapper",
+            &[("data-radix-aspect-ratio-wrapper", ""), ("data-ratio", r.as_str()), ("style", style.as_str())],
+            &Attrs::default(),
+            &inner,
+        )
+    }
+}

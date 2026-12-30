@@ -1,0 +1,28 @@
+//! Unit tests for `castanet::radio_group`.
+
+use crate::t::T;
+use castanet::radio_group::{Item, RadioGroup};
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "root",
+        &RadioGroup::new().render("x"),
+        "<div class=\"cn-radio-group\" role=\"radiogroup\" data-slot=\"radio-group\">x</div>",
+    );
+    t.eq(
+        "root props",
+        &RadioGroup::new().orientation(Orientation::Horizontal).disabled(true).required(true).aria("label", "Plan").render(""),
+        "<div class=\"cn-radio-group\" role=\"radiogroup\" data-slot=\"radio-group\" aria-orientation=\"horizontal\" data-disabled=\"\" aria-disabled=\"true\" aria-required=\"true\" aria-label=\"Plan\"></div>",
+    );
+    t.eq(
+        "item",
+        &Item::new().id("r1").name("plan").value("pro").render(),
+        "<input id=\"r1\" class=\"cn-radio-group-item\" type=\"radio\" role=\"radio\" data-slot=\"radio-group-item\" data-state=\"unchecked\" name=\"plan\" value=\"pro\">",
+    );
+    let c = Item::new().checked(true).disabled(true).invalid(true).required(true).render();
+    t.contains("checked item", &c, "data-state=\"checked\" checked=\"\"");
+    t.contains("disabled item", &c, " disabled=\"\" data-disabled=\"\"");
+    t.contains("invalid item", &c, " aria-invalid=\"true\"");
+    t.contains("required item", &c, " required=\"\"");
+}

@@ -1,0 +1,211 @@
+//! Breadcrumb: port of shadcn/ui `breadcrumb` (new-york-v4). Port path A
+//! (HTML + CSS): a `<nav>` holding an `<ol>`.
+//!
+//! shadcn → Castanet: `Breadcrumb` → `breadcrumb::Breadcrumb` (`<nav>`),
+//! `BreadcrumbList` → `List` (`<ol>`), `BreadcrumbItem` → `Item` (`<li>`),
+//! `BreadcrumbLink` → `Link` (`<a>`; `asChild` is `.href(url)`, or `.apply(Button)`
+//! for anything that wraps a button such as a dropdown trigger), `BreadcrumbPage` →
+//! `Page` (`<span role="link" aria-current="page">`), `BreadcrumbSeparator` →
+//! `Separator` (`<li>`, a chevron unless you pass children), `BreadcrumbEllipsis` →
+//! `Ellipsis`.
+//!
+//! ```ignore
+//! use castanet::breadcrumb as bc;
+//! use castanet::text;
+//! bc::Breadcrumb::new().render(&bc::List::new().render(&[
+//!     bc::Item::new().render(&bc::Link::new().href("/").render(&text("Home"))),
+//!     bc::Separator::new().render(""),
+//!     bc::Item::new().render(&bc::Page::new().render(&text("Settings"))),
+//! ].concat()));
+//! ```
+
+use crate::button::Button;
+use crate::core::{element, safe_url, Attrs};
+use crate::icon;
+
+/// shadcn `Breadcrumb`: `<nav aria-label="breadcrumb">`.
+#[derive(Default, Clone, Debug)]
+pub struct Breadcrumb {
+    attrs: Attrs,
+}
+
+impl Breadcrumb {
+    pub fn new() -> Self {
+        Breadcrumb::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("nav", "cn-breadcrumb", &[("aria-label", "breadcrumb"), ("data-slot", "breadcrumb")], &self.attrs, children)
+    }
+}
+
+/// shadcn `BreadcrumbList`: `<ol>`.
+#[derive(Default, Clone, Debug)]
+pub struct List {
+    attrs: Attrs,
+}
+
+impl List {
+    pub fn new() -> Self {
+        List::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("ol", "cn-breadcrumb-list", &[("data-slot", "breadcrumb-list")], &self.attrs, children)
+    }
+}
+
+/// shadcn `BreadcrumbItem`: `<li>`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("li", "cn-breadcrumb-item", &[("data-slot", "breadcrumb-item")], &self.attrs, children)
+    }
+}
+
+/// shadcn `BreadcrumbLink`: `<a data-slot="breadcrumb-link">`.
+#[derive(Default, Clone, Debug)]
+pub struct Link {
+    attrs: Attrs,
+    href: Option<String>,
+}
+
+impl Link {
+    pub fn new() -> Self {
+        Link::default()
+    }
+
+    crate::common_builders!();
+
+    /// The link target (unsafe schemes become `#`).
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// `<BreadcrumbLink asChild><Button …/></BreadcrumbLink>`: the button gets the
+    /// link's slot and class (and whatever was set on this part).
+    pub fn apply(&self, button: Button) -> Button {
+        let mut b = button.attr("data-slot", "breadcrumb-link").class("cn-breadcrumb-link");
+        for (name, value) in self.attrs.entries() {
+            b = b.attr(name, value);
+        }
+        b
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "breadcrumb-link")];
+        if let Some(url) = &self.href {
+            d.push(("href", url.as_str()));
+        }
+        element("a", "cn-breadcrumb-link", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `BreadcrumbPage`: the current page, `<span role="link" aria-disabled="true" aria-current="page">`.
+#[derive(Default, Clone, Debug)]
+pub struct Page {
+    attrs: Attrs,
+}
+
+impl Page {
+    pub fn new() -> Self {
+        Page::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "span",
+            "cn-breadcrumb-page",
+            &[("data-slot", "breadcrumb-page"), ("role", "link"), ("aria-disabled", "true"), ("aria-current", "page")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `BreadcrumbSeparator`: `<li role="presentation" aria-hidden="true">`.
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    /// Empty `children` renders shadcn's default `ChevronRight`; pass an icon (e.g. a slash) to replace it.
+    pub fn render(&self, children: &str) -> String {
+        let inner = if children.is_empty() { icon::chevron_right().render() } else { children.to_string() };
+        element(
+            "li",
+            "cn-breadcrumb-separator",
+            &[("data-slot", "breadcrumb-separator"), ("role", "presentation"), ("aria-hidden", "true")],
+            &self.attrs,
+            &inner,
+        )
+    }
+}
+
+/// shadcn `BreadcrumbEllipsis`: a 36px box with a "more" icon and an sr-only "More".
+#[derive(Clone, Debug)]
+pub struct Ellipsis {
+    attrs: Attrs,
+    label: String,
+}
+
+impl Default for Ellipsis {
+    fn default() -> Self {
+        Ellipsis { attrs: Attrs::default(), label: "More".to_string() }
+    }
+}
+
+impl Ellipsis {
+    pub fn new() -> Self {
+        Ellipsis::default()
+    }
+
+    crate::common_builders!();
+
+    /// The screen-reader text (default "More"; escaped).
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    /// No children.
+    pub fn render(&self) -> String {
+        let inner = format!(
+            "{}<span class=\"sr-only\">{}</span>",
+            icon::more_horizontal().class("cn-breadcrumb-ellipsis-icon").render(),
+            crate::core::esc(&self.label)
+        );
+        element(
+            "span",
+            "cn-breadcrumb-ellipsis",
+            &[("data-slot", "breadcrumb-ellipsis"), ("role", "presentation"), ("aria-hidden", "true")],
+            &self.attrs,
+            &inner,
+        )
+    }
+}

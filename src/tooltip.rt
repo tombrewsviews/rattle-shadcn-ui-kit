@@ -1,0 +1,259 @@
+//! Tooltip: port of shadcn/ui `tooltip` (new-york-v4). Port path B: the
+//! `popover` attribute puts the tooltip in the top layer; `js/tooltip.js`
+//! shows it on hover (after the provider's delay) and on keyboard focus,
+//! positions it with its arrow (side/align/offsets with flip and clamp) and
+//! hides it on leave, blur, click and Esc.
+//!
+//! shadcn → Castanet: `TooltipProvider` → `tooltip::Provider`, `Tooltip` →
+//! `tooltip::Tooltip`, `TooltipTrigger` → `Trigger`, `TooltipContent` →
+//! `Content` (with the arrow). Radix's `Tooltip.Portal` has no part (the top
+//! layer is the portal). A `Provider` is optional: without one, tooltips use
+//! shadcn's provider defaults (no delay, 300 ms skip delay).
+//!
+//! ```ignore
+//! use castanet::{button::{Button, Variant}, tooltip, text};
+//! tooltip::Tooltip::new().render(&[
+//!     tooltip::Trigger::new().apply(Button::new().variant(Variant::Outline)).render(&text("Hover")),
+//!     tooltip::Content::new().render(&text("Add to library")),
+//! ].concat());
+//! ```
+//!
+//! Behaviour (JS), as Radix: the content is `role="tooltip"` and the
+//! trigger's `aria-describedby`. Pointer hover opens it after the delay
+//! (`data-state="delayed-open"`); keyboard focus, or hovering another
+//! trigger within the skip delay, opens it at once (`"instant-open"`). The
+//! pointer may move onto the tooltip without closing it. Leaving, blur, a
+//! click or press on the trigger, Esc and scrolling close it. One tooltip is
+//! open at a time. A `Content` with the `hidden` attribute never opens.
+
+use crate::button::Button;
+use crate::core::{element, Align, Attrs, Side};
+
+/// shadcn `TooltipProvider`: delay settings shared by the tooltips inside
+/// it. `<div data-slot="tooltip-provider">` with `display: contents`.
+#[derive(Clone, Debug)]
+pub struct Provider {
+    attrs: Attrs,
+    delay_duration: u32,
+    skip_delay_duration: u32,
+}
+
+impl Default for Provider {
+    fn default() -> Self {
+        Provider { attrs: Attrs::default(), delay_duration: 0, skip_delay_duration: 300 }
+    }
+}
+
+impl Provider {
+    pub fn new() -> Self {
+        Provider::default()
+    }
+
+    crate::common_builders!();
+
+    /// Milliseconds from pointer enter to open (default 0, as shadcn).
+    pub fn delay_duration(mut self, ms: u32) -> Self {
+        self.delay_duration = ms;
+        self
+    }
+
+    /// After a tooltip closes, others open without delay for this long
+    /// (default 300 ms, as Radix).
+    pub fn skip_delay_duration(mut self, ms: u32) -> Self {
+        self.skip_delay_duration = ms;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let delay = self.delay_duration.to_string();
+        let skip = self.skip_delay_duration.to_string();
+        element(
+            "div",
+            "cn-tooltip-provider",
+            &[("data-slot", "tooltip-provider"), ("data-delay-duration", delay.as_str()), ("data-skip-delay-duration", skip.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `Tooltip` (Radix Root): `<div data-slot="tooltip">` with
+/// `display: contents`, pairing its `Trigger` and `Content`.
+#[derive(Default, Clone, Debug)]
+pub struct Tooltip {
+    attrs: Attrs,
+    delay_duration: Option<u32>,
+    disable_hoverable_content: bool,
+}
+
+impl Tooltip {
+    pub fn new() -> Self {
+        Tooltip::default()
+    }
+
+    crate::common_builders!();
+
+    /// Overrides the provider's delay for this tooltip (Radix `delayDuration`).
+    pub fn delay_duration(mut self, ms: u32) -> Self {
+        self.delay_duration = Some(ms);
+        self
+    }
+
+    /// Close as soon as the pointer leaves the trigger, even towards the
+    /// tooltip (Radix `disableHoverableContent`).
+    pub fn disable_hoverable_content(mut self, disable: bool) -> Self {
+        self.disable_hoverable_content = disable;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let delay = match self.delay_duration {
+            Some(ms) => ms.to_string(),
+            None => String::new(),
+        };
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "tooltip")];
+        if self.delay_duration.is_some() {
+            d.push(("data-delay-duration", delay.as_str()));
+        }
+        if self.disable_hoverable_content {
+            d.push(("data-disable-hoverable-content", "true"));
+        }
+        element("div", "cn-tooltip", &d, &self.attrs, children)
+    }
+}
+
+const TRIGGER_BEHAVIOUR: [(&str, &str); 2] = [("data-state", "closed"), ("data-castanet-trigger", "tooltip")];
+
+/// shadcn `TooltipTrigger`.
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    span: bool,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// `<TooltipTrigger asChild><Button …/></TooltipTrigger>`: the button
+    /// with the trigger behaviour (keeps `data-slot="button"`). Builders set
+    /// on the trigger carry over to the button.
+    pub fn apply(&self, button: Button) -> Button {
+        let mut b = button;
+        for pair in TRIGGER_BEHAVIOUR.iter() {
+            b = b.attr(pair.0, pair.1);
+        }
+        for (name, value) in self.attrs.entries() {
+            b = b.attr(name, value);
+        }
+        b
+    }
+
+    /// Render a focusable `<span tabindex="0">` instead of a `<button>`:
+    /// shadcn's `<TooltipTrigger asChild><span tabIndex={0}>` pattern for a
+    /// disabled control, which gets no pointer or focus events itself.
+    pub fn span(mut self, span: bool) -> Self {
+        self.span = span;
+        self
+    }
+
+    /// An unstyled `<button data-slot="tooltip-trigger">` (or `<span>`, see
+    /// `span`).
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = if self.span {
+            vec![("tabindex", "0"), ("data-slot", "tooltip-trigger")]
+        } else {
+            vec![("type", "button"), ("data-slot", "tooltip-trigger")]
+        };
+        for pair in TRIGGER_BEHAVIOUR.iter() {
+            d.push(*pair);
+        }
+        let tag = if self.span { "span" } else { "button" };
+        element(tag, "cn-tooltip-trigger", &d, &self.attrs, children)
+    }
+}
+
+/// Radix `Tooltip.Arrow` as shadcn renders it (a 10x5 triangle SVG, styled
+/// as a rotated square), inside the wrapper the JS positions.
+const ARROW: &str = "<span class=\"cn-tooltip-arrow-wrapper\" aria-hidden=\"true\"><svg class=\"cn-tooltip-arrow\" width=\"10\" height=\"5\" viewBox=\"0 0 30 10\" preserveAspectRatio=\"none\"><polygon points=\"0,0 30,0 15,10\"></polygon></svg></span>";
+
+/// shadcn `TooltipContent`: `<div popover role="tooltip">` plus the arrow.
+#[derive(Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    side: Side,
+    align: Align,
+    side_offset: i32,
+    align_offset: i32,
+    hidden: bool,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content { attrs: Attrs::default(), side: Side::Top, align: Align::Center, side_offset: 0, align_offset: 0, hidden: false }
+    }
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// Preferred side (default top, as Radix); flips when there is no room.
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// Alignment along the trigger (default center).
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Gap between the arrow tip area and the trigger in px (default 0, as
+    /// shadcn; the arrow's 10px are added, as Radix does).
+    pub fn side_offset(mut self, px: i32) -> Self {
+        self.side_offset = px;
+        self
+    }
+
+    /// Shift along the trigger in px (default 0).
+    pub fn align_offset(mut self, px: i32) -> Self {
+        self.align_offset = px;
+        self
+    }
+
+    /// `hidden`: the tooltip never opens (shadcn's sidebar hides menu
+    /// tooltips while expanded this way).
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.hidden = hidden;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let so = self.side_offset.to_string();
+        let ao = self.align_offset.to_string();
+        let mut d: Vec<(&str, &str)> = vec![
+            ("popover", "manual"),
+            ("role", "tooltip"),
+            ("data-slot", "tooltip-content"),
+            ("data-state", "closed"),
+            ("data-side", self.side.as_str()),
+            ("data-align", self.align.as_str()),
+            ("data-side-offset", so.as_str()),
+            ("data-align-offset", ao.as_str()),
+        ];
+        if self.hidden {
+            d.push(("hidden", ""));
+        }
+        let mut inner = String::from(children);
+        inner.push_str(ARROW);
+        element("div", "cn-tooltip-content", &d, &self.attrs, &inner)
+    }
+}

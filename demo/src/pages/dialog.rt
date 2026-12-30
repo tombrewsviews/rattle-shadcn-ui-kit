@@ -1,0 +1,154 @@
+//! Demo page for `castanet::dialog`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::dialog::{Close, Content, Description, Dialog, Footer, Header, Title, Trigger};
+use castanet::field::{Field, Group, Label};
+use castanet::input::Input;
+use castanet::layout::Inline;
+use castanet::text;
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn dialog-demo: edit profile.
+    let profile = Dialog::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Outline).id("open-profile")).render(&text("Edit Profile")),
+            Content::new().id("dialog-profile").render(&format!(
+                "<form method=\"dialog\" class=\"demo-contents\">{}</form>",
+                [
+                    Header::new().render(
+                        &[
+                            Title::new().render(&text("Edit profile")),
+                            Description::new().render(&text("Make changes to your profile here. Click save when you're done.")),
+                        ]
+                        .concat(),
+                    ),
+                    Group::new().render(
+                        &[
+                            Field::new().render(
+                                &[
+                                    Label::new().for_id("name-1").render(&text("Name")),
+                                    Input::new().id("name-1").name("name").value("Pedro Duarte").render(),
+                                ]
+                                .concat(),
+                            ),
+                            Field::new().render(
+                                &[
+                                    Label::new().for_id("username-1").render(&text("Username")),
+                                    Input::new().id("username-1").name("username").value("@peduarte").render(),
+                                ]
+                                .concat(),
+                            ),
+                        ]
+                        .concat(),
+                    ),
+                    Footer::new().render(
+                        &[
+                            Close::new().apply(Button::new().variant(Variant::Outline)).render(&text("Cancel")),
+                            Button::new().submit().render(&text("Save changes")),
+                        ]
+                        .concat(),
+                    ),
+                ]
+                .concat()
+            )),
+        ]
+        .concat(),
+    );
+
+    // Trigger outside the root, by id; no X button; footer close button.
+    let by_id_trigger = Trigger::new().target("dialog-terms").apply(Button::new().id("open-terms")).render(&text("Read terms"));
+    let terms = Content::new().id("dialog-terms").show_close_button(false).render(
+        &[
+            Header::new().render(
+                &[
+                    Title::new().render(&text("Terms of service")),
+                    Description::new().render(&text("Opened by a trigger that points at this dialog's id.")),
+                ]
+                .concat(),
+            ),
+            format!("<p class=\"demo-muted\">{}</p>", text("No X button here (show_close_button(false)); the footer adds its own Close button. Trigger and Close point at the id, so it opens and closes without JS too.")),
+            Footer::new().show_close_button(true).close_target("dialog-terms").render(""),
+        ]
+        .concat(),
+    );
+
+    // Long content scrolls inside the dialog.
+    let mut long = String::new();
+    for i in 1..=30 {
+        long.push_str(&format!("<p class=\"demo-muted\">{}</p>", text(&format!("Paragraph {} of a long scrolling dialog.", i))));
+    }
+    let scroll = Dialog::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Secondary).id("open-long")).render(&text("Long content")),
+            Content::new().id("dialog-long").render(
+                &[
+                    Header::new().render(&Title::new().render(&text("Scrollable"))),
+                    long,
+                    Footer::new().show_close_button(true).render(""),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+
+    // Not dismissed by a backdrop click.
+    let sticky = Dialog::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Ghost).id("open-sticky")).render(&text("No outside close")),
+            Content::new().id("dialog-sticky").close_on_outside_click(false).render(
+                &[
+                    Header::new().render(
+                        &[
+                            Title::new().render(&text("Stays open")),
+                            Description::new().render(&text("A click on the backdrop does not close this dialog; Esc and the buttons do.")),
+                        ]
+                        .concat(),
+                    ),
+                    Footer::new().show_close_button(true).render(""),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+
+    body.push_str(&section(
+        "Dialog",
+        &[
+            example("edit profile (form method=dialog)", &profile),
+            example("trigger by id, footer close button, long content, no outside close", &Inline::new().render(&[by_id_trigger, terms, scroll, sticky].concat())),
+        ]
+        .concat(),
+    ));
+
+    let confirm = Inline::new().render(
+        &[
+            Button::new()
+                .variant(Variant::Destructive)
+                .id("confirm-delete")
+                .attr("data-confirm", "Delete this project?")
+                .attr("data-confirm-description", "This action cannot be undone. This will permanently delete the project.")
+                .attr("data-confirm-variant", "destructive")
+                .render(&text("Delete project")),
+            Button::new()
+                .variant(Variant::Outline)
+                .id("confirm-link")
+                .href("#confirmed")
+                .attr("data-confirm", "Leave this page?")
+                .attr("data-confirm-action", "Leave")
+                .render(&text("Confirm a link")),
+            "<span class=\"demo-muted\" id=\"confirm-result\" aria-live=\"polite\"></span>".to_string(),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Confirm (data-confirm)",
+        &example("an alert dialog before a click goes through", &confirm),
+    ));
+
+    Page::new("Dialog", "A window overlaid on either the primary window or another dialog window, rendering the content underneath inert.", body)
+}

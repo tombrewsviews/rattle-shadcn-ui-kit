@@ -1,0 +1,270 @@
+//! Demo page for `castanet::select`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::field;
+use castanet::input::Input;
+use castanet::layout::{Inline, Toolbar};
+use castanet::select::{Content, Group, Item, Label, Position, Select, Separator, Size, Trigger, Value};
+use castanet::{icon, text, Align, Side};
+
+const W180: &str = "width:180px";
+
+fn items(list: &[(&str, &str)]) -> String {
+    list.iter().map(|(v, t)| Item::new().value(*v).render(&text(t))).collect()
+}
+
+fn fruits() -> String {
+    Group::new().render(
+        &[
+            Label::new().render(&text("Fruits")),
+            items(&[("apple", "Apple"), ("banana", "Banana"), ("blueberry", "Blueberry"), ("grapes", "Grapes"), ("pineapple", "Pineapple")]),
+        ]
+        .concat(),
+    )
+}
+
+fn timezones() -> String {
+    let groups: [(&str, &[(&str, &str)]); 5] = [
+        (
+            "North America",
+            &[
+                ("est", "Eastern Standard Time (EST)"),
+                ("cst", "Central Standard Time (CST)"),
+                ("mst", "Mountain Standard Time (MST)"),
+                ("pst", "Pacific Standard Time (PST)"),
+                ("akst", "Alaska Standard Time (AKST)"),
+                ("hst", "Hawaii Standard Time (HST)"),
+            ],
+        ),
+        (
+            "Europe & Africa",
+            &[
+                ("gmt", "Greenwich Mean Time (GMT)"),
+                ("cet", "Central European Time (CET)"),
+                ("eet", "Eastern European Time (EET)"),
+                ("west", "Western European Summer Time (WEST)"),
+                ("cat", "Central Africa Time (CAT)"),
+                ("eat", "East Africa Time (EAT)"),
+            ],
+        ),
+        (
+            "Asia",
+            &[
+                ("msk", "Moscow Time (MSK)"),
+                ("ist", "India Standard Time (IST)"),
+                ("cst_china", "China Standard Time (CST)"),
+                ("jst", "Japan Standard Time (JST)"),
+                ("kst", "Korea Standard Time (KST)"),
+                ("ist_indonesia", "Indonesia Central Standard Time (WITA)"),
+            ],
+        ),
+        (
+            "Australia & Pacific",
+            &[
+                ("awst", "Australian Western Standard Time (AWST)"),
+                ("acst", "Australian Central Standard Time (ACST)"),
+                ("aest", "Australian Eastern Standard Time (AEST)"),
+                ("nzst", "New Zealand Standard Time (NZST)"),
+                ("fjt", "Fiji Time (FJT)"),
+            ],
+        ),
+        (
+            "South America",
+            &[
+                ("art", "Argentina Time (ART)"),
+                ("bot", "Bolivia Time (BOT)"),
+                ("brt", "Brasilia Time (BRT)"),
+                ("clt", "Chile Standard Time (CLT)"),
+            ],
+        ),
+    ];
+    groups
+        .iter()
+        .map(|(label, list)| Group::new().render(&[Label::new().render(&text(label)), items(list)].concat()))
+        .collect()
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn select-demo.
+    let demo = Select::new().id("select-fruit").render(
+        &[
+            Trigger::new().id("trigger-fruit").attr("style", W180).render(&Value::new().placeholder("Select a fruit").render("")),
+            Content::new().id("content-fruit").render(&fruits()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Select", &example("placeholder, group with label (item-aligned)", &demo)));
+
+    // Pre-selected value, sizes.
+    let sizes: String = Size::ALL
+        .iter()
+        .map(|s| {
+            Select::new().value("banana").render(
+                &[
+                    Trigger::new().size(*s).id(format!("trigger-size-{}", s.as_str())).attr("style", W180).render(&Value::new().placeholder("Select a fruit").render("")),
+                    Content::new().render(&fruits()),
+                ]
+                .concat(),
+            )
+        })
+        .collect();
+    body.push_str(&section(
+        "Sizes",
+        &example("size sm and default, with a value", &Inline::new().attr("data-castanet-align", "off").render(&sizes)),
+    ));
+
+    // Scrollable (shadcn select-scrollable).
+    let scroll = Select::new().value("ist").render(
+        &[
+            Trigger::new().id("trigger-tz").attr("style", "width:280px").render(&Value::new().placeholder("Select a timezone").render("")),
+            Content::new().id("content-tz").render(&timezones()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Scrollable", &example("long list with scroll buttons, selected item over the trigger", &scroll)));
+
+    // Popper position.
+    let mut popper = String::new();
+    for (side, name) in [(Side::Bottom, "bottom"), (Side::Top, "top")].iter() {
+        popper.push_str(&Select::new().render(
+            &[
+                Trigger::new().id(format!("trigger-popper-{}", name)).attr("style", W180).render(&Value::new().placeholder(format!("Popper {}", name)).render("")),
+                Content::new().position(Position::Popper).side(*side).id(format!("content-popper-{}", name)).render(&fruits()),
+            ]
+            .concat(),
+        ));
+    }
+    popper.push_str(&Select::new().render(
+        &[
+            Trigger::new().id("trigger-popper-end").attr("style", W180).render(&Value::new().placeholder("Popper align end").render("")),
+            Content::new().position(Position::Popper).align(Align::End).class("demo-w-56").render(&fruits()),
+        ]
+        .concat(),
+    ));
+    body.push_str(&section("Position", &example("position popper: side bottom, side top, align end", &Inline::new().render(&popper))));
+
+    // States.
+    let disabled = Select::new().disabled(true).render(
+        &[
+            Trigger::new().id("trigger-disabled").attr("style", W180).render(&Value::new().placeholder("Disabled").render("")),
+            Content::new().render(&fruits()),
+        ]
+        .concat(),
+    );
+    let disabled_items = Select::new().render(
+        &[
+            Trigger::new().id("trigger-disabled-items").attr("style", W180).render(&Value::new().placeholder("Some disabled").render("")),
+            Content::new().id("content-disabled-items").render(
+                &[
+                    Item::new().value("light").render(&text("Light")),
+                    Item::new().value("dark").disabled(true).render(&text("Dark")),
+                    Item::new().value("system").render(&text("System")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let invalid = Select::new().render(
+        &[
+            Trigger::new().invalid(true).attr("style", W180).render(&Value::new().placeholder("Invalid").render("")),
+            Content::new().render(&fruits()),
+        ]
+        .concat(),
+    );
+    let icons = Select::new().value("line").render(
+        &[
+            Trigger::new().id("trigger-icons").attr("style", W180).render(&Value::new().placeholder("Chart type").render("")),
+            Content::new().render(
+                &[
+                    Item::new().value("line").text_value("Line").render(&format!("{}{}", icon::arrow_right().render(), text("Line"))),
+                    Item::new().value("bar").text_value("Bar").render(&format!("{}{}", icon::panel_left().render(), text("Bar"))),
+                    Separator::new().render(),
+                    Item::new().value("pie").text_value("Pie").render(&format!("{}{}", icon::circle().render(), text("Pie"))),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "States",
+        &example("disabled, disabled item, invalid, icons and a separator", &Inline::new().render(&[disabled, disabled_items, invalid, icons].concat())),
+    ));
+
+    // Form: field + required + hidden input.
+    let form_select = Select::new().name("framework").required(true).id("select-form").render(
+        &[
+            Trigger::new().id("trigger-form").class("demo-full").render(&Value::new().placeholder("Select a framework").render("")),
+            Content::new().render(
+                &items(&[("next", "Next.js"), ("svelte", "SvelteKit"), ("astro", "Astro"), ("nuxt", "Nuxt.js"), ("remix", "Remix")]),
+            ),
+        ]
+        .concat(),
+    );
+    let form = format!(
+        "<form id=\"form-select\" class=\"demo-w-sm\" action=\"#submitted\">{}</form>",
+        field::Group::new().render(
+            &[
+                field::Field::new().render(
+                    &[
+                        field::Label::new().for_id("trigger-form").render(&text("Framework")),
+                        form_select,
+                        field::Description::new().render(&text("Required: submitting without a value marks the trigger invalid.")),
+                    ]
+                    .concat(),
+                ),
+                Button::new().submit().id("submit-form").render(&text("Submit")),
+            ]
+            .concat()
+        )
+    );
+    body.push_str(&section("Form", &example("field with label, required, hidden input", &form)));
+
+    // Composition: a table toolbar.
+    let status = Select::new().value("all").render(
+        &[
+            Trigger::new().id("trigger-status").class("demo-w-36").render(&Value::new().render("")),
+            Content::new().render(&items(&[("all", "All statuses"), ("todo", "Todo"), ("progress", "In progress"), ("done", "Done"), ("canceled", "Canceled")])),
+        ]
+        .concat(),
+    );
+    let per_page = Select::new().value("20").render(
+        &[
+            Trigger::new().id("trigger-rows").attr("style", "width:4.5rem").render(&Value::new().render("")),
+            Content::new().render(&items(&[("10", "10"), ("20", "20"), ("30", "30"), ("50", "50")])),
+        ]
+        .concat(),
+    );
+    let toolbar = Toolbar::new().render(
+        &[
+            Input::new().placeholder("Filter tasks...").attr("style", "width:16rem").render(),
+            status,
+            per_page,
+            Button::new().variant(Variant::Outline).render(&format!("{}{}", icon::plus().render(), text("Add task"))),
+        ]
+        .concat(),
+    );
+    let small = Toolbar::new().size(castanet::layout::Size::Sm).render(
+        &[
+            Input::new().placeholder("Search...").attr("style", "width:12rem").render(),
+            Select::new().value("week").render(
+                &[
+                    Trigger::new().size(Size::Sm).class("demo-w-36").render(&Value::new().render("")),
+                    Content::new().render(&items(&[("day", "Today"), ("week", "This week"), ("month", "This month")])),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Compositions",
+        &[example("table toolbar: filter input, status, rows per page, action", &toolbar), example("small toolbar", &small)].concat(),
+    ));
+
+    Page::new("Select", "Displays a list of options for the user to pick from—triggered by a button.", body)
+}

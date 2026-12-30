@@ -1,0 +1,510 @@
+//! Select: port of shadcn/ui `select` (new-york-v4). Port path C: a custom
+//! listbox (Radix Select's look and behaviour) in a `popover="manual"`
+//! element, driven by `js/select.js`. A hidden `<input>` carries the value
+//! for forms.
+//!
+//! shadcn → Castanet: `Select` → `select::Select`, `SelectGroup` → `Group`,
+//! `SelectValue` → `Value`, `SelectTrigger` → `Trigger`, `SelectContent` →
+//! `Content`, `SelectLabel` → `Label`, `SelectItem` → `Item`,
+//! `SelectSeparator` → `Separator`, `SelectScrollUpButton` /
+//! `SelectScrollDownButton` → `ScrollUpButton` / `ScrollDownButton` (the
+//! content renders both itself, as shadcn's does). Radix's Portal and
+//! Viewport have no struct: the top layer is the portal and `Content`
+//! renders the viewport.
+//!
+//! ```ignore
+//! use castanet::{select, text};
+//! select::Select::new().name("fruit").value("banana").render(&[
+//!     select::Trigger::new().class("demo-w-48").render(&select::Value::new().placeholder("Select a fruit").render("")),
+//!     select::Content::new().render(&select::Group::new().render(&[
+//!         select::Label::new().render(&text("Fruits")),
+//!         select::Item::new().value("apple").render(&text("Apple")),
+//!         select::Item::new().value("banana").render(&text("Banana")),
+//!     ].concat())),
+//! ].concat());
+//! ```
+//!
+//! Behaviour (JS): the trigger opens on pointer down, Enter, Space, ↓ or ↑;
+//! typing on the closed trigger selects the matching item. Open, focus moves
+//! to the selected item; ↑ ↓ Home End and typeahead move, Enter / Space /
+//! click select, Esc and a pointer down outside close, and focus returns to
+//! the trigger. `Position::ItemAligned` (the default, as Radix) places the
+//! list so the selected item sits over the trigger; `Position::Popper`
+//! places it below the trigger like a menu.
+//!
+//! Events (bubbling, on the `Select` root): `castanet:value-change` with
+//! `detail.value` and `detail.text`; the hidden input fires `change`. On the
+//! content: `castanet:open` / `castanet:close`.
+
+use crate::core::{element, esc, void_element, Align, Attrs, Side};
+use crate::icon;
+
+/// shadcn `Select` (Radix Root): `<div data-slot="select">` with
+/// `display: contents`, holding the trigger, the content and the hidden
+/// form input.
+#[derive(Default, Clone, Debug)]
+pub struct Select {
+    attrs: Attrs,
+    name: Option<String>,
+    value: Option<String>,
+    disabled: bool,
+    required: bool,
+    form: Option<String>,
+}
+
+impl Select {
+    pub fn new() -> Self {
+        Select::default()
+    }
+
+    crate::common_builders!();
+
+    /// Form field name: renders `<input type="hidden" name=…>` with the value.
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// The selected item's value (Radix `defaultValue`). The script marks the
+    /// matching `Item` selected and shows its text in the `Value`.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    /// Disables the trigger (`data-disabled` on the root).
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `aria-required` on the trigger; the form won't submit without a value.
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// The `form` attribute of the hidden input (a form elsewhere in the page).
+    pub fn form(mut self, form_id: impl Into<String>) -> Self {
+        self.form = Some(form_id.into());
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let value = self.value.clone().unwrap_or_default();
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "select")];
+        if self.value.is_some() {
+            d.push(("data-value", value.as_str()));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+        }
+        if self.required {
+            d.push(("data-required", ""));
+        }
+        let mut inner = String::from(children);
+        if let Some(name) = &self.name {
+            let mut a = Attrs::new();
+            a.set("type", "hidden");
+            a.set("name", name.as_str());
+            a.set("value", value.as_str());
+            if let Some(f) = &self.form {
+                a.set("form", f.as_str());
+            }
+            a.set("data-slot", "select-input");
+            inner.push_str(&void_element("input", "", &[], &a));
+        }
+        element("div", "cn-select", &d, &self.attrs, &inner)
+    }
+}
+
+/// `SelectTrigger` size.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    Sm,
+    #[default]
+    Default,
+}
+
+impl Size {
+    pub const ALL: [Size; 2] = [Size::Sm, Size::Default];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Sm => "sm",
+            Size::Default => "default",
+        }
+    }
+}
+
+/// shadcn `SelectTrigger`: `<button role="combobox">` with a chevron.
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    size: Size,
+    disabled: bool,
+    invalid: bool,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// `Size::Default` (h-9) or `Size::Sm` (h-8).
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `aria-invalid="true"`: the destructive border and ring.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// `children` is trusted HTML, normally a `Value`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "button"),
+            ("role", "combobox"),
+            ("aria-autocomplete", "none"),
+            ("aria-expanded", "false"),
+            ("data-state", "closed"),
+            ("data-slot", "select-trigger"),
+            ("data-size", self.size.as_str()),
+        ];
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        if self.invalid {
+            d.push(("aria-invalid", "true"));
+        }
+        let mut inner = String::from(children);
+        inner.push_str(&icon::chevron_down().class("cn-select-trigger-icon").render());
+        element("button", "cn-select-trigger", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `SelectValue`: the selected item's text, or the placeholder.
+#[derive(Default, Clone, Debug)]
+pub struct Value {
+    attrs: Attrs,
+    placeholder: String,
+}
+
+impl Value {
+    pub fn new() -> Self {
+        Value::default()
+    }
+
+    crate::common_builders!();
+
+    /// Shown while nothing is selected (plain text); the trigger gets
+    /// `data-placeholder` and the muted colour.
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.placeholder = text.into();
+        self
+    }
+
+    /// `children` (trusted HTML) is what to show before the script runs:
+    /// pass the selected item's text, or `""` for the placeholder.
+    pub fn render(&self, children: &str) -> String {
+        let shown = if children.is_empty() { esc(&self.placeholder) } else { children.to_string() };
+        element(
+            "span",
+            "cn-select-value",
+            &[("data-slot", "select-value"), ("data-placeholder-text", self.placeholder.as_str())],
+            &self.attrs,
+            &shown,
+        )
+    }
+}
+
+/// `SelectContent` position mode (Radix `position`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Position {
+    /// The selected item is placed over the trigger (Radix default).
+    #[default]
+    ItemAligned,
+    /// Below (or above) the trigger, like a menu; honours side/align/offsets.
+    Popper,
+}
+
+impl Position {
+    pub const ALL: [Position; 2] = [Position::ItemAligned, Position::Popper];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Position::ItemAligned => "item-aligned",
+            Position::Popper => "popper",
+        }
+    }
+}
+
+/// shadcn `SelectContent`: `<div popover="manual" role="listbox">` with the
+/// scroll buttons and the viewport.
+#[derive(Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    position: Position,
+    side: Side,
+    align: Align,
+    side_offset: i32,
+    align_offset: i32,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content {
+            attrs: Attrs::default(),
+            position: Position::ItemAligned,
+            side: Side::Bottom,
+            align: Align::Center,
+            side_offset: 0,
+            align_offset: 0,
+        }
+    }
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn position(mut self, position: Position) -> Self {
+        self.position = position;
+        self
+    }
+
+    /// Popper only: preferred side (default bottom; flips when there's no room).
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// Popper only: alignment along the trigger (default center, as shadcn).
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Popper only: gap to the trigger in px (default 0; shadcn's
+    /// `translate-y-1` adds 4px).
+    pub fn side_offset(mut self, px: i32) -> Self {
+        self.side_offset = px;
+        self
+    }
+
+    pub fn align_offset(mut self, px: i32) -> Self {
+        self.align_offset = px;
+        self
+    }
+
+    /// `children` is trusted HTML: `Item`s, `Group`s, `Label`s, `Separator`s.
+    pub fn render(&self, children: &str) -> String {
+        let so = self.side_offset.to_string();
+        let ao = self.align_offset.to_string();
+        let d: Vec<(&str, &str)> = vec![
+            ("popover", "manual"),
+            ("role", "listbox"),
+            ("tabindex", "-1"),
+            ("data-slot", "select-content"),
+            ("data-state", "closed"),
+            ("data-position", self.position.as_str()),
+            ("data-side", self.side.as_str()),
+            ("data-align", self.align.as_str()),
+            ("data-side-offset", so.as_str()),
+            ("data-align-offset", ao.as_str()),
+        ];
+        let mut inner = ScrollUpButton::new().render();
+        inner.push_str("<div class=\"cn-select-viewport\" data-slot=\"select-viewport\" role=\"presentation\">");
+        inner.push_str(children);
+        inner.push_str("</div>");
+        inner.push_str(&ScrollDownButton::new().render());
+        element("div", "cn-select-content", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `SelectGroup`: `<div role="group">`; the script labels it with
+/// the `Label` inside.
+#[derive(Default, Clone, Debug)]
+pub struct Group {
+    attrs: Attrs,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Group::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-select-group", &[("role", "group"), ("data-slot", "select-group")], &self.attrs, children)
+    }
+}
+
+/// shadcn `SelectLabel`: a group heading.
+#[derive(Default, Clone, Debug)]
+pub struct Label {
+    attrs: Attrs,
+}
+
+impl Label {
+    pub fn new() -> Self {
+        Label::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-select-label", &[("data-slot", "select-label")], &self.attrs, children)
+    }
+}
+
+/// shadcn `SelectItem`: `<div role="option">` with the check indicator and
+/// the item text.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    value: String,
+    disabled: bool,
+    selected: bool,
+    text_value: Option<String>,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    /// The value submitted and reported (`data-value`).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Marks this item selected in the markup (an alternative to `Select::value`).
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// Text used for typeahead when the content isn't plain text (Radix `textValue`).
+    pub fn text_value(mut self, text: impl Into<String>) -> Self {
+        self.text_value = Some(text.into());
+        self
+    }
+
+    /// `children` is trusted HTML (text, optionally with an icon).
+    pub fn render(&self, children: &str) -> String {
+        let tv = self.text_value.clone().unwrap_or_default();
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "option"),
+            ("tabindex", "-1"),
+            ("aria-selected", if self.selected { "true" } else { "false" }),
+            ("data-state", if self.selected { "checked" } else { "unchecked" }),
+            ("data-slot", "select-item"),
+            ("data-value", self.value.as_str()),
+        ];
+        if self.text_value.is_some() {
+            d.push(("data-text-value", tv.as_str()));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        let mut inner = String::from("<span class=\"cn-select-item-indicator\" data-slot=\"select-item-indicator\">");
+        inner.push_str(&icon::check().render());
+        inner.push_str("</span><span class=\"cn-select-item-text\" data-slot=\"select-item-text\">");
+        inner.push_str(children);
+        inner.push_str("</span>");
+        element("div", "cn-select-item", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `SelectSeparator`.
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    /// No children.
+    pub fn render(&self) -> String {
+        element("div", "cn-select-separator", &[("aria-hidden", "true"), ("data-slot", "select-separator")], &self.attrs, "")
+    }
+}
+
+/// shadcn `SelectScrollUpButton`: shown by the script while the list can
+/// scroll up; hovering it scrolls. `Content` renders it.
+#[derive(Default, Clone, Debug)]
+pub struct ScrollUpButton {
+    attrs: Attrs,
+}
+
+impl ScrollUpButton {
+    pub fn new() -> Self {
+        ScrollUpButton::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self) -> String {
+        element(
+            "div",
+            "cn-select-scroll-up-button",
+            &[("aria-hidden", "true"), ("hidden", ""), ("data-slot", "select-scroll-up-button")],
+            &self.attrs,
+            &icon::chevron_up().render(),
+        )
+    }
+}
+
+/// shadcn `SelectScrollDownButton`.
+#[derive(Default, Clone, Debug)]
+pub struct ScrollDownButton {
+    attrs: Attrs,
+}
+
+impl ScrollDownButton {
+    pub fn new() -> Self {
+        ScrollDownButton::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self) -> String {
+        element(
+            "div",
+            "cn-select-scroll-down-button",
+            &[("aria-hidden", "true"), ("hidden", ""), ("data-slot", "select-scroll-down-button")],
+            &self.attrs,
+            &icon::chevron_down().render(),
+        )
+    }
+}

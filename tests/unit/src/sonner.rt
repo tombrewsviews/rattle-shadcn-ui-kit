@@ -1,0 +1,41 @@
+//! Unit tests for `castanet::sonner`.
+
+use crate::t::T;
+use castanet::button::Button;
+use castanet::sonner::{Position, Toast, Toaster, Trigger, Type};
+
+pub fn run(t: &mut T) {
+    let d = Toaster::new().render();
+    t.contains("section", &d, "<section aria-label=\"Notifications alt+T\" tabindex=\"-1\" aria-live=\"polite\" aria-relevant=\"additions text\" aria-atomic=\"false\" data-castanet-toaster>");
+    t.contains("list", &d, "<ol class=\"cn-toaster toaster group\" data-sonner-toaster=\"\" data-sonner-theme=\"light\" data-y-position=\"bottom\" data-x-position=\"right\" data-position=\"bottom-right\"");
+    t.contains("defaults", &d, "data-expand=\"false\" data-rich-colors=\"false\" data-close-button=\"false\" data-invert=\"false\" data-visible-toasts=\"3\" data-duration=\"4000\" data-gap=\"14\" data-offset=\"24px\" data-mobile-offset=\"16px\" dir=\"ltr\" tabindex=\"-1\"");
+    for name in ["success", "info", "warning", "error", "loading", "close"].iter() {
+        t.contains("icon template", &d, &format!("<template data-sonner-icon=\"{}\">", name));
+    }
+    t.contains("octagon", &d, "lucide-octagon-x");
+    let o = Toaster::new().position(Position::TopCenter).expand(true).rich_colors(true).close_button(true).visible_toasts(5).duration(1000).gap(8).offset("1rem").label("Alerts").render();
+    t.contains("position", &o, "data-y-position=\"top\" data-x-position=\"center\" data-position=\"top-center\"");
+    t.contains("options", &o, "data-expand=\"true\" data-rich-colors=\"true\" data-close-button=\"true\" data-invert=\"false\" data-visible-toasts=\"5\" data-duration=\"1000\" data-gap=\"8\" data-offset=\"1rem\"");
+    t.contains("label", &o, "aria-label=\"Alerts alt+T\"");
+    t.contains("label escaped", &Toaster::new().label("<x>").render(), "aria-label=\"&lt;x&gt; alt+T\"");
+    t.eq("positions", &Position::ALL.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(","), "top-left,top-center,top-right,bottom-left,bottom-center,bottom-right");
+    t.eq("types", &Type::ALL.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(","), "default,success,info,warning,error,loading");
+
+    t.eq(
+        "flash",
+        &Toast::new("Saved <ok>").kind(Type::Success).description("d").render(),
+        "<template data-castanet-flash=\"\" data-toast-title=\"Saved &lt;ok&gt;\" data-toast-type=\"success\" data-toast-description=\"d\"></template>",
+    );
+    let f = Toast::new("x").action("Undo").action_href("javascript:x").cancel("No").persistent().close_button(true).dismissible(false).important(true).toast_id("a").render();
+    t.contains("flash options", &f, "data-toast-action=\"Undo\" data-toast-action-href=\"#\" data-toast-cancel=\"No\" data-toast-duration=\"Infinity\" data-toast-close-button=\"true\" data-toast-dismissible=\"false\" data-toast-important=\"true\" data-toast-id=\"a\"");
+
+    let b = Trigger::new("Event").description("When").duration(2000).apply(Button::new()).render("Show");
+    t.contains("trigger on button", &b, "data-slot=\"button\"");
+    t.contains("trigger attrs", &b, "data-castanet-toast=\"Event\" data-toast-type=\"default\" data-toast-description=\"When\" data-toast-duration=\"2000\"");
+    t.eq(
+        "trigger plain",
+        &Trigger::new("E").render("s"),
+        "<button type=\"button\" data-castanet-toast=\"E\" data-toast-type=\"default\">s</button>",
+    );
+    t.contains("trigger escapes", &Trigger::new("\"q\"").render(""), "data-castanet-toast=\"&quot;q&quot;\"");
+}

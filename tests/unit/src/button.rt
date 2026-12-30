@@ -1,0 +1,31 @@
+//! Unit tests for `castanet::button`.
+
+use crate::t::T;
+use castanet::button::{Button, Size, Variant};
+use castanet::text;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "default button",
+        &Button::new().render(&text("Save")),
+        "<button class=\"cn-button\" data-slot=\"button\" data-variant=\"default\" data-size=\"default\" type=\"button\">Save</button>",
+    );
+    t.eq(
+        "variant, size, submit, disabled, id, class",
+        &Button::new().variant(Variant::Destructive).size(Size::IconSm).submit().disabled(true).id("b1").class("x").render(""),
+        "<button id=\"b1\" class=\"cn-button x\" data-slot=\"button\" data-variant=\"destructive\" data-size=\"icon-sm\" type=\"submit\" disabled=\"\"></button>",
+    );
+    t.eq(
+        "href renders a link",
+        &Button::new().variant(Variant::Link).href("/a?b=1&c=2").render("Go"),
+        "<a class=\"cn-button\" data-slot=\"button\" data-variant=\"link\" data-size=\"default\" href=\"/a?b=1&amp;c=2\">Go</a>",
+    );
+    t.contains("unsafe href becomes #", &Button::new().href("javascript:alert(1)").render(""), "href=\"#\"");
+    let disabled_link = Button::new().href("/x").disabled(true).render("");
+    t.contains("disabled link: aria-disabled", &disabled_link, "aria-disabled=\"true\"");
+    t.lacks("disabled link: no href", &disabled_link, "href=");
+    t.contains("aria builder", &Button::new().aria("label", "Close \"x\"").render(""), "aria-label=\"Close &quot;x&quot;\"");
+    t.contains("attr overrides the default type", &Button::new().attr("type", "reset").render(""), "type=\"reset\"");
+    t.lacks("no duplicate type", &Button::new().attr("type", "reset").render(""), "type=\"button\"");
+    t.ok("all variants and sizes", Variant::ALL.len() == 6 && Size::ALL.len() == 8, "");
+}

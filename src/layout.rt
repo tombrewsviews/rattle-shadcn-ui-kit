@@ -1,0 +1,299 @@
+//! Layout: Castanet extras, not part of shadcn/ui. `Stack`, `Inline` and
+//! `Toolbar` lay out components without utility classes.
+//!
+//! The alignment rule (see docs/components/layout.md):
+//!
+//! * Every control box is one height: 36px (shadcn `h-9`), 32px in a
+//!   `Toolbar` of `Size::Sm`.
+//! * A `Toolbar` aligns its items **on the control boxes**: a labelled
+//!   vertical `field::Field` (label above control) sits next to an unlabelled
+//!   button, checkbox field or text, and all control boxes share one top,
+//!   bottom and centre line. Every item that is not a vertical field gets the
+//!   control height and centres its content.
+//! * Inside a `Toolbar`, a field's description and error are taken out of the
+//!   flow and shown under its control, so they never shift any control; the
+//!   toolbar reserves room for them.
+//! * `Inline` centres items on one line; use it for rows *without* labelled
+//!   fields (button rows, an input with a button, a badge with text).
+//!
+//! ```ignore
+//! use castanet::layout::{Gap, Inline, Stack, Toolbar};
+//! Toolbar::new().render(&[search_field, Button::new().render("Search"), count].concat());
+//! Stack::new().gap(Gap::Lg).render(&sections);
+//! ```
+
+use crate::core::{element, Attrs};
+
+/// Gap between items, in Tailwind spacing steps (×0.25rem).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Gap {
+    /// 0
+    None,
+    /// 0.25rem
+    Xs,
+    /// 0.5rem
+    Sm,
+    /// 0.75rem
+    Md,
+    /// 1rem
+    #[default]
+    Lg,
+    /// 1.5rem
+    Xl,
+    /// 2rem
+    Xxl,
+}
+
+impl Gap {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 7] = [Gap::None, Gap::Xs, Gap::Sm, Gap::Md, Gap::Lg, Gap::Xl, Gap::Xxl];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Gap::None => "0",
+            Gap::Xs => "1",
+            Gap::Sm => "2",
+            Gap::Md => "3",
+            Gap::Lg => "4",
+            Gap::Xl => "6",
+            Gap::Xxl => "8",
+        }
+    }
+}
+
+/// Cross-axis alignment of an `Inline` or `Stack`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Align {
+    Start,
+    #[default]
+    Center,
+    End,
+    Baseline,
+    Stretch,
+}
+
+impl Align {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 5] = [Align::Start, Align::Center, Align::End, Align::Baseline, Align::Stretch];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Align::Start => "start",
+            Align::Center => "center",
+            Align::End => "end",
+            Align::Baseline => "baseline",
+            Align::Stretch => "stretch",
+        }
+    }
+}
+
+/// Main-axis distribution.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Justify {
+    #[default]
+    Start,
+    Center,
+    End,
+    Between,
+}
+
+impl Justify {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 4] = [Justify::Start, Justify::Center, Justify::End, Justify::Between];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Justify::Start => "start",
+            Justify::Center => "center",
+            Justify::End => "end",
+            Justify::Between => "between",
+        }
+    }
+}
+
+/// Control size of a `Toolbar`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    /// 36px controls.
+    #[default]
+    Default,
+    /// 32px controls: inputs, selects and default-size buttons inside shrink to `h-8`.
+    Sm,
+}
+
+impl Size {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 2] = [Size::Default, Size::Sm];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Default => "default",
+            Size::Sm => "sm",
+        }
+    }
+}
+
+/// A vertical stack with a uniform gap: `<div data-slot="stack">`.
+#[derive(Default, Clone, Debug)]
+pub struct Stack {
+    attrs: Attrs,
+    gap: Gap,
+    align: Option<Align>,
+}
+
+impl Stack {
+    pub fn new() -> Self {
+        Stack::default()
+    }
+
+    crate::common_builders!();
+
+    /// Default `Gap::Lg` (1rem).
+    pub fn gap(mut self, gap: Gap) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    /// Horizontal alignment of the children (default: stretch).
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = Some(align);
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let align = match self.align {
+            Some(a) => a.as_str(),
+            None => "stretch",
+        };
+        element(
+            "div",
+            "cn-stack",
+            &[("data-slot", "stack"), ("data-gap", self.gap.as_str()), ("data-align", align)],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// A horizontal row that wraps: `<div data-slot="inline">`. Items are
+/// centred on the line by default.
+#[derive(Clone, Debug)]
+pub struct Inline {
+    attrs: Attrs,
+    gap: Gap,
+    align: Align,
+    justify: Justify,
+    wrap: bool,
+}
+
+impl Default for Inline {
+    fn default() -> Self {
+        Inline { attrs: Attrs::default(), gap: Gap::Sm, align: Align::Center, justify: Justify::Start, wrap: true }
+    }
+}
+
+impl Inline {
+    pub fn new() -> Self {
+        Inline::default()
+    }
+
+    crate::common_builders!();
+
+    /// Default `Gap::Sm` (0.5rem).
+    pub fn gap(mut self, gap: Gap) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    /// Default `Align::Center`.
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    pub fn justify(mut self, justify: Justify) -> Self {
+        self.justify = justify;
+        self
+    }
+
+    /// Default `true`.
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-inline",
+            &[
+                ("data-slot", "inline"),
+                ("data-gap", self.gap.as_str()),
+                ("data-align", self.align.as_str()),
+                ("data-justify", self.justify.as_str()),
+                ("data-wrap", if self.wrap { "true" } else { "false" }),
+            ],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// A row of controls and fields aligned on the control boxes:
+/// `<div data-slot="toolbar">`. See the module docs for the rule.
+///
+/// No `role` is set: a form row is not an ARIA toolbar widget. Add
+/// `.attr("role", "toolbar")` only if you also give it toolbar keyboard
+/// behaviour.
+#[derive(Clone, Debug)]
+pub struct Toolbar {
+    attrs: Attrs,
+    gap: Gap,
+    justify: Justify,
+    size: Size,
+}
+
+impl Default for Toolbar {
+    fn default() -> Self {
+        Toolbar { attrs: Attrs::default(), gap: Gap::Md, justify: Justify::Start, size: Size::Default }
+    }
+}
+
+impl Toolbar {
+    pub fn new() -> Self {
+        Toolbar::default()
+    }
+
+    crate::common_builders!();
+
+    /// Default `Gap::Md` (0.75rem).
+    pub fn gap(mut self, gap: Gap) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    pub fn justify(mut self, justify: Justify) -> Self {
+        self.justify = justify;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-toolbar",
+            &[
+                ("data-slot", "toolbar"),
+                ("data-gap", self.gap.as_str()),
+                ("data-justify", self.justify.as_str()),
+                ("data-size", self.size.as_str()),
+            ],
+            &self.attrs,
+            children,
+        )
+    }
+}

@@ -1,0 +1,298 @@
+//! Pagination: port of shadcn/ui `pagination` (new-york-v4). Port path A
+//! (HTML + CSS): server-rendered links styled with the button classes.
+//!
+//! shadcn → Castanet: `Pagination` → `pagination::Pagination` (`<nav>`),
+//! `PaginationContent` → `Content` (`<ul>`), `PaginationItem` → `Item` (`<li>`),
+//! `PaginationLink` → `Link` (`<a>` with `buttonVariants`: `outline` when active,
+//! `ghost` otherwise; `size` default `icon`), `PaginationPrevious` → `Previous`,
+//! `PaginationNext` → `Next`, `PaginationEllipsis` → `Ellipsis`.
+//!
+//! ```ignore
+//! use castanet::pagination as pg;
+//! use castanet::text;
+//! pg::Pagination::new().render(&pg::Content::new().render(&[
+//!     pg::Item::new().render(&pg::Previous::new().href("?page=1").render()),
+//!     pg::Item::new().render(&pg::Link::new().href("?page=1").render(&text("1"))),
+//!     pg::Item::new().render(&pg::Link::new().href("?page=2").active(true).render(&text("2"))),
+//!     pg::Item::new().render(&pg::Ellipsis::new().render()),
+//!     pg::Item::new().render(&pg::Next::new().href("?page=3").render()),
+//! ].concat()));
+//! ```
+//!
+//! Castanet extra: `.disabled(true)` on `Link` / `Previous` / `Next` drops the
+//! `href` and sets `aria-disabled="true"` (shadcn leaves that to the app).
+
+use crate::button::Size;
+use crate::core::{element, esc, safe_url, Attrs};
+use crate::icon;
+
+/// shadcn `Pagination`: `<nav role="navigation" aria-label="pagination">`.
+#[derive(Default, Clone, Debug)]
+pub struct Pagination {
+    attrs: Attrs,
+}
+
+impl Pagination {
+    pub fn new() -> Self {
+        Pagination::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "nav",
+            "cn-pagination",
+            &[("role", "navigation"), ("aria-label", "pagination"), ("data-slot", "pagination")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `PaginationContent`: `<ul>`.
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("ul", "cn-pagination-content", &[("data-slot", "pagination-content")], &self.attrs, children)
+    }
+}
+
+/// shadcn `PaginationItem`: `<li>`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("li", "cn-pagination-item", &[("data-slot", "pagination-item")], &self.attrs, children)
+    }
+}
+
+/// shadcn `PaginationLink`: `<a data-slot="pagination-link">` with the button classes.
+#[derive(Clone, Debug)]
+pub struct Link {
+    attrs: Attrs,
+    href: Option<String>,
+    active: bool,
+    size: Size,
+    disabled: bool,
+}
+
+impl Default for Link {
+    fn default() -> Self {
+        Link { attrs: Attrs::default(), href: None, active: false, size: Size::Icon, disabled: false }
+    }
+}
+
+impl Link {
+    pub fn new() -> Self {
+        Link::default()
+    }
+
+    crate::common_builders!();
+
+    /// The page URL (unsafe schemes become `#`).
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// shadcn `isActive`: the current page (`aria-current="page"`, `data-active="true"`, outline look).
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    /// A `buttonVariants` size (default `Size::Icon`).
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Castanet extra: no `href`, `aria-disabled="true"`, out of the tab order.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    fn render_with(&self, base_class: &str, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = Vec::new();
+        if self.active {
+            d.push(("aria-current", "page"));
+        }
+        d.push(("data-slot", "pagination-link"));
+        if self.active {
+            d.push(("data-active", "true"));
+        }
+        d.push(("data-variant", if self.active { "outline" } else { "ghost" }));
+        d.push(("data-size", self.size.as_str()));
+        match &self.href {
+            Some(url) if !self.disabled => d.push(("href", url.as_str())),
+            _ => {}
+        }
+        if self.disabled {
+            d.push(("aria-disabled", "true"));
+            d.push(("tabindex", "-1"));
+        }
+        element("a", base_class, &d, &self.attrs, children)
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        self.render_with("cn-button cn-pagination-link", children)
+    }
+}
+
+macro_rules! step_link {
+    ($(#[$doc:meta])* $name:ident, $class:expr, $label:expr, $aria:expr, $icon_first:expr) => {
+        $(#[$doc])*
+        #[derive(Clone, Debug)]
+        pub struct $name {
+            link: Link,
+            label: String,
+        }
+
+        impl Default for $name {
+            fn default() -> Self {
+                $name { link: Link::default().size(Size::Default).aria("label", $aria), label: $label.to_string() }
+            }
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            /// Sets the element's `id` (escaped).
+            pub fn id(mut self, id: impl Into<String>) -> Self {
+                self.link = self.link.id(id);
+                self
+            }
+
+            /// Adds classes after the part's own classes (escaped).
+            pub fn class(mut self, class: impl Into<String>) -> Self {
+                self.link = self.link.class(class);
+                self
+            }
+
+            /// Sets any attribute (escaped); replaces a default of the same name.
+            pub fn attr(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+                self.link = self.link.attr(name, value);
+                self
+            }
+
+            /// Sets `data-<name>` (escaped).
+            pub fn data(mut self, name: &str, value: impl Into<String>) -> Self {
+                self.link = self.link.data(name, value);
+                self
+            }
+
+            /// Sets `aria-<name>` (escaped).
+            pub fn aria(mut self, name: &str, value: impl Into<String>) -> Self {
+                self.link = self.link.aria(name, value);
+                self
+            }
+
+            /// The page URL (unsafe schemes become `#`).
+            pub fn href(mut self, url: impl Into<String>) -> Self {
+                self.link = self.link.href(url);
+                self
+            }
+
+            /// Castanet extra: no `href`, `aria-disabled="true"` (e.g. on the first or last page).
+            pub fn disabled(mut self, disabled: bool) -> Self {
+                self.link = self.link.disabled(disabled);
+                self
+            }
+
+            /// The visible text (hidden below the `sm` breakpoint, as upstream; escaped).
+            pub fn label(mut self, label: impl Into<String>) -> Self {
+                self.label = label.into();
+                self
+            }
+
+            /// No children: renders the chevron and the label.
+            pub fn render(&self) -> String {
+                let text = format!("<span class=\"cn-pagination-label\">{}</span>", esc(&self.label));
+                let inner = if $icon_first {
+                    format!("{}{}", icon::chevron_left().render(), text)
+                } else {
+                    format!("{}{}", text, icon::chevron_right().render())
+                };
+                self.link.render_with($class, &inner)
+            }
+        }
+    };
+}
+
+step_link!(
+    /// shadcn `PaginationPrevious`: a `default`-size link, chevron left + "Previous",
+    /// `aria-label="Go to previous page"`.
+    Previous, "cn-button cn-pagination-link cn-pagination-previous", "Previous", "Go to previous page", true
+);
+step_link!(
+    /// shadcn `PaginationNext`: a `default`-size link, "Next" + chevron right,
+    /// `aria-label="Go to next page"`.
+    Next, "cn-button cn-pagination-link cn-pagination-next", "Next", "Go to next page", false
+);
+
+/// shadcn `PaginationEllipsis`: `<span aria-hidden>` with a "more" icon and an sr-only "More pages".
+#[derive(Clone, Debug)]
+pub struct Ellipsis {
+    attrs: Attrs,
+    label: String,
+}
+
+impl Default for Ellipsis {
+    fn default() -> Self {
+        Ellipsis { attrs: Attrs::default(), label: "More pages".to_string() }
+    }
+}
+
+impl Ellipsis {
+    pub fn new() -> Self {
+        Ellipsis::default()
+    }
+
+    crate::common_builders!();
+
+    /// The screen-reader text (default "More pages"; escaped).
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    /// No children.
+    pub fn render(&self) -> String {
+        let inner = format!(
+            "{}<span class=\"sr-only\">{}</span>",
+            icon::more_horizontal().class("cn-pagination-ellipsis-icon").render(),
+            esc(&self.label)
+        );
+        element(
+            "span",
+            "cn-pagination-ellipsis",
+            &[("aria-hidden", "true"), ("data-slot", "pagination-ellipsis")],
+            &self.attrs,
+            &inner,
+        )
+    }
+}

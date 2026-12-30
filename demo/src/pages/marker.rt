@@ -1,0 +1,106 @@
+//! Demo page for `castanet::marker`.
+
+use crate::shell::{example, section, Page};
+use castanet::bubble::{self, Bubble};
+use castanet::icon;
+use castanet::marker::{Content, Icon, Marker, Variant};
+use castanet::message::{self, Message};
+use castanet::text;
+
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let variants: String = Variant::ALL
+        .iter()
+        .map(|v| {
+            Marker::new()
+                .variant(*v)
+                .id(format!("marker-{}", v.as_str()))
+                .render(&Content::new().render(&text(&format!("{} marker", v.as_str()))))
+        })
+        .collect();
+    body.push_str(&section(
+        "Variants",
+        &example("default, separator, border", &format!("<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:1.5rem\">{}</div>", variants)),
+    ));
+
+    let with_icon = [
+        Marker::new().id("marker-icon").render(&format!(
+            "{}{}",
+            Icon::new().render(&icon::user_plus().render()),
+            Content::new().render(&text("Alex Morgan joined the conversation"))
+        )),
+        Marker::new().render(&format!(
+            "{}{}",
+            Icon::new().render(&icon::pencil().render()),
+            Content::new().render(&text("Edited 2 minutes ago"))
+        )),
+        Marker::new().variant(Variant::Separator).render(&format!(
+            "{}{}",
+            Icon::new().render(&icon::calendar().render()),
+            Content::new().render(&text("Yesterday"))
+        )),
+        Marker::new().variant(Variant::Border).render(&format!(
+            "{}{}",
+            Icon::new().render(&icon::info().render()),
+            Content::new().render(&text("Messages are end-to-end encrypted"))
+        )),
+    ]
+    .concat();
+    body.push_str(&section(
+        "With icon",
+        &example("marker icon + content", &format!("<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:1.25rem\">{}</div>", with_icon)),
+    ));
+
+    let links = [
+        Marker::new().id("marker-link").href("#history").render(&format!(
+            "{}{}",
+            Icon::new().render(&icon::arrow_left().render()),
+            Content::new().render(&text("Load earlier messages"))
+        )),
+        Marker::new().render(&Content::new().id("marker-content-link").render(&format!(
+            "{} <a href=\"#thread\">{}</a>",
+            text("Thread moved to"),
+            text("#design-review")
+        ))),
+    ]
+    .concat();
+    body.push_str(&section(
+        "Links",
+        &example("marker as a link, and a link inside content", &format!("<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:1.25rem\">{}</div>", links)),
+    ));
+
+    let avatar = |s: &str| {
+        message::Avatar::new().render(&format!(
+            "<span style=\"display:flex;width:2rem;height:2rem;align-items:center;justify-content:center;font-size:0.75rem;font-weight:500\">{}</span>",
+            text(s)
+        ))
+    };
+    let msg = |who: &str, align: message::Align, variant: bubble::Variant, said: &str| {
+        Message::new().align(align).render(&format!(
+            "{}{}",
+            avatar(who),
+            message::Content::new().render(&Bubble::new().variant(variant).render(&bubble::Content::new().render(&text(said))))
+        ))
+    };
+    let chat = [
+        Marker::new().variant(Variant::Separator).render(&Content::new().render(&text("Monday, 14 April"))),
+        msg("JD", message::Align::Start, bubble::Variant::Secondary, "Did the build go out?"),
+        msg("ME", message::Align::End, bubble::Variant::Default, "Yes, about ten minutes ago."),
+        Marker::new().render(&format!(
+            "{}{}",
+            Icon::new().render(&icon::user_plus().render()),
+            Content::new().render(&text("Sam was added to the conversation"))
+        )),
+        Marker::new().variant(Variant::Separator).render(&Content::new().render(&text("Today"))),
+        msg("SA", message::Align::Start, bubble::Variant::Secondary, "Hi all, catching up now."),
+    ]
+    .concat();
+    body.push_str(&section(
+        "In a conversation",
+        &example("markers between messages", &format!("<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:1rem\">{}</div>", chat)),
+    ));
+
+    Page::new("Marker", "A small inline note in a conversation or feed: a date, an event, a status.", body)
+}

@@ -1,0 +1,43 @@
+//! Unit tests for `castanet::input_group`.
+
+use crate::t::T;
+use castanet::button;
+use castanet::input_group::{Addon, Align, Button, Input, InputGroup, Size, Text, Textarea};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "root",
+        &InputGroup::new().render("x"),
+        "<div class=\"cn-input-group group/input-group\" data-slot=\"input-group\" role=\"group\">x</div>",
+    );
+    t.contains("disabled root", &InputGroup::new().disabled(true).render(""), " data-disabled=\"true\"");
+    t.eq(
+        "addon default align",
+        &Addon::new().render("i"),
+        "<div class=\"cn-input-group-addon\" role=\"group\" data-slot=\"input-group-addon\" data-align=\"inline-start\">i</div>",
+    );
+    let aligns: Vec<&str> = Align::ALL.iter().map(|a| a.as_str()).collect();
+    t.eq("aligns", &aligns.join(","), "inline-start,inline-end,block-start,block-end");
+    t.contains("addon block-end", &Addon::new().align(Align::BlockEnd).render(""), "data-align=\"block-end\"");
+    t.eq(
+        "button defaults: ghost, xs, type=button",
+        &Button::new().render("Go"),
+        "<button class=\"cn-button cn-input-group-button\" data-slot=\"button\" data-variant=\"ghost\" type=\"button\" data-size=\"xs\">Go</button>",
+    );
+    let b = Button::new().size(Size::IconSm).variant(button::Variant::Secondary).aria("label", "Copy").id("cp").render("");
+    t.contains("button size", &b, "data-size=\"icon-sm\"");
+    t.contains("button variant", &b, "data-variant=\"secondary\"");
+    t.contains("button attrs passed", &b, "aria-label=\"Copy\"");
+    t.contains("button id passed", &b, "id=\"cp\"");
+    t.eq("text", &Text::new().render("$"), "<span class=\"cn-input-group-text\">$</span>");
+    t.eq(
+        "input control",
+        &Input::new().placeholder("Search").render(),
+        "<input class=\"cn-input cn-input-group-control\" type=\"text\" data-slot=\"input-group-control\" placeholder=\"Search\">",
+    );
+    t.eq(
+        "textarea control",
+        &Textarea::new().render(),
+        "<textarea class=\"cn-textarea cn-input-group-control\" data-slot=\"input-group-control\"></textarea>",
+    );
+}

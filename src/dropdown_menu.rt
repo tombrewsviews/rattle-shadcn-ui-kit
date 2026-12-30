@@ -1,0 +1,619 @@
+//! Dropdown Menu: port of shadcn/ui `dropdown-menu` (new-york-v4). Port path
+//! C: the `popover` attribute for the top layer plus `js/dropdown_menu.js`
+//! for positioning (side/align/offset with flip and clamp), roving focus
+//! (↑ ↓ Home End), typeahead, checkbox/radio items and submenus.
+//!
+//! shadcn → Castanet: `DropdownMenu` → `dropdown_menu::DropdownMenu`,
+//! `DropdownMenuTrigger` → `Trigger`, `…Content` → `Content`, `…Group` →
+//! `Group`, `…Label` → `Label`, `…Item` → `Item`, `…CheckboxItem` →
+//! `CheckboxItem`, `…RadioGroup` → `RadioGroup`, `…RadioItem` → `RadioItem`,
+//! `…Separator` → `Separator`, `…Shortcut` → `Shortcut`, `…Sub` → `Sub`,
+//! `…SubTrigger` → `SubTrigger`, `…SubContent` → `SubContent`.
+//! `DropdownMenuPortal` has no part (the top layer is the portal).
+//!
+//! ```ignore
+//! use castanet::{button::{Button, Variant}, dropdown_menu as dm, text};
+//! dm::DropdownMenu::new().render(&[
+//!     dm::Trigger::new().apply(Button::new().variant(Variant::Outline)).render(&text("Open")),
+//!     dm::Content::new().render(&[
+//!         dm::Label::new().render(&text("My Account")),
+//!         dm::Item::new().href("/profile").render(&text("Profile")),
+//!         dm::Separator::new().render(),
+//!         dm::Item::new().variant(dm::ItemVariant::Destructive).render(&text("Delete")),
+//!     ].concat()),
+//! ].concat());
+//! ```
+//!
+//! Events (bubbling, on the item): `castanet:select` (cancelable: call
+//! `preventDefault()` to keep the menu open) and, for checkbox/radio items,
+//! `castanet:checked-change` with `detail.checked`.
+
+use crate::button::Button;
+use crate::core::{element, safe_url, Align, Attrs, Side};
+use crate::icon;
+
+/// shadcn `DropdownMenu` (Radix Root): `<div data-slot="dropdown-menu">`
+/// with `display: contents`, pairing its `Trigger` and `Content`.
+#[derive(Default, Clone, Debug)]
+pub struct DropdownMenu {
+    attrs: Attrs,
+}
+
+impl DropdownMenu {
+    pub fn new() -> Self {
+        DropdownMenu::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-dropdown-menu", &[("data-slot", "dropdown-menu")], &self.attrs, children)
+    }
+}
+
+/// shadcn `DropdownMenuTrigger`.
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+}
+
+const TRIGGER_BEHAVIOUR: [(&str, &str); 4] = [
+    ("aria-haspopup", "menu"),
+    ("aria-expanded", "false"),
+    ("data-state", "closed"),
+    ("data-castanet-trigger", "dropdown-menu"),
+];
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// `<DropdownMenuTrigger asChild><Button …/></DropdownMenuTrigger>`:
+    /// the button with the trigger behaviour (keeps `data-slot="button"`).
+    pub fn apply(&self, button: Button) -> Button {
+        let mut b = button;
+        for pair in TRIGGER_BEHAVIOUR.iter() {
+            b = b.attr(pair.0, pair.1);
+        }
+        // Builders set on the trigger (`.id()`, `.class()`, ...) carry over to the button.
+        for (name, value) in self.attrs.entries() {
+            b = b.attr(name, value);
+        }
+        b
+    }
+
+    /// An unstyled `<button data-slot="dropdown-menu-trigger">`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("type", "button"), ("data-slot", "dropdown-menu-trigger")];
+        for pair in TRIGGER_BEHAVIOUR.iter() {
+            d.push(*pair);
+        }
+        element("button", "cn-dropdown-menu-trigger", &d, &self.attrs, children)
+    }
+}
+
+fn menu_attrs<'a>(slot: &'a str, side: &'a str, align: &'a str, side_offset: &'a str, align_offset: &'a str) -> Vec<(&'a str, &'a str)> {
+    vec![
+        // "auto": without JS the native popover opens it (popovertarget), Esc and a click
+        // outside close it. The script switches it to "manual" and manages it itself.
+        ("popover", "auto"),
+        ("role", "menu"),
+        ("aria-orientation", "vertical"),
+        ("tabindex", "-1"),
+        ("data-slot", slot),
+        ("data-state", "closed"),
+        ("data-side", side),
+        ("data-align", align),
+        ("data-side-offset", side_offset),
+        ("data-align-offset", align_offset),
+    ]
+}
+
+/// shadcn `DropdownMenuContent`: `<div popover role="menu">`.
+#[derive(Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    side: Side,
+    align: Align,
+    side_offset: i32,
+    align_offset: i32,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content { attrs: Attrs::default(), side: Side::Bottom, align: Align::Center, side_offset: 4, align_offset: 0 }
+    }
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// Preferred side (default bottom); flips when there is no room.
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// Alignment along the trigger (default center, as Radix).
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Gap to the trigger in px (default 4).
+    pub fn side_offset(mut self, px: i32) -> Self {
+        self.side_offset = px;
+        self
+    }
+
+    /// Shift along the trigger in px (default 0).
+    pub fn align_offset(mut self, px: i32) -> Self {
+        self.align_offset = px;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let so = self.side_offset.to_string();
+        let ao = self.align_offset.to_string();
+        let d = menu_attrs("dropdown-menu-content", self.side.as_str(), self.align.as_str(), &so, &ao);
+        element("div", "cn-dropdown-menu-content", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `DropdownMenuGroup`: `<div role="group">`.
+#[derive(Default, Clone, Debug)]
+pub struct Group {
+    attrs: Attrs,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Group::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-dropdown-menu-group", &[("role", "group"), ("data-slot", "dropdown-menu-group")], &self.attrs, children)
+    }
+}
+
+/// shadcn `DropdownMenuLabel`.
+#[derive(Default, Clone, Debug)]
+pub struct Label {
+    attrs: Attrs,
+    inset: bool,
+}
+
+impl Label {
+    pub fn new() -> Self {
+        Label::default()
+    }
+
+    crate::common_builders!();
+
+    /// Indent to line up with checkbox/radio item text.
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "dropdown-menu-label")];
+        if self.inset {
+            d.push(("data-inset", "true"));
+        }
+        element("div", "cn-dropdown-menu-label", &d, &self.attrs, children)
+    }
+}
+
+/// `DropdownMenuItem` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum ItemVariant {
+    #[default]
+    Default,
+    Destructive,
+}
+
+impl ItemVariant {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 2] = [ItemVariant::Default, ItemVariant::Destructive];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ItemVariant::Default => "default",
+            ItemVariant::Destructive => "destructive",
+        }
+    }
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+enum ItemTag {
+    #[default]
+    Div,
+    Link,
+    Submit,
+    Button,
+}
+
+/// shadcn `DropdownMenuItem`: `role="menuitem"`. A `<div>` by default,
+/// `<a>` with `.href()`, `<button type="submit">` with `.submit()`, `<button type="button">`
+/// with `.button()`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    variant: ItemVariant,
+    inset: bool,
+    disabled: bool,
+    tag: ItemTag,
+    href: String,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: ItemVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
+        self
+    }
+
+    /// `data-disabled` + `aria-disabled`: skipped by the keyboard, not selectable.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Render as a link (unsafe schemes become `#`).
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = safe_url(&url);
+        self.tag = ItemTag::Link;
+        self
+    }
+
+    /// Render as `<button type="submit">` for the enclosing (or `.attr("form", id)`) form.
+    pub fn submit(mut self) -> Self {
+        self.tag = ItemTag::Submit;
+        self
+    }
+
+    /// Render as `<button type="button">`: for an item that acts through button attributes,
+    /// e.g. `commandfor` / `command` (invoker commands) or a dialog opener
+    /// (`data-castanet-open`), so it also works without JS.
+    pub fn button(mut self) -> Self {
+        self.tag = ItemTag::Button;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "menuitem"),
+            ("tabindex", "-1"),
+            ("data-slot", "dropdown-menu-item"),
+            ("data-variant", self.variant.as_str()),
+        ];
+        if self.inset {
+            d.push(("data-inset", "true"));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        match self.tag {
+            ItemTag::Div => element("div", "cn-dropdown-menu-item", &d, &self.attrs, children),
+            ItemTag::Link => {
+                if !self.disabled {
+                    d.push(("href", self.href.as_str()));
+                }
+                element("a", "cn-dropdown-menu-item", &d, &self.attrs, children)
+            }
+            ItemTag::Submit | ItemTag::Button => {
+                d.push(("type", if self.tag == ItemTag::Submit { "submit" } else { "button" }));
+                if self.disabled {
+                    d.push(("disabled", ""));
+                }
+                element("button", "cn-dropdown-menu-item", &d, &self.attrs, children)
+            }
+        }
+    }
+}
+
+fn indicator(icon_html: &str) -> String {
+    let mut s = String::from("<span class=\"cn-dropdown-menu-item-indicator\" data-slot=\"dropdown-menu-item-indicator\">");
+    s.push_str(icon_html);
+    s.push_str("</span>");
+    s
+}
+
+/// shadcn `DropdownMenuCheckboxItem`: `role="menuitemcheckbox"`; selecting
+/// it toggles `aria-checked` / `data-state`.
+#[derive(Default, Clone, Debug)]
+pub struct CheckboxItem {
+    attrs: Attrs,
+    checked: bool,
+    disabled: bool,
+}
+
+impl CheckboxItem {
+    pub fn new() -> Self {
+        CheckboxItem::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "menuitemcheckbox"),
+            ("tabindex", "-1"),
+            ("aria-checked", if self.checked { "true" } else { "false" }),
+            ("data-state", if self.checked { "checked" } else { "unchecked" }),
+            ("data-slot", "dropdown-menu-checkbox-item"),
+        ];
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        let mut inner = indicator(&icon::check().render());
+        inner.push_str(children);
+        element("div", "cn-dropdown-menu-checkbox-item", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `DropdownMenuRadioGroup`: `<div role="group">`; one checked item.
+#[derive(Default, Clone, Debug)]
+pub struct RadioGroup {
+    attrs: Attrs,
+}
+
+impl RadioGroup {
+    pub fn new() -> Self {
+        RadioGroup::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-dropdown-menu-radio-group",
+            &[("role", "group"), ("data-slot", "dropdown-menu-radio-group")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `DropdownMenuRadioItem`: `role="menuitemradio"`.
+#[derive(Default, Clone, Debug)]
+pub struct RadioItem {
+    attrs: Attrs,
+    checked: bool,
+    disabled: bool,
+    value: Option<String>,
+}
+
+impl RadioItem {
+    pub fn new() -> Self {
+        RadioItem::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `data-value`, reported in the `castanet:checked-change` event.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let value = match &self.value {
+            Some(v) => v.clone(),
+            None => String::new(),
+        };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "menuitemradio"),
+            ("tabindex", "-1"),
+            ("aria-checked", if self.checked { "true" } else { "false" }),
+            ("data-state", if self.checked { "checked" } else { "unchecked" }),
+            ("data-slot", "dropdown-menu-radio-item"),
+        ];
+        if self.value.is_some() {
+            d.push(("data-value", value.as_str()));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        let mut inner = indicator(&icon::circle().size(8).render());
+        inner.push_str(children);
+        element("div", "cn-dropdown-menu-radio-item", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `DropdownMenuSeparator`: `<div role="separator">`.
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    /// No children.
+    pub fn render(&self) -> String {
+        element(
+            "div",
+            "cn-dropdown-menu-separator",
+            &[("role", "separator"), ("aria-orientation", "horizontal"), ("data-slot", "dropdown-menu-separator")],
+            &self.attrs,
+            "",
+        )
+    }
+}
+
+/// shadcn `DropdownMenuShortcut`: `<span>` at the end of an item.
+#[derive(Default, Clone, Debug)]
+pub struct Shortcut {
+    attrs: Attrs,
+}
+
+impl Shortcut {
+    pub fn new() -> Self {
+        Shortcut::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("span", "cn-dropdown-menu-shortcut", &[("data-slot", "dropdown-menu-shortcut")], &self.attrs, children)
+    }
+}
+
+/// shadcn `DropdownMenuSub`: wraps a `SubTrigger` and its `SubContent`
+/// (`display: contents`).
+#[derive(Default, Clone, Debug)]
+pub struct Sub {
+    attrs: Attrs,
+}
+
+impl Sub {
+    pub fn new() -> Self {
+        Sub::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-dropdown-menu-sub", &[("data-slot", "dropdown-menu-sub")], &self.attrs, children)
+    }
+}
+
+/// shadcn `DropdownMenuSubTrigger`: an item that opens the submenu
+/// (→, Enter, Space or hover); ends with a chevron.
+#[derive(Default, Clone, Debug)]
+pub struct SubTrigger {
+    attrs: Attrs,
+    inset: bool,
+    disabled: bool,
+}
+
+impl SubTrigger {
+    pub fn new() -> Self {
+        SubTrigger::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "menuitem"),
+            ("tabindex", "-1"),
+            ("aria-haspopup", "menu"),
+            ("aria-expanded", "false"),
+            ("data-state", "closed"),
+            ("data-slot", "dropdown-menu-sub-trigger"),
+        ];
+        if self.inset {
+            d.push(("data-inset", "true"));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        let mut inner = String::from(children);
+        inner.push_str(&icon::chevron_right().class("cn-dropdown-menu-sub-trigger-icon").render());
+        element("div", "cn-dropdown-menu-sub-trigger", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `DropdownMenuSubContent`: opens to the right of its trigger
+/// (flips left), aligned with the trigger's first item.
+#[derive(Clone, Debug)]
+pub struct SubContent {
+    attrs: Attrs,
+    side_offset: i32,
+    align_offset: i32,
+}
+
+impl Default for SubContent {
+    fn default() -> Self {
+        SubContent { attrs: Attrs::default(), side_offset: 0, align_offset: -5 }
+    }
+}
+
+impl SubContent {
+    pub fn new() -> Self {
+        SubContent::default()
+    }
+
+    crate::common_builders!();
+
+    /// Default 0.
+    pub fn side_offset(mut self, px: i32) -> Self {
+        self.side_offset = px;
+        self
+    }
+
+    /// Default -5 (lines the first item up with the trigger).
+    pub fn align_offset(mut self, px: i32) -> Self {
+        self.align_offset = px;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let so = self.side_offset.to_string();
+        let ao = self.align_offset.to_string();
+        let d = menu_attrs("dropdown-menu-sub-content", "right", "start", &so, &ao);
+        element("div", "cn-dropdown-menu-sub-content", &d, &self.attrs, children)
+    }
+}

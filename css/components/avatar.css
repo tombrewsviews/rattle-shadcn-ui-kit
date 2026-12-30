@@ -1,0 +1,42 @@
+/* Avatar: class strings verbatim from shadcn/ui new-york-v4 ui/avatar.tsx. */
+
+.cn-avatar {
+  @apply relative flex size-8 shrink-0 overflow-hidden rounded-full select-none data-[size=lg]:size-10 data-[size=sm]:size-6;
+}
+
+.cn-avatar-image {
+  @apply aspect-square size-full;
+}
+/* Castanet: Radix renders the image only once it has loaded, else the fallback. Here both are
+   rendered and the image is stacked over the fallback: transparent while it loads, covering
+   the fallback once loaded, and `hidden` by js/avatar.js if it fails. Being positioned, it paints
+   over the in-flow fallback without a z-index (one would escape the avatar and cover the
+   group's rings). */
+.cn-avatar-image {
+  position: absolute;
+  inset: 0;
+  @apply object-cover;
+}
+
+.cn-avatar-fallback {
+  @apply flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs;
+}
+
+.cn-avatar-badge {
+  @apply absolute right-0 bottom-0 z-10 inline-flex items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background select-none;
+  @apply group-data-[size=sm]/avatar:size-2 group-data-[size=sm]/avatar:[&>svg]:hidden;
+  @apply group-data-[size=default]/avatar:size-2.5 group-data-[size=default]/avatar:[&>svg]:size-2;
+  @apply group-data-[size=lg]/avatar:size-3 group-data-[size=lg]/avatar:[&>svg]:size-2;
+}
+
+.cn-avatar-group {
+  @apply flex -space-x-2 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background;
+}
+
+.cn-avatar-group-count {
+  @apply relative flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm text-muted-foreground ring-2 ring-background group-has-data-[size=lg]/avatar-group:size-10 group-has-data-[size=sm]/avatar-group:size-6 [&>svg]:size-4 group-has-data-[size=lg]/avatar-group:[&>svg]:size-5 group-has-data-[size=sm]/avatar-group:[&>svg]:size-3;
+}
+/* Castanet: an image without a src never shows (Radix never mounts it); the fallback does. */
+.cn-avatar-image:not([src]) {
+  display: none;
+}

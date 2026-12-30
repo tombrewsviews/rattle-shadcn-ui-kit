@@ -1,0 +1,64 @@
+//! Demo page for `castanet::input_otp`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::Button;
+use castanet::field::{Description, Field, Label};
+use castanet::input_otp::{Group, InputOtp, Separator, Slot, REGEXP_ONLY_DIGITS, REGEXP_ONLY_DIGITS_AND_CHARS};
+use castanet::layout::{Gap, Stack};
+use castanet::text;
+
+fn slots(from: u32, to: u32, invalid: bool) -> String {
+    Group::new().render(&(from..to).map(|i| Slot::new().index(i).invalid(invalid).render()).collect::<String>())
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let three_three = |id: &str| -> String {
+        InputOtp::new().id(id).max_length(6).aria("label", "One-time password").render(&[slots(0, 3, false), Separator::new().render(), slots(3, 6, false)].concat())
+    };
+    body.push_str(&section(
+        "Input OTP",
+        &[
+            example("default", &three_three("otp-default")),
+            example(
+                "pattern digits and letters",
+                &InputOtp::new().id("otp-chars").max_length(6).pattern(REGEXP_ONLY_DIGITS_AND_CHARS).attr("inputmode", "text").aria("label", "Code").render(&slots(0, 6, false)),
+            ),
+            example(
+                "pattern digits only",
+                &InputOtp::new().id("otp-digits").max_length(4).pattern(REGEXP_ONLY_DIGITS).aria("label", "PIN").render(&slots(0, 4, false)),
+            ),
+            example(
+                "separator (2-2-2)",
+                &InputOtp::new().id("otp-sep").max_length(6).aria("label", "Code").render(&[slots(0, 2, false), Separator::new().render(), slots(2, 4, false), Separator::new().render(), slots(4, 6, false)].concat()),
+            ),
+            example("with value", &InputOtp::new().id("otp-value").max_length(6).value("123").aria("label", "Code").render(&slots(0, 6, false))),
+            example("disabled", &InputOtp::new().id("otp-disabled").max_length(6).value("123456").disabled(true).aria("label", "Code").render(&[slots(0, 3, false), Separator::new().render(), slots(3, 6, false)].concat())),
+            example("invalid", &InputOtp::new().id("otp-invalid").max_length(6).value("000000").aria("label", "Code").aria("invalid", "true").render(&[slots(0, 3, true), Separator::new().render(), slots(3, 6, true)].concat())),
+        ]
+        .concat(),
+    ));
+
+    // A verification form, as in shadcn's input-otp-form.
+    let form = format!(
+        "<form id=\"otp-form\" class=\"demo-w-sm\">{}</form>",
+        Stack::new().gap(Gap::Xl).render(
+            &[
+                Field::new().render(
+                    &[
+                        Label::new().for_id("otp-pin").render(&text("One-Time Password")),
+                        InputOtp::new().id("otp-pin").name("pin").max_length(6).pattern(REGEXP_ONLY_DIGITS).aria("describedby", "otp-pin-desc").render(&slots(0, 6, false)),
+                        Description::new().id("otp-pin-desc").render(&text("Please enter the one-time password sent to your phone.")),
+                    ]
+                    .concat(),
+                ),
+                format!("<div>{}</div>", Button::new().submit().render(&text("Submit"))),
+            ]
+            .concat(),
+        )
+    );
+    body.push_str(&section("Form", &example("verification form", &form)));
+
+    Page::new("Input OTP", "Accessible one-time password component with copy paste functionality.", body)
+}

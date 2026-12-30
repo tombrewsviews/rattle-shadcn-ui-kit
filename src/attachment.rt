@@ -1,0 +1,318 @@
+//! Attachment: port of shadcn/ui `attachment` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! A file chip for a chat composer or message: a media square (icon or image thumbnail), a
+//! title and description, and actions. shadcn `Attachment`, `AttachmentGroup`,
+//! `AttachmentMedia`, `AttachmentContent`, `AttachmentTitle`, `AttachmentDescription`,
+//! `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger` → `attachment::{Attachment,
+//! Group, Media, Content, Title, Description, Actions, Action, Trigger}`.
+//!
+//! `Attachment` carries the upload `state` (`idle` dashed border, `uploading` / `processing`
+//! shimmering title, `error` destructive tint, `done`), a `size` and an `orientation`.
+//! `Trigger` is a transparent button (or link) covering the whole chip, under the actions,
+//! for "open / preview".
+//!
+//! ```ignore
+//! use castanet::attachment::{Action, Actions, Attachment, Content, Description, Media, State, Title};
+//! use castanet::{icon, text};
+//! Attachment::new().state(State::Uploading).render(&format!("{}{}{}",
+//!     Media::new().render(&file_icon),
+//!     Content::new().render(&format!("{}{}",
+//!         Title::new().render(&text("report.pdf")),
+//!         Description::new().render(&text("Uploading… 40%")))),
+//!     Actions::new().render(&Action::new().aria("label", "Remove").render(&icon::x().render()))));
+//! ```
+
+use crate::button::{Button, Size as ButtonSize, Variant as ButtonVariant};
+use crate::core::{element, safe_url, Attrs, Orientation};
+
+/// shadcn `Attachment` `state` prop (`data-state`): the upload state.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum State {
+    Idle,
+    Uploading,
+    Processing,
+    Error,
+    #[default]
+    Done,
+}
+
+impl State {
+    pub const ALL: [State; 5] = [State::Idle, State::Uploading, State::Processing, State::Error, State::Done];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            State::Idle => "idle",
+            State::Uploading => "uploading",
+            State::Processing => "processing",
+            State::Error => "error",
+            State::Done => "done",
+        }
+    }
+}
+
+/// shadcn `attachmentVariants` size (`data-size`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    #[default]
+    Default,
+    Sm,
+    Xs,
+}
+
+impl Size {
+    pub const ALL: [Size; 3] = [Size::Default, Size::Sm, Size::Xs];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Default => "default",
+            Size::Sm => "sm",
+            Size::Xs => "xs",
+        }
+    }
+}
+
+/// shadcn `attachmentMediaVariants` variant (`data-variant` on `Media`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum MediaVariant {
+    #[default]
+    Icon,
+    /// An `<img>` thumbnail, dimmed until the upload is done.
+    Image,
+}
+
+impl MediaVariant {
+    pub const ALL: [MediaVariant; 2] = [MediaVariant::Icon, MediaVariant::Image];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MediaVariant::Icon => "icon",
+            MediaVariant::Image => "image",
+        }
+    }
+}
+
+/// shadcn `Attachment`: `<div data-slot="attachment" data-state data-size data-orientation>`.
+#[derive(Default, Clone, Debug)]
+pub struct Attachment {
+    attrs: Attrs,
+    state: State,
+    size: Size,
+    orientation: Orientation,
+}
+
+impl Attachment {
+    pub fn new() -> Self {
+        Attachment::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn state(mut self, state: State) -> Self {
+        self.state = state;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// `Horizontal` (default): media left of the text; `Vertical`: a tile, media on top.
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// `children` is trusted HTML: `Media`, `Content`, `Actions`, `Trigger`.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-attachment group/attachment",
+            &[
+                ("data-slot", "attachment"),
+                ("data-state", self.state.as_str()),
+                ("data-size", self.size.as_str()),
+                ("data-orientation", self.orientation.as_str()),
+            ],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+macro_rules! part {
+    ($(#[$doc:meta])* $name:ident, $tag:expr, $slot:expr, $class:expr) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            /// Renders the part; `children` is trusted HTML.
+            pub fn render(&self, children: &str) -> String {
+                element($tag, $class, &[("data-slot", $slot)], &self.attrs, children)
+            }
+        }
+    };
+}
+
+part!(
+    /// shadcn `AttachmentGroup`: a horizontally scrolling, snapping row of attachments.
+    Group, "div", "attachment-group", "cn-attachment-group"
+);
+part!(
+    /// shadcn `AttachmentContent`: the title + description column.
+    Content, "div", "attachment-content", "cn-attachment-content"
+);
+part!(
+    /// shadcn `AttachmentTitle`: `<span>`, truncated; shimmers while uploading / processing.
+    Title, "span", "attachment-title", "cn-attachment-title"
+);
+part!(
+    /// shadcn `AttachmentDescription`: `<span>`, muted, truncated.
+    Description, "span", "attachment-description", "cn-attachment-description"
+);
+part!(
+    /// shadcn `AttachmentActions`: the action buttons (top-right corner in a vertical tile).
+    Actions, "div", "attachment-actions", "cn-attachment-actions"
+);
+
+/// shadcn `AttachmentMedia`: `<div data-slot="attachment-media" data-variant>`.
+#[derive(Default, Clone, Debug)]
+pub struct Media {
+    attrs: Attrs,
+    variant: MediaVariant,
+}
+
+impl Media {
+    pub fn new() -> Self {
+        Media::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: MediaVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// `children` is trusted HTML: an icon, a spinner, or an `<img>` for `MediaVariant::Image`.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-attachment-media",
+            &[("data-slot", "attachment-media"), ("data-variant", self.variant.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `AttachmentAction`: a `button::Button`, ghost and `icon-xs` unless set.
+/// Give icon-only actions a name: `.aria("label", "Remove")`.
+#[derive(Clone, Debug)]
+pub struct Action {
+    attrs: Attrs,
+    variant: ButtonVariant,
+    size: ButtonSize,
+    disabled: bool,
+}
+
+impl Default for Action {
+    fn default() -> Self {
+        Action { attrs: Attrs::default(), variant: ButtonVariant::Ghost, size: ButtonSize::IconXs, disabled: false }
+    }
+}
+
+impl Action {
+    pub fn new() -> Self {
+        Action::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: ButtonVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: ButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The `Button` this action renders (for further button builders, e.g. `.href()`).
+    pub fn button(&self) -> Button {
+        let mut b = Button::new()
+            .variant(self.variant)
+            .size(self.size)
+            .disabled(self.disabled)
+            .attr("data-slot", "attachment-action")
+            .class("cn-attachment-action");
+        for (name, value) in self.attrs.entries() {
+            b = b.attr(name, value);
+        }
+        b
+    }
+
+    /// `children` is trusted HTML (usually an icon).
+    pub fn render(&self, children: &str) -> String {
+        self.button().render(children)
+    }
+}
+
+/// shadcn `AttachmentTrigger`: a transparent `<button type="button">` (or an `<a>` with
+/// `.href()`, shadcn's `asChild`) stretched over the whole attachment. Give it a name:
+/// `.aria("label", "Open report.pdf")` or an `sr-only` child.
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    href: Option<String>,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// Renders an `<a href>`. Unsafe schemes become `#`.
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// `children` is trusted HTML (usually an `sr-only` label).
+    pub fn render(&self, children: &str) -> String {
+        match &self.href {
+            Some(url) => element(
+                "a",
+                "cn-attachment-trigger",
+                &[("data-slot", "attachment-trigger"), ("href", url.as_str())],
+                &self.attrs,
+                children,
+            ),
+            None => element(
+                "button",
+                "cn-attachment-trigger",
+                &[("data-slot", "attachment-trigger"), ("type", "button")],
+                &self.attrs,
+                children,
+            ),
+        }
+    }
+}

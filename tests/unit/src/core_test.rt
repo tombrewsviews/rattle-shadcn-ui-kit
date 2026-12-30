@@ -1,0 +1,73 @@
+//! Tests for `castanet::core` (escaping, classes, attributes, URLs).
+
+use crate::t::T;
+use castanet::core::{cn, element, esc, safe_src, safe_url, valid_attr_name, void_element, Attrs};
+
+pub fn run(t: &mut T) {
+    t.eq("esc escapes the five characters", &esc("<a href=\"x\">'&'</a>"), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+    t.eq("esc keeps unicode", &esc("Zażółć ⌘"), "Zażółć ⌘");
+    t.eq("text = esc", &castanet::text("<b>"), "&lt;b&gt;");
+
+    t.eq("cn joins, trims, skips empties and duplicates", &cn(&["a b", "", "  c ", "a"]), "a b c");
+
+    t.eq("safe_url keeps http", &safe_url("https://example.com/a?b=c"), "https://example.com/a?b=c");
+    t.eq("safe_url keeps relative", &safe_url("/x/y:z"), "/x/y:z");
+    t.eq("safe_url keeps mailto", &safe_url("mailto:a@b.c"), "mailto:a@b.c");
+    t.eq("safe_url blocks javascript", &safe_url("javascript:alert(1)"), "#");
+    t.eq("safe_url blocks mixed case and whitespace", &safe_url(" JaVa\tScRiPt:alert(1)"), "#");
+    t.eq("safe_url blocks data", &safe_url("data:text/html,x"), "#");
+    t.eq("safe_src keeps data images", &safe_src("data:image/png;base64,AA"), "data:image/png;base64,AA");
+    t.eq("safe_src blocks other data", &safe_src("data:text/html,x"), "#");
+    t.eq("safe_src blocks javascript", &safe_src("javascript:alert(1)"), "#");
+    let mut a = Attrs::new();
+    a.set("href", "javascript:alert(1)");
+    a.set("SRC", " data:text/html,x");
+    t.eq("attr href/src go through the URL check", &a.render("", &[]), " href=\"#\" src=\"#\"");
+    let mut a = Attrs::new();
+    a.set("formaction", "javascript:alert(1)");
+    a.set("xlink:href", "javascript:alert(2)");
+    a.set("Action", "vbscript:x");
+    a.set("srcset", "javascript:x 1x");
+    a.set("poster", "data:text/html,x");
+    a.set("formAction", "/ok");
+    t.eq(
+        "every URL attribute goes through the URL check; names are lower-cased",
+        &a.render("", &[]),
+        " formaction=\"/ok\" xlink:href=\"#\" action=\"#\" srcset=\"#\" poster=\"#\"",
+    );
+    let mut a = Attrs::new();
+    a.set_id("a");
+    a.set("ID", "b");
+    a.set("Class", "c");
+    a.set("Data-Slot", "mine");
+    t.eq(
+        "id, class and default overrides are case-insensitive",
+        &a.render("cn-x", &[("data-slot", "x"), ("viewBox", "0 0 24 24")]),
+        " id=\"b\" class=\"cn-x c\" viewBox=\"0 0 24 24\" data-slot=\"mine\"",
+    );
+
+    t.ok("valid names", valid_attr_name("data-x") && valid_attr_name("aria-label") && valid_attr_name("xml:lang"), "");
+    t.ok("invalid names", !valid_attr_name("") && !valid_attr_name("on click") && !valid_attr_name("a\"b") && !valid_attr_name("1a"), "");
+
+    let mut a = Attrs::new();
+    a.set_id("x\"y");
+    a.add_class("extra");
+    a.set("role", "note");
+    a.set("data-k", "<v>");
+    a.set("data-k", "v2");
+    a.set("bad name", "dropped");
+    a.set("class", "more");
+    t.eq(
+        "Attrs render: id, merged classes, caller overrides defaults, escaping",
+        &a.render("cn-base", &[("data-slot", "base"), ("role", "group")]),
+        " id=\"x&quot;y\" class=\"cn-base extra more\" data-slot=\"base\" role=\"note\" data-k=\"v2\"",
+    );
+    t.eq("Attrs get", a.get("role").unwrap_or("none"), "note");
+
+    t.eq(
+        "element",
+        &element("div", "cn-x", &[("data-slot", "x")], &Attrs::new(), "<b>hi</b>"),
+        "<div class=\"cn-x\" data-slot=\"x\"><b>hi</b></div>",
+    );
+    t.eq("void_element", &void_element("input", "", &[("type", "text")], &Attrs::new()), "<input type=\"text\">");
+}

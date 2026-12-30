@@ -1,0 +1,172 @@
+//! Demo page for `castanet::dropdown_menu`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size, Variant};
+use castanet::dropdown_menu::{
+    CheckboxItem, Content, DropdownMenu, Group, Item, ItemVariant, Label, RadioGroup, RadioItem, Separator, Shortcut, Sub,
+    SubContent, SubTrigger, Trigger,
+};
+use castanet::layout::Inline;
+use castanet::{icon, text, Align, Side};
+
+fn item(label: &str, shortcut: &str) -> String {
+    let mut inner = text(label);
+    if !shortcut.is_empty() {
+        inner.push_str(&Shortcut::new().render(&text(shortcut)));
+    }
+    Item::new().render(&inner)
+}
+
+fn outline(id: &str) -> Button {
+    Button::new().variant(Variant::Outline).id(id)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn dropdown-menu-demo.
+    let invite = Sub::new().render(
+        &[
+            SubTrigger::new().render(&text("Invite users")),
+            SubContent::new().render(
+                &[
+                    item("Email", ""),
+                    item("Message", ""),
+                    Separator::new().render(),
+                    item("More...", ""),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let content = Content::new().id("menu-account").align(Align::Start).class("demo-w-56").render(
+        &[
+            Label::new().render(&text("My Account")),
+            Group::new().render(
+                &[item("Profile", "⇧⌘P"), item("Billing", "⌘B"), item("Settings", "⌘S"), item("Keyboard shortcuts", "⌘K")].concat(),
+            ),
+            Separator::new().render(),
+            Group::new().render(&[item("Team", ""), invite, item("New Team", "⌘+T")].concat()),
+            Separator::new().render(),
+            Item::new().href("#github").render(&text("GitHub")),
+            item("Support", ""),
+            Item::new().disabled(true).render(&text("API")),
+            Separator::new().render(),
+            Item::new().variant(ItemVariant::Destructive).render(&format!("{}{}", text("Log out"), Shortcut::new().render(&text("⇧⌘Q")))),
+        ]
+        .concat(),
+    );
+    let demo = DropdownMenu::new().render(&[Trigger::new().apply(outline("trigger-account")).render(&text("Open")), content].concat());
+    body.push_str(&section("Dropdown Menu", &example("labels, groups, shortcuts, submenu, link, disabled, destructive", &demo)));
+
+    // Checkboxes
+    let checks = DropdownMenu::new().render(
+        &[
+            Trigger::new().apply(outline("trigger-checks")).render(&text("Appearance")),
+            Content::new().id("menu-checks").class("demo-w-56").render(
+                &[
+                    Label::new().render(&text("Appearance")),
+                    Separator::new().render(),
+                    CheckboxItem::new().checked(true).id("check-status").render(&text("Status Bar")),
+                    CheckboxItem::new().disabled(true).render(&text("Activity Bar")),
+                    CheckboxItem::new().id("check-panel").render(&text("Panel")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    // Radio group
+    let radios = DropdownMenu::new().render(
+        &[
+            Trigger::new().apply(outline("trigger-radios")).render(&text("Panel position")),
+            Content::new().id("menu-radios").class("demo-w-56").render(
+                &[
+                    Label::new().render(&text("Panel Position")),
+                    Separator::new().render(),
+                    RadioGroup::new().render(
+                        &[
+                            RadioItem::new().value("top").id("radio-top").render(&text("Top")),
+                            RadioItem::new().value("bottom").checked(true).id("radio-bottom").render(&text("Bottom")),
+                            RadioItem::new().value("right").id("radio-right").render(&text("Right")),
+                        ]
+                        .concat(),
+                    ),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    // Inset labels and items, icons.
+    let inset = DropdownMenu::new().render(
+        &[
+            Trigger::new()
+                .apply(Button::new().variant(Variant::Ghost).size(Size::Icon).id("trigger-icon").aria("label", "More actions"))
+                .render(&icon::more_horizontal().render()),
+            Content::new().id("menu-inset").align(Align::End).class("demo-w-48").render(
+                &[
+                    Label::new().inset(true).render(&text("Inset label")),
+                    Item::new().inset(true).render(&text("Inset item")),
+                    Item::new().render(&format!("{}{}", icon::plus().render(), text("With icon"))),
+                    Item::new().render(&format!("{}{}", icon::search().render(), text("Search"))),
+                    Separator::new().render(),
+                    Item::new().variant(ItemVariant::Destructive).render(&format!("{}{}", icon::x().render(), text("Delete"))),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Items",
+        &example("checkbox items, radio group, inset and icons", &Inline::new().render(&[checks, radios, inset].concat())),
+    ));
+
+    // Sides and alignment
+    let mut sides = String::new();
+    for (side, name) in [(Side::Top, "top"), (Side::Right, "right"), (Side::Bottom, "bottom"), (Side::Left, "left")].iter() {
+        sides.push_str(&DropdownMenu::new().render(
+            &[
+                Trigger::new().apply(outline(&format!("trigger-side-{}", name))).render(&text(&format!("Side {}", name))),
+                Content::new().id(format!("menu-side-{}", name)).side(*side).render(&[item("First", ""), item("Second", ""), item("Third", "")].concat()),
+            ]
+            .concat(),
+        ));
+    }
+    let mut aligns = String::new();
+    for (align, name) in [(Align::Start, "start"), (Align::Center, "center"), (Align::End, "end")].iter() {
+        aligns.push_str(&DropdownMenu::new().render(
+            &[
+                Trigger::new().apply(outline(&format!("trigger-align-{}", name))).render(&text(&format!("Align {}", name))),
+                Content::new().id(format!("menu-align-{}", name)).align(*align).class("demo-w-48").render(&[item("First", ""), item("Second", "")].concat()),
+            ]
+            .concat(),
+        ));
+    }
+    body.push_str(&section(
+        "Placement",
+        &[
+            example("side (flips when there is no room)", &Inline::new().render(&sides)),
+            example("align", &Inline::new().render(&aligns)),
+        ]
+        .concat(),
+    ));
+
+    // A trigger inside a scrolling box: the menu closes once the trigger is scrolled out of view.
+    // popovertarget lets the browser open it without JS too.
+    let scroller = format!(
+        "<div id=\"menu-scrollbox\" style=\"height:8rem;width:16rem;overflow:auto;border:1px solid var(--border);border-radius:var(--radius);padding:0.5rem\"><div style=\"height:3rem\"></div>{}<div style=\"height:16rem\"></div></div>",
+        DropdownMenu::new().render(
+            &[
+                Trigger::new().apply(outline("trigger-scroll").attr("popovertarget", "menu-scroll")).render(&text("Actions")),
+                Content::new().id("menu-scroll").align(Align::Start).class("demo-w-48").render(&[item("Rename", ""), item("Duplicate", ""), item("Archive", "")].concat()),
+            ]
+            .concat(),
+        )
+    );
+    body.push_str(&section("In a scrolling box", &example("closes when its trigger scrolls out of view; opens without JS", &scroller)));
+
+    Page::new("Dropdown Menu", "Displays a menu to the user — such as a set of actions or functions — triggered by a button.", body)
+}

@@ -1,0 +1,841 @@
+//! Sidebar: port of shadcn/ui `sidebar` (new-york-v4). Port path C: the
+//! server renders the expanded/collapsed state (read the `sidebar_state`
+//! cookie with `read_state`), CSS does the layout and transitions, and
+//! `js/sidebar.js` toggles it (trigger, rail, Ctrl/⌘+B), writes the cookie,
+//! shows tooltips on collapsed icon buttons and, below 768px, opens the
+//! sidebar as an off-canvas sheet (focus trapped, Esc and a click outside
+//! close it).
+//!
+//! shadcn → Castanet (the `Sidebar` prefix dropped): `SidebarProvider` →
+//! `sidebar::Provider`, `Sidebar` → `Sidebar`, `SidebarTrigger` →
+//! `Trigger`, `SidebarRail` → `Rail`, `SidebarInset` → `Inset`,
+//! `SidebarInput` → `Input`, `SidebarHeader` / `Footer` / `Separator` /
+//! `Content` / `Group` / `GroupLabel` / `GroupAction` / `GroupContent` /
+//! `Menu` / `MenuItem` / `MenuButton` / `MenuAction` / `MenuBadge` /
+//! `MenuSkeleton` / `MenuSub` / `MenuSubItem` / `MenuSubButton` → same
+//! names. `useSidebar` → `Castanet.sidebar(el)` in JS.
+//!
+//! ```ignore
+//! use castanet::{sidebar as sb, text};
+//! let open = sb::read_state(cookie_header).unwrap_or(true);
+//! let provider = sb::Provider::new().open(open);
+//! provider.render(&[
+//!     provider.sidebar().render(&[
+//!         sb::Header::new().render(&text("Acme")),
+//!         sb::Content::new().render(&sb::Group::new().render(&[
+//!             sb::GroupLabel::new().render(&text("Application")),
+//!             sb::GroupContent::new().render(&sb::Menu::new().render(
+//!                 &sb::MenuItem::new().render(&sb::MenuButton::new().href("/").active(true).tooltip("Home").render(&text("Home"))),
+//!             )),
+//!         ].concat())),
+//!         sb::Rail::new().render(),
+//!     ].concat()),
+//!     sb::Inset::new().render(&sb::Trigger::new().render()),
+//! ].concat());
+//! ```
+
+use crate::button::{Button, Size, Variant as ButtonVariant};
+use crate::core::{element, esc, safe_url, Attrs};
+use crate::icon;
+
+/// Name of the cookie the JS writes (`true` / `false`), as shadcn.
+pub const COOKIE_NAME: &str = "sidebar_state";
+/// Cookie lifetime in seconds (7 days), as shadcn.
+pub const COOKIE_MAX_AGE: u32 = 60 * 60 * 24 * 7;
+/// `--sidebar-width` default, as shadcn.
+pub const WIDTH: &str = "16rem";
+/// `--sidebar-width` on mobile, as shadcn.
+pub const WIDTH_MOBILE: &str = "18rem";
+/// `--sidebar-width-icon` default, as shadcn.
+pub const WIDTH_ICON: &str = "3rem";
+
+/// The open state stored in a `Cookie` request header (`sidebar_state=true`
+/// → `Some(true)`); `None` when the cookie is missing or not a boolean.
+pub fn read_state(cookie_header: &str) -> Option<bool> {
+    read_state_named(cookie_header, COOKIE_NAME)
+}
+
+/// `read_state` for a cookie name set with `Provider::cookie_name`.
+pub fn read_state_named(cookie_header: &str, name: &str) -> Option<bool> {
+    for part in cookie_header.split(';') {
+        if let Some((k, v)) = part.split_once('=') {
+            if k.trim() == name {
+                return match v.trim() {
+                    "true" => Some(true),
+                    "false" => Some(false),
+                    _ => None,
+                };
+            }
+        }
+    }
+    None
+}
+
+/// `Sidebar` side.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Side {
+    #[default]
+    Left,
+    Right,
+}
+
+impl Side {
+    pub const ALL: [Side; 2] = [Side::Left, Side::Right];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Side::Left => "left",
+            Side::Right => "right",
+        }
+    }
+}
+
+/// `Sidebar` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Variant {
+    #[default]
+    Sidebar,
+    Floating,
+    Inset,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 3] = [Variant::Sidebar, Variant::Floating, Variant::Inset];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Variant::Sidebar => "sidebar",
+            Variant::Floating => "floating",
+            Variant::Inset => "inset",
+        }
+    }
+}
+
+/// `Sidebar` collapsible mode.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Collapsible {
+    /// Slides out of view.
+    #[default]
+    Offcanvas,
+    /// Shrinks to the icon column.
+    Icon,
+    /// Always shown (a plain column, no wrapper structure).
+    None,
+}
+
+impl Collapsible {
+    pub const ALL: [Collapsible; 3] = [Collapsible::Offcanvas, Collapsible::Icon, Collapsible::None];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Collapsible::Offcanvas => "offcanvas",
+            Collapsible::Icon => "icon",
+            Collapsible::None => "none",
+        }
+    }
+}
+
+/// shadcn `SidebarProvider`: `<div data-slot="sidebar-wrapper">`, the flex
+/// row holding the `Sidebar` and the `Inset`. `--sidebar-width` (16rem) and
+/// `--sidebar-width-icon` (3rem) default in the CSS; override them with
+/// `.attr("style", "--sidebar-width: 20rem")`.
+#[derive(Clone, Debug)]
+pub struct Provider {
+    attrs: Attrs,
+    open: bool,
+    shortcut: bool,
+    cookie: Option<String>,
+}
+
+impl Default for Provider {
+    fn default() -> Self {
+        Provider { attrs: Attrs::default(), open: true, shortcut: true, cookie: Some(COOKIE_NAME.to_string()) }
+    }
+}
+
+impl Provider {
+    pub fn new() -> Self {
+        Provider::default()
+    }
+
+    crate::common_builders!();
+
+    /// Expanded (default `true`; shadcn `defaultOpen`). Render what
+    /// `read_state` returns so the page doesn't flash.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// Ctrl/⌘+B toggles the sidebar (default `true`).
+    pub fn keyboard_shortcut(mut self, on: bool) -> Self {
+        self.shortcut = on;
+        self
+    }
+
+    /// The cookie the JS writes on toggle (default `sidebar_state`); `None`
+    /// writes none.
+    pub fn cookie_name(mut self, name: Option<&str>) -> Self {
+        self.cookie = name.map(|n| n.to_string());
+        self
+    }
+
+    /// A `Sidebar` preset with this provider's open state.
+    pub fn sidebar(&self) -> Sidebar {
+        Sidebar::new().open(self.open)
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let cookie = match &self.cookie {
+            Some(c) => c.clone(),
+            None => String::new(),
+        };
+        let max_age = COOKIE_MAX_AGE.to_string();
+        let d: Vec<(&str, &str)> = vec![
+            ("data-slot", "sidebar-wrapper"),
+            ("data-state", if self.open { "expanded" } else { "collapsed" }),
+            ("data-castanet-sidebar-cookie", cookie.as_str()),
+            ("data-castanet-sidebar-cookie-max-age", max_age.as_str()),
+            ("data-castanet-sidebar-shortcut", if self.shortcut { "b" } else { "" }),
+        ];
+        element("div", "cn-sidebar-wrapper group/sidebar-wrapper", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `Sidebar`. As in shadcn, builders (`.class()`, `.id()`, ...)
+/// apply to the fixed `sidebar-container`; with `Collapsible::None`, to the
+/// plain column.
+#[derive(Clone, Debug)]
+pub struct Sidebar {
+    attrs: Attrs,
+    side: Side,
+    variant: Variant,
+    collapsible: Collapsible,
+    open: bool,
+    mobile_label: String,
+}
+
+impl Default for Sidebar {
+    fn default() -> Self {
+        Sidebar {
+            attrs: Attrs::default(),
+            side: Side::Left,
+            variant: Variant::Sidebar,
+            collapsible: Collapsible::Offcanvas,
+            open: true,
+            mobile_label: "Sidebar".to_string(),
+        }
+    }
+}
+
+impl Sidebar {
+    pub fn new() -> Self {
+        Sidebar::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn collapsible(mut self, collapsible: Collapsible) -> Self {
+        self.collapsible = collapsible;
+        self
+    }
+
+    /// Expanded (default `true`); prefer `provider.sidebar()`.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// Accessible name of the mobile sheet (default "Sidebar", shadcn's
+    /// sr-only `SheetTitle`). Plain text.
+    pub fn mobile_label(mut self, label: impl Into<String>) -> Self {
+        self.mobile_label = label.into();
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        if self.collapsible == Collapsible::None {
+            return element("div", "cn-sidebar-static", &[("data-slot", "sidebar")], &self.attrs, children);
+        }
+        let inner = element(
+            "div",
+            "cn-sidebar-inner",
+            &[("data-sidebar", "sidebar"), ("data-slot", "sidebar-inner")],
+            &Attrs::default(),
+            children,
+        );
+        let container = element(
+            "div",
+            "cn-sidebar-container",
+            &[("data-slot", "sidebar-container"), ("data-mobile-label", self.mobile_label.as_str())],
+            &self.attrs,
+            &inner,
+        );
+        let gap = "<div data-slot=\"sidebar-gap\" class=\"cn-sidebar-gap\"></div>";
+        let state = if self.open { "expanded" } else { "collapsed" };
+        let collapsed_as = if self.open { "" } else { self.collapsible.as_str() };
+        let mut out = String::from("<div class=\"cn-sidebar group peer\" data-state=\"");
+        out.push_str(state);
+        out.push_str("\" data-collapsible=\"");
+        out.push_str(collapsed_as);
+        out.push_str("\" data-variant=\"");
+        out.push_str(self.variant.as_str());
+        out.push_str("\" data-side=\"");
+        out.push_str(self.side.as_str());
+        out.push_str("\" data-slot=\"sidebar\" data-castanet-collapsible=\"");
+        out.push_str(self.collapsible.as_str());
+        out.push_str("\">");
+        out.push_str(gap);
+        out.push_str(&container);
+        out.push_str("</div>");
+        out
+    }
+}
+
+/// shadcn `SidebarTrigger`: a ghost icon `Button` with the panel icon.
+#[derive(Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    label: String,
+}
+
+impl Default for Trigger {
+    fn default() -> Self {
+        Trigger { attrs: Attrs::default(), label: "Toggle Sidebar".to_string() }
+    }
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// Screen-reader text (default "Toggle Sidebar"); plain text.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let mut b = Button::new()
+            .variant(ButtonVariant::Ghost)
+            .size(Size::Icon)
+            .class("cn-sidebar-trigger")
+            .attr("data-sidebar", "trigger")
+            .attr("data-slot", "sidebar-trigger")
+            .attr("aria-expanded", "true");
+        for (name, value) in self.attrs.entries() {
+            b = b.attr(name, value);
+        }
+        b.render(&format!("{}<span class=\"sr-only\">{}</span>", icon::panel_left().render(), esc(&self.label)))
+    }
+}
+
+/// shadcn `SidebarRail`: the thin hit area on the sidebar's edge that toggles it.
+#[derive(Clone, Debug)]
+pub struct Rail {
+    attrs: Attrs,
+    label: String,
+}
+
+impl Default for Rail {
+    fn default() -> Self {
+        Rail { attrs: Attrs::default(), label: "Toggle Sidebar".to_string() }
+    }
+}
+
+impl Rail {
+    pub fn new() -> Self {
+        Rail::default()
+    }
+
+    crate::common_builders!();
+
+    /// `aria-label` and `title` (default "Toggle Sidebar"); plain text.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    pub fn render(&self) -> String {
+        element(
+            "button",
+            "cn-sidebar-rail",
+            &[
+                ("type", "button"),
+                ("data-sidebar", "rail"),
+                ("data-slot", "sidebar-rail"),
+                ("aria-label", self.label.as_str()),
+                ("tabindex", "-1"),
+                ("title", self.label.as_str()),
+            ],
+            &self.attrs,
+            "",
+        )
+    }
+}
+
+/// shadcn `SidebarInput`: an `Input` (h-8, no shadow) for the sidebar.
+#[derive(Default, Clone, Debug)]
+pub struct Input {
+    attrs: Attrs,
+}
+
+impl Input {
+    pub fn new() -> Self {
+        Input::default()
+    }
+
+    crate::common_builders!();
+
+    /// Turns a `castanet::input::Input` into the sidebar input (keeps its
+    /// name, placeholder, ...).
+    pub fn apply(&self, input: crate::input::Input) -> crate::input::Input {
+        let mut i = input.class("cn-sidebar-input").attr("data-slot", "sidebar-input").attr("data-sidebar", "input");
+        for (name, value) in self.attrs.entries() {
+            i = i.attr(name, value);
+        }
+        i
+    }
+
+    pub fn render(&self) -> String {
+        self.apply(crate::input::Input::new()).render()
+    }
+}
+
+macro_rules! plain_part {
+    ($name:ident, $tag:expr, $slot:expr, $sidebar:expr, $class:expr, $doc:expr) => {
+        #[doc = $doc]
+        #[derive(Default, Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            /// `children` is trusted HTML.
+            pub fn render(&self, children: &str) -> String {
+                element($tag, $class, &[("data-slot", $slot), ("data-sidebar", $sidebar)], &self.attrs, children)
+            }
+        }
+    };
+}
+
+plain_part!(Inset, "main", "sidebar-inset", "inset", "cn-sidebar-inset", "shadcn `SidebarInset`: the `<main>` next to the sidebar.");
+plain_part!(Header, "div", "sidebar-header", "header", "cn-sidebar-header", "shadcn `SidebarHeader`.");
+plain_part!(Footer, "div", "sidebar-footer", "footer", "cn-sidebar-footer", "shadcn `SidebarFooter`.");
+plain_part!(Content, "div", "sidebar-content", "content", "cn-sidebar-content", "shadcn `SidebarContent`: the scrolling middle.");
+plain_part!(Group, "div", "sidebar-group", "group", "cn-sidebar-group", "shadcn `SidebarGroup`.");
+plain_part!(GroupContent, "div", "sidebar-group-content", "group-content", "cn-sidebar-group-content", "shadcn `SidebarGroupContent`.");
+plain_part!(Menu, "ul", "sidebar-menu", "menu", "cn-sidebar-menu", "shadcn `SidebarMenu`: `<ul>`.");
+plain_part!(MenuItem, "li", "sidebar-menu-item", "menu-item", "cn-sidebar-menu-item group/menu-item", "shadcn `SidebarMenuItem`: `<li>`.");
+plain_part!(MenuBadge, "div", "sidebar-menu-badge", "menu-badge", "cn-sidebar-menu-badge", "shadcn `SidebarMenuBadge`: a count on the right of a menu button.");
+plain_part!(MenuSub, "ul", "sidebar-menu-sub", "menu-sub", "cn-sidebar-menu-sub", "shadcn `SidebarMenuSub`: a nested `<ul>` with a left border.");
+plain_part!(MenuSubItem, "li", "sidebar-menu-sub-item", "menu-sub-item", "cn-sidebar-menu-sub-item group/menu-sub-item", "shadcn `SidebarMenuSubItem`: `<li>`.");
+
+/// shadcn `SidebarSeparator` (a decorative horizontal `Separator`).
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self) -> String {
+        element(
+            "div",
+            "cn-sidebar-separator",
+            &[("role", "none"), ("data-slot", "sidebar-separator"), ("data-sidebar", "separator"), ("data-orientation", "horizontal")],
+            &self.attrs,
+            "",
+        )
+    }
+}
+
+/// shadcn `SidebarGroupLabel`: a `<div>`; `.render_button()` renders a
+/// `<button>` (shadcn's `asChild` with a `CollapsibleTrigger`).
+#[derive(Default, Clone, Debug)]
+pub struct GroupLabel {
+    attrs: Attrs,
+}
+
+impl GroupLabel {
+    pub fn new() -> Self {
+        GroupLabel::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-sidebar-group-label", &[("data-slot", "sidebar-group-label"), ("data-sidebar", "group-label")], &self.attrs, children)
+    }
+
+    /// The label as a `<button type="button">`.
+    pub fn render_button(&self, children: &str) -> String {
+        element(
+            "button",
+            "cn-sidebar-group-label",
+            &[("type", "button"), ("data-slot", "sidebar-group-label"), ("data-sidebar", "group-label")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `SidebarGroupAction`: the small icon button at a group's top right.
+/// Give it an `aria-label` or an `sr-only` span.
+#[derive(Default, Clone, Debug)]
+pub struct GroupAction {
+    attrs: Attrs,
+}
+
+impl GroupAction {
+    pub fn new() -> Self {
+        GroupAction::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "button",
+            "cn-sidebar-group-action",
+            &[("type", "button"), ("data-slot", "sidebar-group-action"), ("data-sidebar", "group-action")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// `sidebarMenuButtonVariants` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum MenuButtonVariant {
+    #[default]
+    Default,
+    Outline,
+}
+
+impl MenuButtonVariant {
+    pub const ALL: [MenuButtonVariant; 2] = [MenuButtonVariant::Default, MenuButtonVariant::Outline];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MenuButtonVariant::Default => "default",
+            MenuButtonVariant::Outline => "outline",
+        }
+    }
+}
+
+/// `sidebarMenuButtonVariants` size.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum MenuButtonSize {
+    #[default]
+    Default,
+    Sm,
+    Lg,
+}
+
+impl MenuButtonSize {
+    pub const ALL: [MenuButtonSize; 3] = [MenuButtonSize::Default, MenuButtonSize::Sm, MenuButtonSize::Lg];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MenuButtonSize::Default => "default",
+            MenuButtonSize::Sm => "sm",
+            MenuButtonSize::Lg => "lg",
+        }
+    }
+}
+
+/// shadcn `SidebarMenuButton`: a `<button>`, or `<a>` with `.href()`
+/// (shadcn's `asChild` + link).
+#[derive(Default, Clone, Debug)]
+pub struct MenuButton {
+    attrs: Attrs,
+    variant: MenuButtonVariant,
+    size: MenuButtonSize,
+    active: bool,
+    disabled: bool,
+    href: Option<String>,
+    tooltip: Option<String>,
+}
+
+impl MenuButton {
+    pub fn new() -> Self {
+        MenuButton::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: MenuButtonVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: MenuButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// The current page / section (shadcn `isActive`). On a link it also sets
+    /// `aria-current="page"`.
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Renders `<a href>` (unsafe schemes become `#`).
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// Text shown in a tooltip on the right while the sidebar is collapsed
+    /// to icons (shadcn `tooltip`). Plain text.
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
+    /// `children` is trusted HTML: an icon, then the label in a `<span>` (the
+    /// last span truncates).
+    pub fn render(&self, children: &str) -> String {
+        let tooltip = match &self.tooltip {
+            Some(t) => t.clone(),
+            None => String::new(),
+        };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "sidebar-menu-button"),
+            ("data-sidebar", "menu-button"),
+            ("data-size", self.size.as_str()),
+            ("data-variant", self.variant.as_str()),
+            ("data-active", if self.active { "true" } else { "false" }),
+        ];
+        if self.tooltip.is_some() {
+            d.push(("data-tooltip", tooltip.as_str()));
+        }
+        let class = "cn-sidebar-menu-button peer/menu-button";
+        match &self.href {
+            Some(url) => {
+                if self.disabled {
+                    d.push(("aria-disabled", "true"));
+                    d.push(("tabindex", "-1"));
+                } else {
+                    d.push(("href", url.as_str()));
+                }
+                if self.active {
+                    d.push(("aria-current", "page"));
+                }
+                element("a", class, &d, &self.attrs, children)
+            }
+            None => {
+                d.insert(0, ("type", "button"));
+                if self.disabled {
+                    d.push(("disabled", ""));
+                }
+                element("button", class, &d, &self.attrs, children)
+            }
+        }
+    }
+}
+
+/// shadcn `SidebarMenuAction`: an icon button at a menu item's right.
+#[derive(Default, Clone, Debug)]
+pub struct MenuAction {
+    attrs: Attrs,
+    show_on_hover: bool,
+}
+
+impl MenuAction {
+    pub fn new() -> Self {
+        MenuAction::default()
+    }
+
+    crate::common_builders!();
+
+    /// Hidden until the item is hovered or focused (desktop only), as shadcn
+    /// `showOnHover`.
+    pub fn show_on_hover(mut self, show: bool) -> Self {
+        self.show_on_hover = show;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("type", "button"), ("data-slot", "sidebar-menu-action"), ("data-sidebar", "menu-action")];
+        if self.show_on_hover {
+            d.push(("data-show-on-hover", ""));
+        }
+        element("button", "cn-sidebar-menu-action", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `SidebarMenuSkeleton`: a loading placeholder row.
+#[derive(Clone, Debug)]
+pub struct MenuSkeleton {
+    attrs: Attrs,
+    show_icon: bool,
+    width: u32,
+}
+
+impl Default for MenuSkeleton {
+    fn default() -> Self {
+        MenuSkeleton { attrs: Attrs::default(), show_icon: false, width: 70 }
+    }
+}
+
+impl MenuSkeleton {
+    pub fn new() -> Self {
+        MenuSkeleton::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn show_icon(mut self, show: bool) -> Self {
+        self.show_icon = show;
+        self
+    }
+
+    /// Text bar width in percent (default 70; shadcn picks 50–90 at random).
+    pub fn width(mut self, percent: u32) -> Self {
+        self.width = percent.clamp(1, 100);
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let mut inner = String::new();
+        if self.show_icon {
+            inner.push_str("<div data-slot=\"skeleton\" data-sidebar=\"menu-skeleton-icon\" class=\"cn-sidebar-menu-skeleton-icon\"></div>");
+        }
+        inner.push_str("<div data-slot=\"skeleton\" data-sidebar=\"menu-skeleton-text\" class=\"cn-sidebar-menu-skeleton-text\" style=\"--skeleton-width: ");
+        inner.push_str(&self.width.to_string());
+        inner.push_str("%\"></div>");
+        element("div", "cn-sidebar-menu-skeleton", &[("data-slot", "sidebar-menu-skeleton"), ("data-sidebar", "menu-skeleton")], &self.attrs, &inner)
+    }
+}
+
+/// `SidebarMenuSubButton` size.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum SubButtonSize {
+    Sm,
+    #[default]
+    Md,
+}
+
+impl SubButtonSize {
+    pub const ALL: [SubButtonSize; 2] = [SubButtonSize::Sm, SubButtonSize::Md];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SubButtonSize::Sm => "sm",
+            SubButtonSize::Md => "md",
+        }
+    }
+}
+
+/// shadcn `SidebarMenuSubButton`: an `<a>` (without `.href()` it renders no
+/// `href`; give it one, or `.button(true)` for a `<button>`).
+#[derive(Default, Clone, Debug)]
+pub struct MenuSubButton {
+    attrs: Attrs,
+    size: SubButtonSize,
+    active: bool,
+    disabled: bool,
+    href: Option<String>,
+    button: bool,
+}
+
+impl MenuSubButton {
+    pub fn new() -> Self {
+        MenuSubButton::default()
+    }
+
+    crate::common_builders!();
+
+    /// `md` (default, text-sm) or `sm` (text-xs).
+    pub fn size(mut self, size: SubButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// shadcn `isActive`; on a link also `aria-current="page"`.
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// Render a `<button type="button">` instead of `<a>`.
+    pub fn button(mut self, button: bool) -> Self {
+        self.button = button;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "sidebar-menu-sub-button"),
+            ("data-sidebar", "menu-sub-button"),
+            ("data-size", self.size.as_str()),
+            ("data-active", if self.active { "true" } else { "false" }),
+        ];
+        let class = "cn-sidebar-menu-sub-button";
+        if self.button {
+            d.insert(0, ("type", "button"));
+            if self.disabled {
+                d.push(("disabled", ""));
+            }
+            return element("button", class, &d, &self.attrs, children);
+        }
+        let url = match &self.href {
+            Some(u) => u.clone(),
+            None => String::new(),
+        };
+        if self.disabled {
+            d.push(("aria-disabled", "true"));
+            d.push(("tabindex", "-1"));
+        } else if self.href.is_some() {
+            d.push(("href", url.as_str()));
+        }
+        if self.active {
+            d.push(("aria-current", "page"));
+        }
+        element("a", class, &d, &self.attrs, children)
+    }
+}

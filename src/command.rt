@@ -1,0 +1,525 @@
+//! Command: port of shadcn/ui `command` (new-york-v4), a command menu built on
+//! cmdk. Port path C: `js/command.js` filters and ranks items as you type
+//! (cmdk's fuzzy `command-score`), moves the selection with the keyboard and
+//! pointer, and reports the chosen item. `Dialog` (shadcn `CommandDialog`)
+//! puts it in a native modal `<dialog>` (path B, via `castanet::dialog`).
+//!
+//! shadcn → Castanet: `Command` → `command::Command`, `CommandDialog` →
+//! `Dialog`, `CommandInput` → `Input`, `CommandList` → `List`,
+//! `CommandEmpty` → `Empty`, `CommandGroup` → `Group`, `CommandItem` →
+//! `Item`, `CommandShortcut` → `Shortcut`, `CommandSeparator` → `Separator`.
+//! The markup carries cmdk's own attributes (`cmdk-root`, `cmdk-item`, …) as
+//! well as `data-slot`, because shadcn's class strings select on both.
+//!
+//! ```ignore
+//! use castanet::{command as cmd, text};
+//! cmd::Command::new().class("demo-w-md").render(&[
+//!     cmd::Input::new().placeholder("Type a command or search...").render(),
+//!     cmd::List::new().render(&[
+//!         cmd::Empty::new().render(&text("No results found.")),
+//!         cmd::Group::new().heading("Suggestions").render(&[
+//!             cmd::Item::new().render(&text("Calendar")),
+//!             cmd::Item::new().keywords(&["math"]).render(&text("Calculator")),
+//!         ].concat()),
+//!         cmd::Separator::new().render(),
+//!         cmd::Group::new().heading("Settings").render(
+//!             &cmd::Item::new().href("/profile").render(&format!("{}{}",
+//!                 text("Profile"), cmd::Shortcut::new().render(&text("⌘P"))))),
+//!     ].concat()),
+//! ].concat());
+//! ```
+//!
+//! Behaviour (JS): typing filters (unless `.should_filter(false)`), ranks
+//! and selects the best match; groups with no match and separators hide
+//! while searching; `Empty` shows when nothing matches. ↓ ↑ (Ctrl+N/J,
+//! Ctrl+P/K), Home End, Alt+↓/↑ (next/previous group) move the selection;
+//! hovering selects; Enter or a click chooses. Focus stays in the input
+//! (`aria-activedescendant`).
+//!
+//! Events (bubbling, on the item): `castanet:select` with `detail.value`
+//! (cancelable; a link item then doesn't navigate). On the root:
+//! `castanet:value-change` (the selected value) and `castanet:search`
+//! (`detail.search`).
+
+use crate::core::{element, esc, safe_url, void_element, Attrs};
+use crate::dialog;
+use crate::icon;
+
+/// shadcn `Command` (cmdk root).
+#[derive(Clone, Debug)]
+pub struct Command {
+    attrs: Attrs,
+    label: Option<String>,
+    should_filter: bool,
+    looping: bool,
+    vim_bindings: bool,
+    value: Option<String>,
+}
+
+impl Default for Command {
+    fn default() -> Self {
+        Command { attrs: Attrs::default(), label: None, should_filter: true, looping: false, vim_bindings: true, value: None }
+    }
+}
+
+impl Command {
+    pub fn new() -> Self {
+        Command::default()
+    }
+
+    crate::common_builders!();
+
+    /// Accessible label for the input (cmdk `label`): a visually hidden `<label>`.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Default `true`. `false` leaves filtering to you (listen for
+    /// `castanet:search` and swap the items in).
+    pub fn should_filter(mut self, filter: bool) -> Self {
+        self.should_filter = filter;
+        self
+    }
+
+    /// cmdk `loop`: ↓ on the last item wraps to the first (default `false`).
+    pub fn looping(mut self, looping: bool) -> Self {
+        self.looping = looping;
+        self
+    }
+
+    /// cmdk `vimBindings`: Ctrl+N/J/P/K move the selection (default `true`).
+    pub fn vim_bindings(mut self, on: bool) -> Self {
+        self.vim_bindings = on;
+        self
+    }
+
+    /// The initially selected item's value (cmdk `defaultValue`).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let value = self.value.clone().unwrap_or_default();
+        let mut d: Vec<(&str, &str)> = vec![("cmdk-root", ""), ("tabindex", "-1"), ("data-slot", "command")];
+        if !self.should_filter {
+            d.push(("data-should-filter", "false"));
+        }
+        if self.looping {
+            d.push(("data-loop", "true"));
+        }
+        if !self.vim_bindings {
+            d.push(("data-vim-bindings", "false"));
+        }
+        if self.value.is_some() {
+            d.push(("data-value", value.as_str()));
+        }
+        let mut inner = String::new();
+        if let Some(label) = &self.label {
+            inner.push_str("<label cmdk-label=\"\" class=\"sr-only\">");
+            inner.push_str(&esc(label));
+            inner.push_str("</label>");
+        }
+        inner.push_str(children);
+        element("div", "cn-command", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `CommandDialog`: the command menu in a modal `<dialog>` with a
+/// visually hidden title and description. Open it with
+/// `dialog::Trigger::new().target(<id>)`, `Castanet.modal.open(el)` or the
+/// optional `.shortcut('k')` (⌘K / Ctrl+K, a Castanet extra).
+#[derive(Clone, Debug)]
+pub struct Dialog {
+    attrs: Attrs,
+    title: String,
+    description: String,
+    show_close_button: bool,
+    shortcut: Option<char>,
+    command: Command,
+}
+
+impl Default for Dialog {
+    fn default() -> Self {
+        Dialog {
+            attrs: Attrs::default(),
+            title: "Command Palette".to_string(),
+            description: "Search for a command to run...".to_string(),
+            show_close_button: true,
+            shortcut: None,
+            command: Command::default(),
+        }
+    }
+}
+
+impl Dialog {
+    pub fn new() -> Self {
+        Dialog::default()
+    }
+
+    /// Builders apply to the `<dialog>` element (give it an `.id()` to open it).
+    crate::common_builders!();
+
+    /// Screen-reader title (default "Command Palette"); plain text.
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    /// Screen-reader description (default "Search for a command to run...").
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = description.into();
+        self
+    }
+
+    /// Default `true`: the dialog's X button.
+    pub fn show_close_button(mut self, show: bool) -> Self {
+        self.show_close_button = show;
+        self
+    }
+
+    /// Castanet extra: ⌘+key / Ctrl+key toggles the dialog (shadcn's docs wire
+    /// this up in each example).
+    pub fn shortcut(mut self, key: char) -> Self {
+        self.shortcut = Some(key.to_ascii_lowercase());
+        self
+    }
+
+    /// Options for the inner `Command` (filtering, looping, value).
+    pub fn command(mut self, command: Command) -> Self {
+        self.command = command;
+        self
+    }
+
+    /// `children`: the `Input`, `List`, … of the command menu.
+    pub fn render(&self, children: &str) -> String {
+        let header = dialog::Header::new().class("sr-only").render(
+            &[dialog::Title::new().render(&esc(&self.title)), dialog::Description::new().render(&esc(&self.description))].concat(),
+        );
+        let cmd = self.command.clone().class("cn-command-dialog").render(children);
+        let mut content = dialog::Content::new().class("cn-command-dialog-content").show_close_button(self.show_close_button);
+        for (name, value) in self.attrs.entries() {
+            content = content.attr(name, value);
+        }
+        let key = match self.shortcut {
+            Some(c) => c.to_string(),
+            None => String::new(),
+        };
+        if self.shortcut.is_some() {
+            content = content.attr("data-command-shortcut", key);
+        }
+        dialog::Dialog::new().render(&content.render(&[header, cmd].concat()))
+    }
+}
+
+/// shadcn `CommandInput`: the search icon and the `<input>`. Builders apply
+/// to the `<input>`.
+#[derive(Default, Clone, Debug)]
+pub struct Input {
+    attrs: Attrs,
+    disabled: bool,
+}
+
+impl Input {
+    pub fn new() -> Self {
+        Input::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn placeholder(self, text: impl Into<String>) -> Self {
+        self.attr("placeholder", text)
+    }
+
+    /// Initial search text.
+    pub fn value(self, text: impl Into<String>) -> Self {
+        self.attr("value", text)
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Form field name of the search text.
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.attr("name", name)
+    }
+
+    pub fn render(&self) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "text"),
+            ("cmdk-input", ""),
+            ("data-slot", "command-input"),
+            ("role", "combobox"),
+            ("aria-autocomplete", "list"),
+            ("aria-expanded", "true"),
+            ("autocomplete", "off"),
+            ("autocorrect", "off"),
+            ("spellcheck", "false"),
+        ];
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        let mut inner = icon::search().class("cn-command-input-icon").render();
+        inner.push_str(&void_element("input", "cn-command-input", &d, &self.attrs));
+        let wrapper = Attrs::new();
+        element("div", "cn-command-input-wrapper", &[("data-slot", "command-input-wrapper")], &wrapper, &inner)
+    }
+}
+
+/// shadcn `CommandList`: `role="listbox"`, scrolls past 300px.
+#[derive(Clone, Debug)]
+pub struct List {
+    attrs: Attrs,
+    label: String,
+}
+
+impl Default for List {
+    fn default() -> Self {
+        List { attrs: Attrs::default(), label: "Suggestions".to_string() }
+    }
+}
+
+impl List {
+    pub fn new() -> Self {
+        List::default()
+    }
+
+    crate::common_builders!();
+
+    /// `aria-label` (default "Suggestions", as cmdk).
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut inner = String::from("<div cmdk-list-sizer=\"\">");
+        inner.push_str(children);
+        inner.push_str("</div>");
+        element(
+            "div",
+            "cn-command-list",
+            &[("cmdk-list", ""), ("role", "listbox"), ("tabindex", "-1"), ("aria-label", self.label.as_str()), ("data-slot", "command-list")],
+            &self.attrs,
+            &inner,
+        )
+    }
+}
+
+/// shadcn `CommandEmpty`: shown while no item matches.
+#[derive(Default, Clone, Debug)]
+pub struct Empty {
+    attrs: Attrs,
+}
+
+impl Empty {
+    pub fn new() -> Self {
+        Empty::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-command-empty",
+            &[("cmdk-empty", ""), ("role", "presentation"), ("hidden", ""), ("data-slot", "command-empty")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `CommandGroup`: a heading and its items.
+#[derive(Default, Clone, Debug)]
+pub struct Group {
+    attrs: Attrs,
+    heading: Option<String>,
+    value: Option<String>,
+    force_mount: bool,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Group::default()
+    }
+
+    crate::common_builders!();
+
+    /// The visible heading (plain text).
+    pub fn heading(mut self, heading: impl Into<String>) -> Self {
+        self.heading = Some(heading.into());
+        self
+    }
+
+    /// cmdk `value` (default: the heading).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    /// cmdk `forceMount`: stays visible, its items unfiltered.
+    pub fn force_mount(mut self, on: bool) -> Self {
+        self.force_mount = on;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let value = match (&self.value, &self.heading) {
+            (Some(v), _) => v.clone(),
+            (None, Some(h)) => h.clone(),
+            (None, None) => String::new(),
+        };
+        let mut d: Vec<(&str, &str)> = vec![("cmdk-group", ""), ("role", "presentation"), ("data-slot", "command-group")];
+        if !value.is_empty() {
+            d.push(("data-value", value.as_str()));
+        }
+        if self.force_mount {
+            d.push(("data-force-mount", "true"));
+        }
+        let mut inner = String::new();
+        if let Some(h) = &self.heading {
+            inner.push_str("<div cmdk-group-heading=\"\" aria-hidden=\"true\">");
+            inner.push_str(&esc(h));
+            inner.push_str("</div>");
+        }
+        inner.push_str("<div cmdk-group-items=\"\" role=\"group\">");
+        inner.push_str(children);
+        inner.push_str("</div>");
+        element("div", "cn-command-group", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `CommandItem`: `role="option"`. A `<div>`, or `<a>` with `.href()`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    value: Option<String>,
+    keywords: Vec<String>,
+    disabled: bool,
+    force_mount: bool,
+    href: Option<String>,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    /// cmdk `value`: what is matched and reported (default: the item's text).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    /// cmdk `keywords`: extra words that match this item.
+    pub fn keywords(mut self, words: &[&str]) -> Self {
+        self.keywords = words.iter().map(|w| w.to_string()).collect();
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// cmdk `forceMount`: always shown, whatever the search.
+    pub fn force_mount(mut self, on: bool) -> Self {
+        self.force_mount = on;
+        self
+    }
+
+    /// Render as a link: choosing the item navigates (unsafe schemes become `#`).
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let value = self.value.clone().unwrap_or_default();
+        let keywords = self.keywords.join(" ");
+        let flag = if self.disabled { "true" } else { "false" };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("cmdk-item", ""),
+            ("role", "option"),
+            ("aria-disabled", flag),
+            ("aria-selected", "false"),
+            ("data-disabled", flag),
+            ("data-selected", "false"),
+            ("data-slot", "command-item"),
+        ];
+        if self.value.is_some() {
+            d.push(("data-value", value.as_str()));
+        }
+        if !self.keywords.is_empty() {
+            d.push(("data-keywords", keywords.as_str()));
+        }
+        if self.force_mount {
+            d.push(("data-force-mount", "true"));
+        }
+        match &self.href {
+            Some(url) => {
+                if !self.disabled {
+                    d.push(("href", url.as_str()));
+                }
+                d.push(("tabindex", "-1"));
+                element("a", "cn-command-item", &d, &self.attrs, children)
+            }
+            None => element("div", "cn-command-item", &d, &self.attrs, children),
+        }
+    }
+}
+
+/// shadcn `CommandShortcut`: `<span>` at the end of an item.
+#[derive(Default, Clone, Debug)]
+pub struct Shortcut {
+    attrs: Attrs,
+}
+
+impl Shortcut {
+    pub fn new() -> Self {
+        Shortcut::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("span", "cn-command-shortcut", &[("data-slot", "command-shortcut")], &self.attrs, children)
+    }
+}
+
+/// shadcn `CommandSeparator`: hidden while searching unless `.always_render(true)`.
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+    always_render: bool,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    /// cmdk `alwaysRender`.
+    pub fn always_render(mut self, on: bool) -> Self {
+        self.always_render = on;
+        self
+    }
+
+    /// No children.
+    pub fn render(&self) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("cmdk-separator", ""), ("role", "separator"), ("data-slot", "command-separator")];
+        if self.always_render {
+            d.push(("data-always-render", "true"));
+        }
+        element("div", "cn-command-separator", &d, &self.attrs, "")
+    }
+}

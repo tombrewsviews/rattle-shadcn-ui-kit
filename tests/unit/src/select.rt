@@ -1,0 +1,59 @@
+//! Unit tests for `castanet::select`.
+
+use crate::t::T;
+use castanet::select::{Content, Group, Item, Label, Position, ScrollDownButton, ScrollUpButton, Select, Separator, Size, Trigger, Value};
+use castanet::{Align, Side};
+
+pub fn run(t: &mut T) {
+    t.eq("root", &Select::new().render("x"), "<div class=\"cn-select\" data-slot=\"select\">x</div>");
+    let root = Select::new().name("f").value("a\"b").required(true).disabled(true).form("frm").render("");
+    t.contains("root value", &root, "data-value=\"a&quot;b\" data-disabled=\"\" data-required=\"\"");
+    t.contains("hidden input", &root, "<input type=\"hidden\" name=\"f\" value=\"a&quot;b\" form=\"frm\" data-slot=\"select-input\">");
+    t.lacks("no name, no input", &Select::new().value("a").render(""), "<input");
+
+    let trig = Trigger::new().size(Size::Sm).invalid(true).disabled(true).render("v");
+    t.contains(
+        "trigger",
+        &trig,
+        "<button class=\"cn-select-trigger\" type=\"button\" role=\"combobox\" aria-autocomplete=\"none\" aria-expanded=\"false\" data-state=\"closed\" data-slot=\"select-trigger\" data-size=\"sm\" disabled=\"\" data-disabled=\"\" aria-invalid=\"true\">v<svg",
+    );
+    t.contains("trigger icon", &trig, "class=\"lucide lucide-chevron-down cn-icon cn-select-trigger-icon\"");
+    t.contains("trigger default size", &Trigger::new().render(""), "data-size=\"default\"");
+    t.eq("sizes", &format!("{}{}", Size::ALL.len(), Size::default().as_str()), "2default");
+
+    t.eq(
+        "value placeholder",
+        &Value::new().placeholder("Pick <one>").render(""),
+        "<span class=\"cn-select-value\" data-slot=\"select-value\" data-placeholder-text=\"Pick &lt;one&gt;\">Pick &lt;one&gt;</span>",
+    );
+    t.contains("value children win", &Value::new().placeholder("P").render("Apple"), ">Apple</span>");
+
+    let c = Content::new().render("ITEMS");
+    t.contains(
+        "content",
+        &c,
+        "popover=\"manual\" role=\"listbox\" tabindex=\"-1\" data-slot=\"select-content\" data-state=\"closed\" data-position=\"item-aligned\" data-side=\"bottom\" data-align=\"center\" data-side-offset=\"0\" data-align-offset=\"0\"",
+    );
+    t.contains("content viewport", &c, "<div class=\"cn-select-viewport\" data-slot=\"select-viewport\" role=\"presentation\">ITEMS</div>");
+    t.contains("content scroll up", &c, "data-slot=\"select-scroll-up-button\"");
+    t.contains("content scroll down", &c, "data-slot=\"select-scroll-down-button\"");
+    let p = Content::new().position(Position::Popper).side(Side::Top).align(Align::End).side_offset(2).align_offset(-3).render("");
+    t.contains("content popper", &p, "data-position=\"popper\" data-side=\"top\" data-align=\"end\" data-side-offset=\"2\" data-align-offset=\"-3\"");
+    t.eq("positions", Position::ALL.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(",").as_str(), "item-aligned,popper");
+
+    t.eq("group", &Group::new().render("g"), "<div class=\"cn-select-group\" role=\"group\" data-slot=\"select-group\">g</div>");
+    t.eq("label", &Label::new().render("L"), "<div class=\"cn-select-label\" data-slot=\"select-label\">L</div>");
+    let item = Item::new().value("x<").disabled(true).selected(true).text_value("Ex").render("X");
+    t.contains(
+        "item",
+        &item,
+        "<div class=\"cn-select-item\" role=\"option\" tabindex=\"-1\" aria-selected=\"true\" data-state=\"checked\" data-slot=\"select-item\" data-value=\"x&lt;\" data-text-value=\"Ex\" data-disabled=\"\" aria-disabled=\"true\">",
+    );
+    t.contains("item indicator", &item, "<span class=\"cn-select-item-indicator\" data-slot=\"select-item-indicator\"><svg");
+    t.contains("item text", &item, "<span class=\"cn-select-item-text\" data-slot=\"select-item-text\">X</span></div>");
+    t.contains("item unselected", &Item::new().value("a").render("A"), "aria-selected=\"false\" data-state=\"unchecked\"");
+    t.eq("separator", &Separator::new().render(), "<div class=\"cn-select-separator\" aria-hidden=\"true\" data-slot=\"select-separator\"></div>");
+    t.contains("scroll up", &ScrollUpButton::new().render(), "hidden=\"\" data-slot=\"select-scroll-up-button\"><svg class=\"lucide lucide-chevron-up");
+    t.contains("scroll down", &ScrollDownButton::new().render(), "lucide-chevron-down");
+    t.contains("attrs override", &Trigger::new().attr("type", "submit").id("t").render(""), "id=\"t\" class=\"cn-select-trigger\" role=\"combobox\"");
+}

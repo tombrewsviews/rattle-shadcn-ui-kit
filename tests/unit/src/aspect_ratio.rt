@@ -1,0 +1,15 @@
+//! Unit tests for `castanet::aspect_ratio`.
+
+use crate::t::T;
+use castanet::aspect_ratio::AspectRatio;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "16/9",
+        &AspectRatio::new().ratio(16.0 / 9.0).id("a").render("x"),
+        "<div class=\"cn-aspect-ratio-wrapper\" data-radix-aspect-ratio-wrapper=\"\" data-ratio=\"1.7777777777777777\" style=\"aspect-ratio: 1.7777777777777777\"><div id=\"a\" class=\"cn-aspect-ratio\" data-slot=\"aspect-ratio\">x</div></div>",
+    );
+    t.contains("default 1", &AspectRatio::new().render(""), "data-ratio=\"1\"");
+    t.contains("bad ratio falls back", &AspectRatio::new().ratio(-2.0).render(""), "data-ratio=\"1\"");
+    t.contains("infinite ratio falls back", &AspectRatio::new().ratio(f64::INFINITY).render(""), "data-ratio=\"1\"");
+}

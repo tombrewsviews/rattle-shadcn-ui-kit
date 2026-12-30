@@ -1,0 +1,39 @@
+/* Toggle Group: class strings verbatim from shadcn/ui new-york-v4 ui/toggle-group.tsx, plus
+   toggleVariants from ui/toggle.tsx for the items. */
+
+.cn-toggle-group {
+  @apply flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs;
+}
+
+/* ToggleGroupItem = toggleVariants(...) + the item classes below. shadcn's cn() (tailwind-merge)
+   drops the size's min-w-* and px-* in favour of the item's min-w-0 px-3; that merge is done by
+   hand here: the size rules keep only the height. */
+.cn-toggle-group-item {
+  @apply inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-muted hover:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[state=on]:bg-accent data-[state=on]:text-accent-foreground dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  @apply w-auto min-w-0 shrink-0 px-3 focus:z-10 focus-visible:z-10;
+}
+
+/* variant. :where() keeps these at the base rule's specificity, so the base's state variants
+   (hover:, data-[state=on]:) still win over them, as in Tailwind's own utility order. */
+.cn-toggle-group-item:where([data-variant="default"]) {
+  @apply bg-transparent;
+}
+.cn-toggle-group-item:where([data-variant="outline"]) {
+  @apply border border-input bg-transparent shadow-xs hover:bg-accent hover:text-accent-foreground;
+}
+
+/* size (heights only, see above) */
+.cn-toggle-group-item:where([data-size="default"]) {
+  @apply h-9;
+}
+.cn-toggle-group-item:where([data-size="sm"]) {
+  @apply h-8;
+}
+.cn-toggle-group-item:where([data-size="lg"]) {
+  @apply h-10;
+}
+
+/* Joined items (spacing 0). After the variants so shadow-none wins over outline's shadow-xs. */
+.cn-toggle-group-item {
+  @apply data-[spacing=0]:rounded-none data-[spacing=0]:shadow-none data-[spacing=0]:first:rounded-l-md data-[spacing=0]:last:rounded-r-md data-[spacing=0]:data-[variant=outline]:border-l-0 data-[spacing=0]:data-[variant=outline]:first:border-l;
+}

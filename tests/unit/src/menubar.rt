@@ -1,0 +1,79 @@
+//! Unit tests for `castanet::menubar`.
+
+use crate::t::T;
+use castanet::menubar::{
+    CheckboxItem, Content, Group, Item, ItemVariant, Label, Menu, Menubar, RadioGroup, RadioItem, Separator, Shortcut, Sub,
+    SubContent, SubTrigger, Trigger,
+};
+use castanet::{Align, Side};
+
+pub fn run(t: &mut T) {
+    t.eq("root", &Menubar::new().render(""), "<div class=\"cn-menubar\" role=\"menubar\" data-slot=\"menubar\"></div>");
+    t.eq("menu", &Menu::new().render(""), "<div class=\"cn-menubar-menu\" data-slot=\"menubar-menu\"></div>");
+    t.eq(
+        "trigger",
+        &Trigger::new().render("File"),
+        "<button class=\"cn-menubar-trigger\" type=\"button\" role=\"menuitem\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-state=\"closed\" data-slot=\"menubar-trigger\">File</button>",
+    );
+    t.contains("trigger disabled", &Trigger::new().disabled(true).render(""), "disabled=\"\" data-disabled=\"\"");
+    t.contains(
+        "content defaults",
+        &Content::new().render(""),
+        "popover=\"manual\" role=\"menu\" aria-orientation=\"vertical\" tabindex=\"-1\" data-slot=\"menubar-content\" data-state=\"closed\" data-side=\"bottom\" data-align=\"start\" data-side-offset=\"8\" data-align-offset=\"-4\"",
+    );
+    t.contains(
+        "content placement",
+        &Content::new().side(Side::Top).align(Align::End).side_offset(2).align_offset(3).render(""),
+        "data-side=\"top\" data-align=\"end\" data-side-offset=\"2\" data-align-offset=\"3\"",
+    );
+    t.contains("group", &Group::new().render(""), "role=\"group\" data-slot=\"menubar-group\"");
+    t.contains("label inset", &Label::new().inset(true).render(""), "data-slot=\"menubar-label\" data-inset=\"true\"");
+    let item = Item::new().variant(ItemVariant::Destructive).inset(true).disabled(true).render("x");
+    t.contains("item", &item, "role=\"menuitem\" tabindex=\"-1\" data-slot=\"menubar-item\" data-variant=\"destructive\" data-inset=\"true\" data-disabled=\"\" aria-disabled=\"true\"");
+    t.ok("item variants", ItemVariant::ALL.len() == 2, "two variants");
+    t.contains("item href", &Item::new().href("/p").render("x"), "<a class=\"cn-menubar-item\"");
+    t.contains("item unsafe href", &Item::new().href("javascript:x").render("x"), "href=\"#\"");
+    t.contains("item submit", &Item::new().submit().render("x"), "<button class=\"cn-menubar-item\"");
+    let cb = CheckboxItem::new().checked(true).render("x");
+    t.contains("checkbox item", &cb, "role=\"menuitemcheckbox\" tabindex=\"-1\" aria-checked=\"true\" data-state=\"checked\" data-slot=\"menubar-checkbox-item\"");
+    t.contains("checkbox indicator", &cb, "<span class=\"cn-menubar-item-indicator\"><svg");
+    t.contains("radio group", &RadioGroup::new().render(""), "role=\"group\" data-slot=\"menubar-radio-group\"");
+    let r = RadioItem::new().value("a&b").disabled(true).render("x");
+    t.contains("radio item", &r, "role=\"menuitemradio\" tabindex=\"-1\" aria-checked=\"false\" data-state=\"unchecked\" data-slot=\"menubar-radio-item\" data-value=\"a&amp;b\" data-disabled=\"\"");
+    t.contains("radio indicator sized", &r, "cn-icon-size-custom");
+    t.contains("separator", &Separator::new().render(), "role=\"separator\" aria-orientation=\"horizontal\" data-slot=\"menubar-separator\"");
+    t.eq("shortcut", &Shortcut::new().render("⌘K"), "<span class=\"cn-menubar-shortcut\" data-slot=\"menubar-shortcut\">⌘K</span>");
+    t.contains("sub", &Sub::new().render(""), "data-slot=\"menubar-sub\"");
+    let st = SubTrigger::new().inset(true).render("More");
+    t.contains("sub trigger", &st, "role=\"menuitem\" tabindex=\"-1\" aria-haspopup=\"menu\" aria-expanded=\"false\" data-state=\"closed\" data-slot=\"menubar-sub-trigger\" data-inset=\"true\"");
+    t.contains("sub trigger chevron", &st, "cn-menubar-sub-trigger-icon");
+    t.contains("sub content", &SubContent::new().render(""), "data-slot=\"menubar-sub-content\" data-state=\"closed\" data-side=\"right\" data-align=\"start\" data-side-offset=\"0\" data-align-offset=\"-5\"");
+
+    // docs/components/menubar.md example, verbatim.
+    {
+        use castanet::menubar as mb;
+        use castanet::text;
+        let html = mb::Menubar::new().render(&[
+            mb::Menu::new().render(&[
+                mb::Trigger::new().render(&text("File")),
+                mb::Content::new().render(&[
+                    mb::Item::new().render(&format!("{}{}", text("New Tab"), mb::Shortcut::new().render(&text("⌘T")))),
+                    mb::Item::new().disabled(true).render(&text("New Incognito Window")),
+                    mb::Separator::new().render(),
+                    mb::Sub::new().render(&[
+                        mb::SubTrigger::new().render(&text("Share")),
+                        mb::SubContent::new().render(&mb::Item::new().render(&text("Email link"))),
+                    ].concat()),
+                ].concat()),
+            ].concat()),
+            mb::Menu::new().render(&[
+                mb::Trigger::new().render(&text("View")),
+                mb::Content::new().render(&[
+                    mb::CheckboxItem::new().checked(true).render(&text("Always Show Full URLs")),
+                    mb::Item::new().inset(true).render(&text("Reload")),
+                ].concat()),
+            ].concat()),
+        ].concat());
+        t.contains("docs example", &html, "data-side-offset=\"8\" data-align-offset=\"-4\"");
+    }
+}

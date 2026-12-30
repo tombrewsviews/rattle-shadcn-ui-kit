@@ -1,0 +1,69 @@
+/* Input Group: class strings verbatim from shadcn/ui new-york-v4 ui/input-group.tsx.
+   The markup carries the group/input-group marker class. */
+
+.cn-input-group {
+  @apply relative flex w-full items-center rounded-md border border-input shadow-xs transition-[color,box-shadow] outline-none dark:bg-input/30;
+  @apply h-9 min-w-0 has-[>textarea]:h-auto;
+
+  /* Variants based on alignment. */
+  @apply has-[>[data-align=inline-start]]:[&>input]:pl-2;
+  @apply has-[>[data-align=inline-end]]:[&>input]:pr-2;
+  @apply has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-start]]:[&>input]:pb-3;
+  @apply has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3;
+
+  /* Focus state. */
+  @apply has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-[3px] has-[[data-slot=input-group-control]:focus-visible]:ring-ring/50;
+
+  /* Error state. */
+  @apply has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-destructive/20 dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40;
+}
+
+/* inputGroupAddonVariants */
+.cn-input-group-addon {
+  @apply flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4;
+}
+.cn-input-group-addon[data-align="inline-start"] {
+  @apply order-first pl-3 has-[>button]:ml-[-0.45rem] has-[>kbd]:ml-[-0.35rem];
+}
+.cn-input-group-addon[data-align="inline-end"] {
+  @apply order-last pr-3 has-[>button]:mr-[-0.45rem] has-[>kbd]:mr-[-0.35rem];
+}
+.cn-input-group-addon[data-align="block-start"] {
+  @apply order-first w-full justify-start px-3 pt-3 group-has-[>input]/input-group:pt-2.5 [.border-b]:pb-3;
+}
+.cn-input-group-addon[data-align="block-end"] {
+  @apply order-last w-full justify-start px-3 pb-3 group-has-[>input]/input-group:pb-2.5 [.border-t]:pt-3;
+}
+
+/* inputGroupButtonVariants. Upstream merges these over Button's *default* size with
+   tailwind-merge; the Castanet Button styles by data-size, so these rules are doubled-class
+   (.cn-button.cn-input-group-button) to win over button.css's [data-size] rules, and the icon-xs
+   rule restores the default size-4 icon that Button's icon-xs size would shrink. */
+.cn-button.cn-input-group-button {
+  @apply flex items-center gap-2 text-sm shadow-none;
+}
+.cn-button.cn-input-group-button[data-size="xs"] {
+  @apply h-6 gap-1 rounded-[calc(var(--radius)-5px)] px-2 has-[>svg]:px-2 [&>svg:not([class*='size-'])]:size-3.5;
+}
+.cn-button.cn-input-group-button[data-size="sm"] {
+  @apply h-8 gap-1.5 rounded-md px-2.5 has-[>svg]:px-2.5;
+}
+.cn-button.cn-input-group-button[data-size="icon-xs"] {
+  @apply size-6 rounded-[calc(var(--radius)-5px)] p-0 has-[>svg]:p-0 [&_svg:not([class*='size-'])]:size-4;
+}
+.cn-button.cn-input-group-button[data-size="icon-sm"] {
+  @apply size-8 p-0 has-[>svg]:p-0;
+}
+
+.cn-input-group-text {
+  @apply flex items-center gap-2 text-sm text-muted-foreground [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4;
+}
+
+/* InputGroupInput / InputGroupTextarea: Input / Textarea plus these overrides (upstream merges
+   them with tailwind-merge). Doubled classes so they win over input.css / textarea.css. */
+.cn-input.cn-input-group-control {
+  @apply flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent;
+}
+.cn-textarea.cn-input-group-control {
+  @apply flex-1 resize-none rounded-none border-0 bg-transparent py-3 shadow-none focus-visible:ring-0 dark:bg-transparent;
+}

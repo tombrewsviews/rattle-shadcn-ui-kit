@@ -1,0 +1,158 @@
+//! Demo page for `castanet::table`.
+
+use crate::shell::{example, section, Page};
+use castanet::badge::{Badge, Variant as BadgeVariant};
+use castanet::button::{Button, Size as ButtonSize, Variant as ButtonVariant};
+use castanet::checkbox::Checkbox;
+use castanet::dropdown_menu::{self, CheckboxItem, DropdownMenu, Item as MenuItem, Label as MenuLabel, Trigger};
+use castanet::icon::{self, Icon};
+use castanet::input::Input;
+use castanet::layout::{Inline, Justify, Toolbar};
+use castanet::table::{Body, Caption, Cell, Footer, Head, Header, Row, Table};
+use castanet::{text, Align};
+
+
+const INVOICES: [(&str, &str, &str, &str); 7] = [
+    ("INV001", "Paid", "$250.00", "Credit Card"),
+    ("INV002", "Pending", "$150.00", "PayPal"),
+    ("INV003", "Unpaid", "$350.00", "Bank Transfer"),
+    ("INV004", "Paid", "$450.00", "Credit Card"),
+    ("INV005", "Paid", "$550.00", "PayPal"),
+    ("INV006", "Pending", "$200.00", "Bank Transfer"),
+    ("INV007", "Unpaid", "$300.00", "Credit Card"),
+];
+
+const PAYMENTS: [(&str, &str, &str, &str); 5] = [
+    ("m5gr84i9", "success", "ken99@example.com", "$316.00"),
+    ("3u1reuv4", "success", "Abe45@example.com", "$242.00"),
+    ("derv1ws0", "processing", "Monserrat44@example.com", "$837.00"),
+    ("5kma53ae", "success", "Silas22@example.com", "$874.00"),
+    ("bhqecj4p", "failed", "carmella@example.com", "$721.00"),
+];
+
+fn right(html: &str) -> String {
+    Cell::new().attr("style", "text-align:right").render(html)
+}
+
+fn checkbox(label: &str, checked: bool) -> String {
+    Checkbox::new().aria("label", label).checked(checked).render()
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn table-demo.
+    let mut rows = String::new();
+    for (inv, status, amount, method) in INVOICES.iter() {
+        rows.push_str(&Row::new().render(&[
+            Cell::new().attr("style", "font-weight:500").render(&text(inv)),
+            Cell::new().render(&text(status)),
+            Cell::new().render(&text(method)),
+            right(&text(amount)),
+        ].concat()));
+    }
+    let demo = Table::new().id("table-invoices").render(&[
+        Caption::new().render(&text("A list of your recent invoices.")),
+        Header::new().render(&Row::new().render(&[
+            Head::new().attr("style", "width:100px").render(&text("Invoice")),
+            Head::new().render(&text("Status")),
+            Head::new().render(&text("Method")),
+            Head::new().attr("style", "text-align:right").render(&text("Amount")),
+        ].concat())),
+        Body::new().render(&rows),
+        Footer::new().render(&Row::new().render(&[
+            Cell::new().attr("colspan", "3").render(&text("Total")),
+            right(&text("$2,500.00")),
+        ].concat())),
+    ].concat());
+    body.push_str(&section("Demo", &example("table demo", &demo)));
+
+    // shadcn data-table example: toolbar, selection, sorting header, row actions, pagination.
+    let columns = DropdownMenu::new().render(&[
+        Trigger::new().apply(Button::new().variant(ButtonVariant::Outline).id("table-columns")).render(&format!("{}{}", text("Columns"), icon::chevron_down().render())),
+        dropdown_menu::Content::new().align(Align::End).render(&[
+            CheckboxItem::new().checked(true).render(&text("Status")),
+            CheckboxItem::new().checked(true).render(&text("Email")),
+            CheckboxItem::new().checked(true).render(&text("Amount")),
+        ].concat()),
+    ].concat());
+    let toolbar = Toolbar::new().justify(Justify::Between).render(&[
+        Input::new().placeholder("Filter emails...").aria("label", "Filter emails").attr("style", "max-width:24rem").render(),
+        columns,
+    ].concat());
+
+    let mut prow = String::new();
+    for (i, (id, status, email, amount)) in PAYMENTS.iter().enumerate() {
+        let selected = i == 1;
+        let actions = DropdownMenu::new().render(&[
+            Trigger::new()
+                .apply(Button::new().variant(ButtonVariant::Ghost).size(ButtonSize::Icon).attr("style", "width:2rem;height:2rem").aria("label", "Open menu").id(format!("table-actions-{}", id)))
+                .render(&icon::more_horizontal().render()),
+            dropdown_menu::Content::new().align(Align::End).render(&[
+                MenuLabel::new().render(&text("Actions")),
+                MenuItem::new().render(&text("Copy payment ID")),
+                dropdown_menu::Separator::new().render(),
+                MenuItem::new().render(&text("View customer")),
+                MenuItem::new().render(&text("View payment details")),
+            ].concat()),
+        ].concat());
+        let variant = match *status {
+            "success" => BadgeVariant::Secondary,
+            "failed" => BadgeVariant::Destructive,
+            _ => BadgeVariant::Outline,
+        };
+        prow.push_str(&Row::new().selected(selected).id(format!("table-row-{}", id)).render(&[
+            Cell::new().render(&checkbox(&format!("Select row {}", id), selected)),
+            Cell::new().render(&Badge::new().variant(variant).render(&text(status))),
+            Cell::new().attr("style", "text-transform:lowercase").render(&text(email)),
+            right(&format!("<span style=\"font-weight:500\">{}</span>", text(amount))),
+            Cell::new().attr("style", "text-align:right").render(&actions),
+        ].concat()));
+    }
+    let data = Table::new().id("table-payments").render(&[
+        Header::new().render(&Row::new().render(&[
+            Head::new().render(&checkbox("Select all", false)),
+            Head::new().render(&text("Status")),
+            Head::new().render(&Button::new().variant(ButtonVariant::Ghost).id("table-sort-email").render(&format!("{}{}", text("Email"), icon::arrow_up_down().render()))),
+            Head::new().attr("style", "text-align:right").render(&text("Amount")),
+            Head::new().attr("style", "width:3rem").render("<span class=\"sr-only\">Actions</span>"),
+        ].concat())),
+        Body::new().render(&prow),
+    ].concat());
+    let pager = Inline::new().justify(Justify::Between).render(&[
+        format!("<div class=\"demo-muted\" style=\"flex:1\">{}</div>", text("1 of 5 row(s) selected.")),
+        Button::new().variant(ButtonVariant::Outline).size(ButtonSize::Sm).disabled(true).render(&text("Previous")),
+        Button::new().variant(ButtonVariant::Outline).size(ButtonSize::Sm).render(&text("Next")),
+    ].concat());
+    let composed = format!(
+        "<div style=\"display:flex;flex-direction:column;gap:1rem\">{}<div style=\"overflow:hidden;border:1px solid var(--border);border-radius:calc(var(--radius) * 0.8)\">{}</div>{}</div>",
+        toolbar, data, pager
+    );
+    body.push_str(&section("Data table", &example("data table", &composed)));
+
+    // Empty body (shadcn data-table "No results.").
+    let empty = Table::new().id("table-empty").render(&[
+        Header::new().render(&Row::new().render(&[Head::new().render(&text("Name")), Head::new().render(&text("Email"))].concat())),
+        Body::new().render(&Row::new().render(&Cell::new().attr("colspan", "2").attr("style", "height:6rem;text-align:center").render(&text("No results.")))),
+    ].concat());
+    body.push_str(&section("No results", &example("no results", &empty)));
+
+    // A wide table scrolls inside its container.
+    let mut wide_head = String::new();
+    let mut wide_row = String::new();
+    for i in 1..=12 {
+        wide_head.push_str(&Head::new().render(&text(&format!("Column {}", i))));
+        wide_row.push_str(&Cell::new().render(&text(&format!("Value {}", i))));
+    }
+    let wide = format!(
+        "<div style=\"max-width:32rem\">{}</div>",
+        Table::new()
+            .id("table-wide")
+            .container_attr("tabindex", "0")
+            .container_attr("aria-label", "Wide table")
+            .render(&[Header::new().render(&Row::new().render(&wide_head)), Body::new().render(&Row::new().render(&wide_row))].concat())
+    );
+    body.push_str(&section("Overflow", &example("wide table", &wide)));
+
+    Page::new("Table", "A responsive table component.", body)
+}

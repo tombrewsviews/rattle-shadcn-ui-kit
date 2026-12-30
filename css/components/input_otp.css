@@ -1,0 +1,75 @@
+/* Input OTP: class strings verbatim from shadcn/ui new-york-v4 ui/input-otp.tsx, plus the
+   inline styles of the input-otp library (MIT) that it wraps, as commented rules. */
+
+/* containerClassName */
+.cn-input-otp-container {
+  @apply flex items-center gap-2 has-disabled:opacity-50;
+  /* Castanet: the library's container style. */
+  position: relative;
+  cursor: text;
+  user-select: none;
+}
+
+/* Castanet: the library's input wrapper and input styles: the real input covers the slots,
+   fully transparent, and takes every pointer and keyboard event. */
+.cn-input-otp-input-wrapper {
+  position: absolute;
+  inset: 0;
+}
+.cn-input-otp {
+  @apply disabled:cursor-not-allowed;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  opacity: 1;
+  color: transparent;
+  background: transparent;
+  caret-color: transparent;
+  border: 0 solid transparent;
+  outline: 0 solid transparent;
+  box-shadow: none;
+  line-height: 1;
+  letter-spacing: -0.5em;
+  font-size: 1px;
+  font-family: monospace;
+  font-variant-numeric: tabular-nums;
+}
+.cn-input-otp::selection {
+  background: transparent;
+  color: transparent;
+}
+
+.cn-input-otp-group {
+  @apply flex items-center;
+}
+
+.cn-input-otp-slot {
+  @apply relative flex h-9 w-9 items-center justify-center border-y border-r border-input text-sm shadow-xs transition-all outline-none first:rounded-l-md first:border-l last:rounded-r-md aria-invalid:border-destructive data-[active=true]:z-10 data-[active=true]:border-ring data-[active=true]:ring-[3px] data-[active=true]:ring-ring/50 data-[active=true]:aria-invalid:border-destructive data-[active=true]:aria-invalid:ring-destructive/20 dark:bg-input/30 dark:data-[active=true]:aria-invalid:ring-destructive/40;
+}
+
+/* The fake caret: <div className="pointer-events-none absolute inset-0 flex items-center
+   justify-center"><div className="h-4 w-px animate-caret-blink bg-foreground duration-1000" /></div> */
+.cn-input-otp-caret {
+  @apply pointer-events-none absolute inset-0 flex items-center justify-center;
+}
+.cn-input-otp-caret > div {
+  @apply h-4 w-px bg-foreground duration-1000;
+  /* animate-caret-blink, from shadcn's theme (not in Tailwind's defaults). */
+  animation: castanet-caret-blink 1.25s ease-out infinite;
+}
+@keyframes castanet-caret-blink {
+  0%,
+  70%,
+  100% {
+    opacity: 1;
+  }
+  20%,
+  50% {
+    opacity: 0;
+  }
+}

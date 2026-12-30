@@ -1,0 +1,94 @@
+//! Textarea: port of shadcn/ui `textarea` (new-york-v4). Port path A: a native `<textarea>`.
+//!
+//! ```ignore
+//! use castanet::textarea::Textarea;
+//! Textarea::new().id("message").name("message").placeholder("Type your message here.").render();
+//! Textarea::new().value(&saved).invalid(true).aria("describedby", "message-error").render();
+//! ```
+//! The text goes in with `.value(..)` (escaped), so `render()` takes no children.
+//! Like upstream it grows with its content (`field-sizing: content`, where supported).
+
+use crate::core::{element, esc, Attrs};
+
+/// `<textarea data-slot="textarea">`.
+#[derive(Default, Clone, Debug)]
+pub struct Textarea {
+    attrs: Attrs,
+    value: String,
+    disabled: bool,
+    invalid: bool,
+    required: bool,
+    readonly: bool,
+}
+
+impl Textarea {
+    pub fn new() -> Self {
+        Textarea::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.attr("name", name)
+    }
+
+    /// The initial text (plain text, escaped).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    pub fn placeholder(self, placeholder: impl Into<String>) -> Self {
+        self.attr("placeholder", placeholder)
+    }
+
+    /// `rows="<n>"`. Upstream sets no rows; `min-h-16` and `field-sizing-content` size it.
+    pub fn rows(self, rows: u32) -> Self {
+        self.attr("rows", rows.to_string())
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    pub fn readonly(mut self, readonly: bool) -> Self {
+        self.readonly = readonly;
+        self
+    }
+
+    /// `aria-invalid="true"`: the destructive border and ring.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "textarea")];
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        if self.required {
+            d.push(("required", ""));
+        }
+        if self.readonly {
+            d.push(("readonly", ""));
+        }
+        if self.invalid {
+            d.push(("aria-invalid", "true"));
+        }
+        // The HTML parser drops one newline right after <textarea>: add one so a value that
+        // starts with a newline keeps it.
+        let mut body = String::new();
+        if self.value.starts_with('\n') || self.value.starts_with("\r\n") {
+            body.push('\n');
+        }
+        body.push_str(&esc(&self.value));
+        element("textarea", "cn-textarea", &d, &self.attrs, &body)
+    }
+}

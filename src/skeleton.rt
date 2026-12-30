@@ -1,0 +1,31 @@
+//! Skeleton: port of shadcn/ui `skeleton` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Skeleton` → `skeleton::Skeleton` (`<div data-slot="skeleton">`, a
+//! pulsing placeholder). Give it a size with `.class()` (app CSS) or `.attr("style", …)`.
+//! It has no size of its own, as upstream.
+//!
+//! ```ignore
+//! use castanet::skeleton::Skeleton;
+//! Skeleton::new().class("h-4 w-48").render("");
+//! ```
+
+use crate::core::{element, Attrs};
+
+/// shadcn `Skeleton`.
+#[derive(Default, Clone, Debug)]
+pub struct Skeleton {
+    attrs: Attrs,
+}
+
+impl Skeleton {
+    pub fn new() -> Self {
+        Skeleton::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML (usually empty).
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-skeleton", &[("data-slot", "skeleton")], &self.attrs, children)
+    }
+}

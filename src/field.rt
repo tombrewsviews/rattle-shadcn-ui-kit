@@ -1,0 +1,386 @@
+//! Field: port of shadcn/ui `field` (new-york-v4). Port path A (HTML + CSS).
+//! Also the replacement for shadcn's `form` (react-hook-form): validate on the
+//! server and render the result through `Field::invalid` + `Error`.
+//!
+//! shadcn → Castanet: `Field` → `field::Field`, `FieldLabel` → `field::Label`,
+//! `FieldDescription` → `Description`, `FieldError` → `Error`, `FieldGroup` →
+//! `Group`, `FieldSet` → `Set`, `FieldLegend` → `Legend`, `FieldSeparator` →
+//! `Separator`, `FieldContent` → `Content`, `FieldTitle` → `Title`.
+//!
+//! ```ignore
+//! use castanet::{field, input::Input, text};
+//! field::Field::new().invalid(true).render(&[
+//!     field::Label::new().for_id("email").render(&text("Email")),
+//!     Input::new().id("email").invalid(true).aria("describedby", "email-error").render(),
+//!     field::Error::new().id("email-error").render(&text("Enter a valid email.")),
+//! ].concat());
+//! ```
+//!
+//! Choice card (a label wrapping a field): mark the inner field with `.in_label(true)`, so the
+//! control keeps its accessible name:
+//!
+//! ```ignore
+//! field::Label::new().for_id("plan-pro").render(&field::Field::new().in_label(true)
+//!     .orientation(field::Orientation::Horizontal).render(&[/* Content, control */].concat()));
+//! ```
+
+use crate::core::{element, esc, Attrs, Orientation as SepOrientation};
+use crate::separator::render_separator;
+
+/// shadcn `fieldVariants` orientation.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Orientation {
+    /// Label above the control (default).
+    #[default]
+    Vertical,
+    /// Control and label side by side (checkboxes, switches).
+    Horizontal,
+    /// Vertical, horizontal once the enclosing `Group` is at least 28rem wide.
+    Responsive,
+}
+
+impl Orientation {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 3] = [Orientation::Vertical, Orientation::Horizontal, Orientation::Responsive];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Orientation::Vertical => "vertical",
+            Orientation::Horizontal => "horizontal",
+            Orientation::Responsive => "responsive",
+        }
+    }
+}
+
+/// shadcn `Field`: `<div role="group" data-slot="field">`.
+#[derive(Default, Clone, Debug)]
+pub struct Field {
+    attrs: Attrs,
+    orientation: Orientation,
+    invalid: bool,
+    disabled: bool,
+    in_label: bool,
+}
+
+impl Field {
+    pub fn new() -> Self {
+        Field::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// `data-invalid="true"`: label and text turn destructive. Also set
+    /// `.invalid(true)` on the control itself (`aria-invalid`).
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// `data-disabled="true"`: dims the label. Also disable the control.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Set when this Field is the child of a `field::Label` (shadcn's choice card,
+    /// `FieldLabel > Field`): omits `role="group"`. A group inside a `<label>` leaves the
+    /// labelled checkbox, switch or radio with an empty accessible name (Chromium), so the
+    /// card's title and description would not be announced. Castanet extension.
+    pub fn in_label(mut self, in_label: bool) -> Self {
+        self.in_label = in_label;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = Vec::new();
+        if !self.in_label {
+            d.push(("role", "group"));
+        }
+        d.push(("data-slot", "field"));
+        d.push(("data-orientation", self.orientation.as_str()));
+        if self.invalid {
+            d.push(("data-invalid", "true"));
+        }
+        if self.disabled {
+            d.push(("data-disabled", "true"));
+        }
+        // `group/field` is a selector marker for shadcn's group-data-[…]/field rules.
+        element("div", "cn-field group/field", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `FieldLabel`: a `Label` with `data-slot="field-label"`.
+#[derive(Default, Clone, Debug)]
+pub struct Label {
+    attrs: Attrs,
+}
+
+impl Label {
+    pub fn new() -> Self {
+        Label::default()
+    }
+
+    crate::common_builders!();
+
+    /// `for="<id>"` of the control.
+    pub fn for_id(self, id: impl Into<String>) -> Self {
+        self.attr("for", id)
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "label",
+            "cn-label cn-field-label group/field-label peer/field-label",
+            &[("data-slot", "field-label")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `FieldTitle`: a label-looking `<div>` (for a title that is not a `<label>`).
+#[derive(Default, Clone, Debug)]
+pub struct Title {
+    attrs: Attrs,
+}
+
+impl Title {
+    pub fn new() -> Self {
+        Title::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-field-title", &[("data-slot", "field-label")], &self.attrs, children)
+    }
+}
+
+/// shadcn `FieldDescription`: `<p data-slot="field-description">`.
+#[derive(Default, Clone, Debug)]
+pub struct Description {
+    attrs: Attrs,
+}
+
+impl Description {
+    pub fn new() -> Self {
+        Description::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("p", "cn-field-description", &[("data-slot", "field-description")], &self.attrs, children)
+    }
+}
+
+/// shadcn `FieldError`: `<div role="alert" data-slot="field-error">`.
+///
+/// Renders nothing when it has neither children nor errors, like upstream.
+/// `.errors()` takes plain-text messages (escaped, de-duplicated); several
+/// become a bulleted list.
+#[derive(Default, Clone, Debug)]
+pub struct Error {
+    attrs: Attrs,
+    errors: Vec<String>,
+}
+
+impl Error {
+    pub fn new() -> Self {
+        Error::default()
+    }
+
+    crate::common_builders!();
+
+    /// Plain-text messages, used when `render` gets empty children.
+    pub fn errors(mut self, errors: &[&str]) -> Self {
+        for e in errors.iter() {
+            let e = e.trim();
+            if e.is_empty() {
+                continue;
+            }
+            let owned = e.to_string();
+            if !self.errors.contains(&owned) {
+                self.errors.push(owned);
+            }
+        }
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let content = if !children.is_empty() {
+            children.to_string()
+        } else if self.errors.len() == 1 {
+            let mut one = String::new();
+            for e in self.errors.iter() {
+                one.push_str(&esc(e));
+            }
+            one
+        } else if self.errors.len() > 1 {
+            let mut list = String::from("<ul class=\"cn-field-error-list\">");
+            for e in self.errors.iter() {
+                list.push_str("<li>");
+                list.push_str(&esc(e));
+                list.push_str("</li>");
+            }
+            list.push_str("</ul>");
+            list
+        } else {
+            return String::new();
+        };
+        element("div", "cn-field-error", &[("role", "alert"), ("data-slot", "field-error")], &self.attrs, &content)
+    }
+}
+
+/// shadcn `FieldGroup`: stacks fields; container for `Orientation::Responsive`.
+#[derive(Default, Clone, Debug)]
+pub struct Group {
+    attrs: Attrs,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Group::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-field-group group/field-group", &[("data-slot", "field-group")], &self.attrs, children)
+    }
+}
+
+/// shadcn `FieldSet`: `<fieldset data-slot="field-set">`.
+#[derive(Default, Clone, Debug)]
+pub struct Set {
+    attrs: Attrs,
+    disabled: bool,
+}
+
+impl Set {
+    pub fn new() -> Self {
+        Set::default()
+    }
+
+    crate::common_builders!();
+
+    /// Native `disabled` on the fieldset (disables every control inside).
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "field-set")];
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        element("fieldset", "cn-field-set", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `FieldLegend` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum LegendVariant {
+    #[default]
+    Legend,
+    Label,
+}
+
+impl LegendVariant {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 2] = [LegendVariant::Legend, LegendVariant::Label];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LegendVariant::Legend => "legend",
+            LegendVariant::Label => "label",
+        }
+    }
+}
+
+/// shadcn `FieldLegend`: `<legend data-slot="field-legend">`.
+#[derive(Default, Clone, Debug)]
+pub struct Legend {
+    attrs: Attrs,
+    variant: LegendVariant,
+}
+
+impl Legend {
+    pub fn new() -> Self {
+        Legend::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: LegendVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "legend",
+            "cn-field-legend",
+            &[("data-slot", "field-legend"), ("data-variant", self.variant.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `FieldSeparator`: a rule with optional centred content ("Or").
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` (trusted HTML) is optional: pass `""` for a plain rule.
+    pub fn render(&self, children: &str) -> String {
+        let has = if children.is_empty() { "false" } else { "true" };
+        let mut inner =
+            render_separator("cn-field-separator-line", "separator", SepOrientation::Horizontal, true, &Attrs::default());
+        if !children.is_empty() {
+            inner.push_str("<span class=\"cn-field-separator-content\" data-slot=\"field-separator-content\">");
+            inner.push_str(children);
+            inner.push_str("</span>");
+        }
+        element(
+            "div",
+            "cn-field-separator",
+            &[("data-slot", "field-separator"), ("data-content", has)],
+            &self.attrs,
+            &inner,
+        )
+    }
+}
+
+/// shadcn `FieldContent`: groups a label and its description beside a control.
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-field-content group/field-content", &[("data-slot", "field-content")], &self.attrs, children)
+    }
+}

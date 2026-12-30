@@ -1,0 +1,94 @@
+//! Demo page for `castanet::scroll_area`.
+
+use crate::shell::{example, section, Page};
+use castanet::scroll_area::{ScrollArea, ScrollBar, Type};
+use castanet::separator::Separator;
+use castanet::{esc, text, Orientation};
+
+const BOX: &str = "border:1px solid var(--border);border-radius:calc(var(--radius) * 0.8)";
+
+fn tags(n: u32) -> String {
+    let mut out = format!(
+        "<div style=\"padding:1rem\"><h4 style=\"margin:0 0 1rem;font-size:0.875rem;line-height:1;font-weight:500\">{}</h4>",
+        text("Tags")
+    );
+    for i in (1..=n).rev() {
+        out.push_str(&format!("<div style=\"font-size:0.875rem\">{}</div>", text(&format!("v1.2.0-beta.{}", i))));
+        out.push_str(&Separator::new().attr("style", "margin-block:0.5rem").render());
+    }
+    out.push_str("</div>");
+    out
+}
+
+fn art(hue: u32) -> String {
+    format!(
+        "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 4'><rect width='3' height='4' fill='hsl({h},45%,60%)'/><circle cx='1.5' cy='1.6' r='0.7' fill='hsl({h},40%,85%)'/></svg>",
+        h = hue
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn scroll-area-demo: h-72 w-48 rounded-md border.
+    let demo = ScrollArea::new()
+        .id("scroll-tags")
+        .attr("style", &format!("height:18rem;width:12rem;{}", BOX))
+        .viewport_attr("tabindex", "0")
+        .viewport_attr("aria-label", "Tags")
+        .render(&tags(50));
+    body.push_str(&section("Demo", &example("scroll area demo", &demo)));
+
+    // shadcn scroll-area-horizontal-demo: w-96 whitespace-nowrap, a horizontal ScrollBar.
+    let mut figures = String::new();
+    for (artist, hue) in [("Ornella Binni", 20u32), ("Tom Byrom", 140), ("Vladimir Malyavko", 220), ("Ana Lima", 300), ("Kai Sato", 60)].iter() {
+        figures.push_str(&format!(
+            "<figure style=\"margin:0;flex:none\"><div style=\"overflow:hidden;border-radius:calc(var(--radius) * 0.8)\"><img src=\"{}\" alt=\"{}\" style=\"display:block;width:150px;height:200px;object-fit:cover\"></div><figcaption style=\"padding-top:0.5rem;font-size:0.75rem;color:var(--muted-foreground)\">{} <span style=\"font-weight:600;color:var(--foreground)\">{}</span></figcaption></figure>",
+            esc(&art(*hue)),
+            esc(&format!("Photo by {}", artist)),
+            text("Photo by"),
+            text(artist)
+        ));
+    }
+    let horizontal = ScrollArea::new()
+        .id("scroll-horizontal")
+        .attr("style", &format!("width:24rem;white-space:nowrap;{}", BOX))
+        .scrollbar(ScrollBar::new().orientation(Orientation::Horizontal))
+        .render(&format!("<div style=\"display:flex;width:max-content;gap:1rem;padding:1rem\">{}</div>", figures));
+    body.push_str(&section("Horizontal", &example("horizontal", &horizontal)));
+
+    let mut types = String::new();
+    for t in Type::ALL.iter() {
+        types.push_str(&format!(
+            "<div style=\"display:flex;flex-direction:column;gap:0.5rem\"><span class=\"demo-muted\">type={}</span>{}</div>",
+            esc(t.as_str()),
+            ScrollArea::new()
+                .kind(*t)
+                .id(format!("scroll-type-{}", t.as_str()))
+                .attr("style", &format!("height:10rem;width:10rem;{}", BOX))
+                .render(&tags(12))
+        ));
+    }
+    types.push_str(&format!(
+        "<div style=\"display:flex;flex-direction:column;gap:0.5rem\"><span class=\"demo-muted\">{}</span>{}</div>",
+        text("no overflow"),
+        ScrollArea::new()
+            .id("scroll-short")
+            .attr("style", &format!("height:10rem;width:10rem;{}", BOX))
+            .render(&tags(2))
+    ));
+    body.push_str(&section("Types", &example("types", &format!("<div style=\"display:flex;flex-wrap:wrap;gap:1.5rem\">{}</div>", types))));
+
+    let both = ScrollArea::new()
+        .kind(Type::Always)
+        .id("scroll-both")
+        .attr("style", &format!("height:12rem;width:20rem;{}", BOX))
+        .scrollbar(ScrollBar::new().orientation(Orientation::Horizontal))
+        .render(&format!(
+            "<div style=\"width:40rem;padding:1rem;font-size:0.875rem;line-height:1.6\">{}</div>",
+            text(&"Both axes scroll. The vertical bar stops short of the horizontal one, leaving the corner free. ".repeat(14))
+        ));
+    body.push_str(&section("Both axes", &example("both axes", &both)));
+
+    Page::new("Scroll Area", "Augments native scroll functionality for custom, cross-browser styling.", body)
+}

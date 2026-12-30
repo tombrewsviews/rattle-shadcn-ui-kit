@@ -1,0 +1,130 @@
+//! Progress: port of shadcn/ui `progress` (new-york-v4). Port path A (HTML +
+//! CSS), with a few lines of optional JS (`Castanet.progress.set`) for live updates.
+//!
+//! shadcn `Progress` → `progress::Progress`: `<div role="progressbar"
+//! data-slot="progress">` holding `<div data-slot="progress-indicator">`, with
+//! Radix's attributes: `aria-valuemin="0"`, `aria-valuemax`, `aria-valuenow` and
+//! `aria-valuetext="N%"` (when there is a value), and on both elements
+//! `data-state="loading|complete|indeterminate"`, `data-value`, `data-max`.
+//!
+//! The indicator is moved with an inline `transform` (as upstream). Under a CSP
+//! without `'unsafe-inline'` styles, the bundled JS applies the same transform
+//! from `data-value` / `data-max`, so the bar still renders.
+//!
+//! ```ignore
+//! use castanet::progress::Progress;
+//! Progress::new().value(66.0).aria("label", "Upload").render();
+//! Progress::new().render();               // indeterminate (no value)
+//! ```
+
+use crate::core::{element, Attrs};
+
+/// shadcn `Progress`.
+#[derive(Default, Clone, Debug)]
+pub struct Progress {
+    attrs: Attrs,
+    value: Option<f64>,
+    max: Option<f64>,
+}
+
+impl Progress {
+    pub fn new() -> Self {
+        Progress::default()
+    }
+
+    crate::common_builders!();
+
+    /// The current value, `0..=max`. Out-of-range or NaN values are treated as
+    /// "no value" (indeterminate), as Radix does.
+    pub fn value(mut self, value: f64) -> Self {
+        self.value = Some(value);
+        self
+    }
+
+    /// The maximum (default 100). Values `<= 0` or NaN fall back to 100.
+    pub fn max(mut self, max: f64) -> Self {
+        self.max = Some(max);
+        self
+    }
+
+    /// The effective maximum.
+    pub fn get_max(&self) -> f64 {
+        match self.max {
+            Some(m) if m > 0.0 && m.is_finite() => m,
+            _ => 100.0,
+        }
+    }
+
+    /// The effective value (`None` = indeterminate).
+    pub fn get_value(&self) -> Option<f64> {
+        let max = self.get_max();
+        match self.value {
+            Some(v) if v.is_finite() && v >= 0.0 && v <= max => Some(v),
+            _ => None,
+        }
+    }
+
+    /// `loading`, `complete` or `indeterminate`.
+    pub fn state(&self) -> &'static str {
+        match self.get_value() {
+            None => "indeterminate",
+            Some(v) if v == self.get_max() => "complete",
+            Some(_) => "loading",
+        }
+    }
+
+    pub fn render(&self) -> String {
+        let max = self.get_max();
+        let value = self.get_value();
+        let state = self.state();
+        let max_s = num(max);
+        let value_s = match value {
+            Some(v) => num(v),
+            None => String::new(),
+        };
+        let pct = match value {
+            Some(v) => round2(v / max * 100.0),
+            None => 0.0,
+        };
+        // Radix's default getValueLabel: Math.round(value / max * 100) + "%".
+        let label = match value {
+            Some(v) => format!("{}%", num((v / max * 100.0).round())),
+            None => String::new(),
+        };
+        let transform = format!("transform: translateX(-{}%)", num(round2(100.0 - pct)));
+
+        let mut ind: Vec<(&str, &str)> = vec![("data-slot", "progress-indicator"), ("data-state", state)];
+        if value.is_some() {
+            ind.push(("data-value", value_s.as_str()));
+        }
+        ind.push(("data-max", max_s.as_str()));
+        ind.push(("style", transform.as_str()));
+        let indicator = element("div", "cn-progress-indicator", &ind, &Attrs::default(), "");
+
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "progress"),
+            ("role", "progressbar"),
+            ("aria-valuemax", max_s.as_str()),
+            ("aria-valuemin", "0"),
+        ];
+        if value.is_some() {
+            d.push(("aria-valuenow", value_s.as_str()));
+            d.push(("aria-valuetext", label.as_str()));
+        }
+        d.push(("data-state", state));
+        if value.is_some() {
+            d.push(("data-value", value_s.as_str()));
+        }
+        d.push(("data-max", max_s.as_str()));
+        element("div", "cn-progress", &d, &self.attrs, &indicator)
+    }
+}
+
+fn round2(x: f64) -> f64 {
+    (x * 100.0).round() / 100.0
+}
+
+/// `33` for 33.0, `33.5` for 33.5 (Rust's shortest float formatting).
+fn num(x: f64) -> String {
+    format!("{}", x)
+}

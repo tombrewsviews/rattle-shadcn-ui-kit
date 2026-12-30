@@ -1,0 +1,31 @@
+//! Unit tests for `castanet::popover`.
+
+use crate::t::T;
+use castanet::button::Button;
+use castanet::popover::{Anchor, Content, Description, Header, Popover, Title, Trigger};
+use castanet::{Align, Side};
+
+pub fn run(t: &mut T) {
+    t.eq("root", &Popover::new().render(""), "<div class=\"cn-popover\" data-slot=\"popover\"></div>");
+    let trig = Trigger::new().id("p1").apply(Button::new()).render("Open");
+    t.contains("trigger keeps button slot", &trig, "data-slot=\"button\"");
+    t.contains("trigger aria", &trig, "aria-haspopup=\"dialog\" aria-expanded=\"false\" data-state=\"closed\" data-castanet-trigger=\"popover\"");
+    t.contains("trigger keeps id", &trig, "id=\"p1\"");
+    t.eq(
+        "plain trigger",
+        &Trigger::new().render("x"),
+        "<button class=\"cn-popover-trigger\" type=\"button\" data-slot=\"popover-trigger\" aria-haspopup=\"dialog\" aria-expanded=\"false\" data-state=\"closed\" data-castanet-trigger=\"popover\">x</button>",
+    );
+    t.eq(
+        "content defaults",
+        &Content::new().render("c"),
+        "<div class=\"cn-popover-content\" popover=\"manual\" role=\"dialog\" tabindex=\"-1\" data-slot=\"popover-content\" data-state=\"closed\" data-side=\"bottom\" data-align=\"center\" data-side-offset=\"4\" data-align-offset=\"0\">c</div>",
+    );
+    let placed = Content::new().side(Side::Left).align(Align::End).side_offset(-2).align_offset(10).render("");
+    t.contains("content placement", &placed, "data-side=\"left\" data-align=\"end\" data-side-offset=\"-2\" data-align-offset=\"10\"");
+    t.eq("anchor", &Anchor::new().render("a"), "<div class=\"cn-popover-anchor\" data-slot=\"popover-anchor\">a</div>");
+    t.eq("header", &Header::new().render(""), "<div class=\"cn-popover-header\" data-slot=\"popover-header\"></div>");
+    t.eq("title is a div", &Title::new().render("T"), "<div class=\"cn-popover-title\" data-slot=\"popover-title\">T</div>");
+    t.eq("description", &Description::new().render("D"), "<p class=\"cn-popover-description\" data-slot=\"popover-description\">D</p>");
+    t.contains("escapes attrs", &Content::new().aria("label", "<b>").render(""), "aria-label=\"&lt;b&gt;\"");
+}

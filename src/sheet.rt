@@ -1,0 +1,245 @@
+//! Sheet: port of shadcn/ui `sheet` (new-york-v4). Port path B: a native
+//! modal `<dialog>` pinned to one edge of the screen (`showModal`), driven by
+//! the shared modal controller in `js/00-core.js`. No sheet-specific JS.
+//!
+//! shadcn → Castanet: `Sheet` → `sheet::Sheet`, `SheetTrigger` → `Trigger`,
+//! `SheetClose` → `Close`, `SheetContent` → `Content` (a `<dialog>`, with the
+//! X close button), `SheetHeader` / `Footer` / `Title` / `Description` →
+//! same names. `SheetPortal` and `SheetOverlay` have no part: the top layer is
+//! the portal and `::backdrop` is the overlay.
+//!
+//! ```ignore
+//! use castanet::{button::{Button, Variant}, sheet, text};
+//! sheet::Sheet::new().render(&[
+//!     sheet::Trigger::new().apply(Button::new().variant(Variant::Outline)).render(&text("Open")),
+//!     sheet::Content::new().side(sheet::Side::Left).render(&[
+//!         sheet::Header::new().render(&[
+//!             sheet::Title::new().render(&text("Edit profile")),
+//!             sheet::Description::new().render(&text("Make changes to your profile here.")),
+//!         ].concat()),
+//!         sheet::Footer::new().render(&sheet::Close::new().apply(Button::new().variant(Variant::Outline)).render(&text("Close"))),
+//!     ].concat()),
+//! ].concat());
+//! ```
+//!
+//! Behaviour (JS): a `Trigger` opens the `Content` in the same `Sheet` (or the
+//! one whose id it `.target()`s); Esc, a click on the backdrop (unless
+//! `.close_on_outside_click(false)`), the X button and any `Close` close it.
+//! Focus is trapped inside and returns to the trigger; `data-state` goes
+//! `open` → `closed` so shadcn's slide-in/out classes run.
+
+use crate::button::Button;
+use crate::core::{element, esc, Attrs};
+use crate::icon;
+
+/// `SheetContent` side (shadcn `side` prop, default right). Castanet emits it
+/// as `data-side` because the CSS selects on it.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Side {
+    Top,
+    #[default]
+    Right,
+    Bottom,
+    Left,
+}
+
+impl Side {
+    pub const ALL: [Side; 4] = [Side::Top, Side::Right, Side::Bottom, Side::Left];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Side::Top => "top",
+            Side::Right => "right",
+            Side::Bottom => "bottom",
+            Side::Left => "left",
+        }
+    }
+}
+
+/// shadcn `Sheet` (Radix Dialog Root). Renders `<div data-slot="sheet">` with
+/// `display: contents`, so a `Trigger` inside finds its `Content`.
+#[derive(Default, Clone, Debug)]
+pub struct Sheet {
+    attrs: Attrs,
+}
+
+impl Sheet {
+    pub fn new() -> Self {
+        Sheet::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-sheet", &[("data-slot", "sheet"), ("data-castanet-root", "")], &self.attrs, children)
+    }
+}
+
+crate::modal_trigger! {
+    /// shadcn `SheetTrigger`.
+    "sheet-trigger", "cn-sheet-trigger"
+}
+
+crate::modal_close! {
+    /// shadcn `SheetClose`: closes the enclosing sheet.
+    "sheet-close", "cn-sheet-close"
+}
+
+/// shadcn `SheetContent`: `<dialog data-slot="sheet-content" data-side>`,
+/// with the X close button unless `.show_close_button(false)`.
+#[derive(Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    side: Side,
+    show_close_button: bool,
+    close_label: String,
+    close_on_outside_click: bool,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content {
+            attrs: Attrs::default(),
+            side: Side::Right,
+            show_close_button: true,
+            close_label: "Close".to_string(),
+            close_on_outside_click: true,
+        }
+    }
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// The edge the sheet slides in from (default right).
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// Default `true` (shadcn `showCloseButton`).
+    pub fn show_close_button(mut self, show: bool) -> Self {
+        self.show_close_button = show;
+        self
+    }
+
+    /// Screen-reader text of the X button (default "Close"); plain text.
+    pub fn close_label(mut self, label: impl Into<String>) -> Self {
+        self.close_label = label.into();
+        self
+    }
+
+    /// Default `true`: a click on the backdrop closes the sheet.
+    pub fn close_on_outside_click(mut self, close: bool) -> Self {
+        self.close_on_outside_click = close;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut inner = String::from(children);
+        if self.show_close_button {
+            // With an id, the X also closes the sheet without JS (invoker command).
+            let invoker: String = match self.attrs.id() {
+                Some(id) if !id.is_empty() => format!(" commandfor=\"{}\" command=\"close\"", esc(id)),
+                _ => String::new(),
+            };
+            inner.push_str("<button type=\"button\" class=\"cn-sheet-content-close\" data-castanet-close");
+            inner.push_str(&invoker);
+            inner.push_str(">");
+            inner.push_str(&icon::x().render());
+            inner.push_str("<span class=\"sr-only\">");
+            inner.push_str(&esc(&self.close_label));
+            inner.push_str("</span></button>");
+        }
+        let outside = if self.close_on_outside_click { "true" } else { "false" };
+        element(
+            "dialog",
+            "cn-sheet-content",
+            &[
+                ("data-slot", "sheet-content"),
+                ("data-side", self.side.as_str()),
+                ("data-state", "closed"),
+                ("data-castanet-modal", ""),
+                ("data-castanet-outside-close", outside),
+            ],
+            &self.attrs,
+            &inner,
+        )
+    }
+}
+
+/// shadcn `SheetHeader`.
+#[derive(Default, Clone, Debug)]
+pub struct Header {
+    attrs: Attrs,
+}
+
+impl Header {
+    pub fn new() -> Self {
+        Header::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-sheet-header", &[("data-slot", "sheet-header")], &self.attrs, children)
+    }
+}
+
+/// shadcn `SheetFooter` (pushed to the bottom with `mt-auto`).
+#[derive(Default, Clone, Debug)]
+pub struct Footer {
+    attrs: Attrs,
+}
+
+impl Footer {
+    pub fn new() -> Self {
+        Footer::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-sheet-footer", &[("data-slot", "sheet-footer")], &self.attrs, children)
+    }
+}
+
+/// shadcn `SheetTitle`: `<h2>`, the sheet's `aria-labelledby`.
+#[derive(Default, Clone, Debug)]
+pub struct Title {
+    attrs: Attrs,
+}
+
+impl Title {
+    pub fn new() -> Self {
+        Title::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("h2", "cn-sheet-title", &[("data-slot", "sheet-title")], &self.attrs, children)
+    }
+}
+
+/// shadcn `SheetDescription`: `<p>`, the sheet's `aria-describedby`.
+#[derive(Default, Clone, Debug)]
+pub struct Description {
+    attrs: Attrs,
+}
+
+impl Description {
+    pub fn new() -> Self {
+        Description::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("p", "cn-sheet-description", &[("data-slot", "sheet-description")], &self.attrs, children)
+    }
+}

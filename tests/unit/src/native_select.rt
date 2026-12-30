@@ -1,0 +1,34 @@
+//! Unit tests for `castanet::native_select`.
+
+use crate::t::T;
+use castanet::native_select::{NativeSelect, OptGroup, OptionItem, Size};
+use castanet::text;
+
+pub fn run(t: &mut T) {
+    let s = NativeSelect::new().id("st").name("status").render(&OptionItem::new().value("a").render(&text("A")));
+    t.contains(
+        "wrapper",
+        &s,
+        "<div class=\"cn-native-select-wrapper group/native-select\" data-slot=\"native-select-wrapper\"><select id=\"st\" class=\"cn-native-select\" data-slot=\"native-select\" data-size=\"default\" name=\"status\">",
+    );
+    t.contains(
+        "option",
+        &s,
+        "<option class=\"cn-native-select-option\" data-slot=\"native-select-option\" value=\"a\">A</option></select>",
+    );
+    t.contains("chevron icon", &s, "class=\"lucide lucide-chevron-down cn-icon cn-native-select-icon\"");
+    t.contains("icon slot", &s, "data-slot=\"native-select-icon\"");
+    t.contains("icon hidden", &s, "aria-hidden=\"true\"");
+    t.ok("wrapper ends", s.ends_with("</svg></div>"), &s);
+    let sm = NativeSelect::new().size(Size::Sm).disabled(true).invalid(true).required(true).render("");
+    t.contains("sm", &sm, "data-size=\"sm\"");
+    t.contains("disabled", &sm, " disabled=\"\"");
+    t.contains("invalid", &sm, " aria-invalid=\"true\"");
+    t.contains("required", &sm, " required=\"\"");
+    t.eq(
+        "optgroup",
+        &OptGroup::new().label("Fruits & co").disabled(true).render(""),
+        "<optgroup class=\"cn-native-select-optgroup\" data-slot=\"native-select-optgroup\" disabled=\"\" label=\"Fruits &amp; co\"></optgroup>",
+    );
+    t.contains("selected option", &OptionItem::new().selected(true).disabled(true).render("x"), " selected=\"\" disabled=\"\"");
+}

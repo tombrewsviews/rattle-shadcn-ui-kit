@@ -1,0 +1,33 @@
+//! Unit tests for `castanet::collapsible`.
+
+use crate::t::T;
+use castanet::button::Button;
+use castanet::collapsible::{Collapsible, Content, Trigger};
+
+pub fn run(t: &mut T) {
+    t.eq("root", &Collapsible::new().render(""), "<div class=\"cn-collapsible\" data-slot=\"collapsible\" data-state=\"closed\"></div>");
+    t.eq(
+        "trigger",
+        &Trigger::new().render("T"),
+        "<button class=\"cn-collapsible-trigger\" type=\"button\" data-slot=\"collapsible-trigger\" aria-expanded=\"false\" data-state=\"closed\" data-castanet-trigger=\"collapsible\">T</button>",
+    );
+    t.eq(
+        "content closed",
+        &Content::new().render("C"),
+        "<div class=\"cn-collapsible-content\" data-slot=\"collapsible-content\" data-state=\"closed\" hidden=\"until-found\">C</div>",
+    );
+    let c = Collapsible::new().open(true);
+    t.contains("open root", &c.render(""), "data-state=\"open\"");
+    t.contains("preset trigger", &c.trigger().render(""), "aria-expanded=\"true\" data-state=\"open\"");
+    t.lacks("open content not hidden", &c.content().render(""), "hidden");
+    t.contains("target", &Trigger::new().target("x").render(""), "aria-controls=\"x\"");
+    let b = Trigger::new().id("t1").apply(Button::new()).render("B");
+    t.contains("apply keeps button slot", &b, "data-slot=\"button\"");
+    t.contains("apply adds behaviour", &b, "aria-expanded=\"false\" data-state=\"closed\" data-castanet-trigger=\"collapsible\"");
+    t.contains("apply passes id", &b, "id=\"t1\"");
+    let d = Collapsible::new().disabled(true);
+    t.contains("disabled trigger", &d.trigger().render(""), " disabled=\"\"");
+    t.contains("disabled apply", &d.trigger().apply(Button::new()).render(""), " disabled=\"\"");
+    t.ok("attributes", Trigger::new().attributes().len() == 3, "");
+    t.contains("escapes target id", &Trigger::new().target("\"><x").render(""), "aria-controls=\"&quot;&gt;&lt;x\"");
+}

@@ -1,0 +1,32 @@
+//! Unit tests for `castanet::item`.
+
+use crate::t::T;
+use castanet::item::{Actions, Content, Description, Footer, Group, Header, Item, Media, MediaVariant, Separator, Size, Title, Variant};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "item",
+        &Item::new().render("x"),
+        "<div class=\"cn-item group/item\" data-slot=\"item\" data-variant=\"default\" data-size=\"default\">x</div>",
+    );
+    t.eq(
+        "link item",
+        &Item::new().variant(Variant::Outline).size(Size::Sm).href("/p").render(""),
+        "<a class=\"cn-item group/item\" data-slot=\"item\" data-variant=\"outline\" data-size=\"sm\" href=\"/p\"></a>",
+    );
+    t.contains("unsafe href", &Item::new().href("vbscript:x").render(""), "href=\"#\"");
+    t.eq("media", &Media::new().variant(MediaVariant::Image).render(""), "<div class=\"cn-item-media\" data-slot=\"item-media\" data-variant=\"image\"></div>");
+    t.eq("group", &Group::new().render(""), "<div class=\"cn-item-group group/item-group\" role=\"list\" data-slot=\"item-group\"></div>");
+    t.eq(
+        "separator",
+        &Separator::new().render(),
+        "<div class=\"cn-separator cn-item-separator\" data-slot=\"item-separator\" data-orientation=\"horizontal\" role=\"none\"></div>",
+    );
+    t.eq("description is a p", &Description::new().render("d"), "<p class=\"cn-item-description\" data-slot=\"item-description\">d</p>");
+    t.contains("content", &Content::new().render(""), "data-slot=\"item-content\"");
+    t.contains("title", &Title::new().render(""), "data-slot=\"item-title\"");
+    t.contains("actions", &Actions::new().render(""), "data-slot=\"item-actions\"");
+    t.contains("header", &Header::new().render(""), "data-slot=\"item-header\"");
+    t.contains("footer", &Footer::new().render(""), "data-slot=\"item-footer\"");
+    t.ok("enums", Variant::ALL.len() == 3 && Size::ALL.len() == 2 && MediaVariant::ALL.len() == 3, "");
+}

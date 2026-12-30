@@ -1,0 +1,39 @@
+//! Unit tests for `castanet::attachment`.
+
+use crate::t::T;
+use castanet::attachment::{
+    Action, Actions, Attachment, Content, Description, Group, Media, MediaVariant, Size, State, Title, Trigger,
+};
+use castanet::button::Variant as ButtonVariant;
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "attachment",
+        &Attachment::new().render("x"),
+        "<div class=\"cn-attachment group/attachment\" data-slot=\"attachment\" data-state=\"done\" data-size=\"default\" data-orientation=\"horizontal\">x</div>",
+    );
+    t.contains(
+        "state size orientation",
+        &Attachment::new().state(State::Error).size(Size::Xs).orientation(Orientation::Vertical).render(""),
+        "data-state=\"error\" data-size=\"xs\" data-orientation=\"vertical\"",
+    );
+    t.eq("states", &State::ALL.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(","), "idle,uploading,processing,error,done");
+    t.eq("sizes", &Size::ALL.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(","), "default,sm,xs");
+    t.eq("media", &Media::new().render("m"), "<div class=\"cn-attachment-media\" data-slot=\"attachment-media\" data-variant=\"icon\">m</div>");
+    t.contains("media image", &Media::new().variant(MediaVariant::Image).render(""), "data-variant=\"image\"");
+    t.eq("group", &Group::new().render(""), "<div class=\"cn-attachment-group\" data-slot=\"attachment-group\"></div>");
+    t.eq("content", &Content::new().render(""), "<div class=\"cn-attachment-content\" data-slot=\"attachment-content\"></div>");
+    t.eq("title", &Title::new().render("a"), "<span class=\"cn-attachment-title\" data-slot=\"attachment-title\">a</span>");
+    t.eq("description", &Description::new().render("d"), "<span class=\"cn-attachment-description\" data-slot=\"attachment-description\">d</span>");
+    t.eq("actions", &Actions::new().render(""), "<div class=\"cn-attachment-actions\" data-slot=\"attachment-actions\"></div>");
+    t.eq(
+        "action",
+        &Action::new().aria("label", "Remove").render("x"),
+        "<button class=\"cn-button cn-attachment-action\" data-variant=\"ghost\" data-size=\"icon-xs\" type=\"button\" data-slot=\"attachment-action\" aria-label=\"Remove\">x</button>",
+    );
+    t.contains("action variant", &Action::new().variant(ButtonVariant::Outline).render(""), "data-variant=\"outline\"");
+    t.contains("action disabled", &Action::new().disabled(true).render(""), " disabled=\"\"");
+    t.eq("trigger", &Trigger::new().render(""), "<button class=\"cn-attachment-trigger\" data-slot=\"attachment-trigger\" type=\"button\"></button>");
+    t.eq("trigger link", &Trigger::new().href("/f").render(""), "<a class=\"cn-attachment-trigger\" data-slot=\"attachment-trigger\" href=\"/f\"></a>");
+}

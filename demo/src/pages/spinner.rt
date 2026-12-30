@@ -1,0 +1,56 @@
+//! Demo page for `castanet::spinner`.
+
+use crate::shell::{example, section, Page};
+use castanet::badge::{Badge, Variant as BadgeVariant};
+use castanet::button::{Button, Size, Variant};
+use castanet::item::{Content, Item, Media, Title, Variant as ItemVariant};
+use castanet::layout::Inline;
+use castanet::spinner::Spinner;
+use castanet::text;
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let basic = Inline::new().render(&Spinner::new().id("spinner-default").render());
+    body.push_str(&section("Demo", &example("spinner", &basic)));
+
+    let sizes = Inline::new().gap(castanet::layout::Gap::Xl).render(&[
+        Spinner::new().size(12).id("spinner-12").render(),
+        Spinner::new().render(),
+        Spinner::new().size(24).render(),
+        Spinner::new().size(32).id("spinner-32").render(),
+    ].concat());
+    body.push_str(&section("Sizes", &example("sizes", &sizes)));
+
+    let colors = Inline::new().gap(castanet::layout::Gap::Xl).render(&[
+        Spinner::new().attr("style", "color:oklch(0.637 0.237 25.331)").render(),
+        Spinner::new().attr("style", "color:oklch(0.723 0.219 149.579)").render(),
+        Spinner::new().attr("style", "color:oklch(0.623 0.214 259.815)").render(),
+        Spinner::new().attr("style", "color:var(--muted-foreground)").render(),
+    ].concat());
+    body.push_str(&section("Colors", &example("colors", &colors)));
+
+    let buttons = Inline::new().attr("data-castanet-align", "off").wrap(true).render(&[
+        Button::new().disabled(true).size(Size::Sm).id("spinner-button").render(&format!("{}{}", Spinner::new().render(), text("Loading..."))),
+        Button::new().variant(Variant::Outline).disabled(true).size(Size::Sm).render(&format!("{}{}", Spinner::new().render(), text("Please wait"))),
+        Button::new().variant(Variant::Secondary).disabled(true).size(Size::Sm).render(&format!("{}{}", Spinner::new().render(), text("Processing"))),
+        Button::new().variant(Variant::Outline).size(Size::Xs).disabled(true).id("spinner-button-xs").render(&format!("{}{}", Spinner::new().render(), text("Extra small"))),
+    ].concat());
+    body.push_str(&section("In a button", &example("button", &buttons)));
+
+    let badges = Inline::new().render(&[
+        Badge::new().render(&format!("{}{}", Spinner::new().render(), text("Syncing"))),
+        Badge::new().variant(BadgeVariant::Secondary).render(&format!("{}{}", Spinner::new().render(), text("Updating"))),
+        Badge::new().variant(BadgeVariant::Outline).render(&format!("{}{}", Spinner::new().render(), text("Processing"))),
+    ].concat());
+    body.push_str(&section("In a badge", &example("badge", &badges)));
+
+    let item = Item::new().variant(ItemVariant::Muted).attr("style", "max-width:24rem").render(&format!(
+        "{}{}<div class=\"demo-muted\" style=\"font-variant-numeric:tabular-nums\">$100.00</div>",
+        Media::new().render(&Spinner::new().render()),
+        Content::new().render(&Title::new().render(&text("Processing payment..."))),
+    ));
+    body.push_str(&section("In an item", &example("item", &item)));
+
+    Page::new("Spinner", "An indicator that can be used to show a loading state.", body)
+}

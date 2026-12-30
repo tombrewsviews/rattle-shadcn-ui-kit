@@ -1,0 +1,73 @@
+//! Unit tests for `castanet::combobox`.
+
+use crate::t::T;
+use castanet::button::{Button, Variant};
+use castanet::combobox::{Chip, Chips, ChipsInput, Collection, Combobox, Content, Empty, Group, Input, Item, Label, List, Separator, Trigger, Value};
+use castanet::{Align, Side};
+
+pub fn run(t: &mut T) {
+    let root = Combobox::new().render("x");
+    t.contains("root", &root, "<div class=\"cn-combobox\" data-slot=\"combobox\">x<template data-slot=\"combobox-value-template\"><input type=\"hidden\" value=\"\" data-slot=\"combobox-hidden-input\"></template></div>");
+    let multi = Combobox::new().name("f").multiple(true).disabled(true).auto_highlight(true).values(&["a", "b\""]).form("frm").render("");
+    t.contains("root flags", &multi, "data-slot=\"combobox\" data-multiple=\"\" data-disabled=\"\" data-auto-highlight=\"\"");
+    t.contains("root values", &multi, "<input type=\"hidden\" name=\"f\" value=\"a\" form=\"frm\" data-slot=\"combobox-hidden-input\"><input type=\"hidden\" name=\"f\" value=\"b&quot;\" form=\"frm\"");
+    t.contains("single value", &Combobox::new().value("v").render(""), "value=\"v\" data-slot=\"combobox-hidden-input\"");
+
+    let input = Input::new().id("i").placeholder("Pick").group_class("w").invalid(true).render("C");
+    t.contains("input group", &input, "<div class=\"cn-combobox-input group/input-group w\" data-slot=\"input-group\" role=\"group\">");
+    t.contains(
+        "input control",
+        &input,
+        "<input id=\"i\" class=\"cn-input cn-combobox-control\" type=\"text\" data-slot=\"input-group-control\" data-combobox-input=\"\" role=\"combobox\" aria-autocomplete=\"list\" aria-expanded=\"false\" aria-haspopup=\"listbox\" autocomplete=\"off\" aria-invalid=\"true\" placeholder=\"Pick\">",
+    );
+    t.contains("input addon", &input, "<div class=\"cn-combobox-addon\" role=\"group\" data-slot=\"input-group-addon\" data-align=\"inline-end\"><button class=\"cn-button cn-combobox-input-button cn-combobox-input-trigger\"");
+    t.contains("input trigger button", &input, "data-slot=\"input-group-button\" tabindex=\"-1\" aria-label=\"Open\"");
+    t.contains("input trigger icon", &input, "cn-icon-size-custom cn-combobox-trigger-icon\" xmlns");
+    t.contains("input children last", &input, "</div>C</div>");
+    t.lacks("no clear by default", &input, "combobox-clear");
+    let clear = Input::new().show_trigger(false).show_clear(true).clear_label("Reset").disabled(true).render("");
+    t.contains("clear", &clear, "disabled=\"\" data-slot=\"combobox-clear\" tabindex=\"-1\" aria-label=\"Reset\"");
+    t.contains("trigger icon slot", &input, "aria-hidden=\"true\" data-slot=\"combobox-trigger-icon\"");
+    t.lacks("no trigger", &clear, "input-group-button");
+    t.contains("disabled group", &clear, "data-slot=\"input-group\" role=\"group\" data-disabled=\"true\"");
+    t.lacks("no addon", &Input::new().show_trigger(false).render(""), "input-group-addon");
+
+    t.contains(
+        "content",
+        &Content::new().render("L"),
+        "<div class=\"cn-combobox-content group/combobox-content\" popover=\"manual\" data-slot=\"combobox-content\" data-chips=\"false\" data-closed=\"\" data-side=\"bottom\" data-align=\"start\" data-side-offset=\"6\" data-align-offset=\"0\">L</div>",
+    );
+    let anchored = Content::new().anchor("chips").side(Side::Top).align(Align::End).side_offset(2).align_offset(3).render("");
+    t.contains("content anchor", &anchored, "data-chips=\"true\" data-closed=\"\" data-side=\"top\" data-align=\"end\" data-side-offset=\"2\" data-align-offset=\"3\" data-anchor=\"chips\"");
+
+    t.eq("list", &List::new().render("I"), "<div class=\"cn-combobox-list\" role=\"listbox\" tabindex=\"-1\" data-slot=\"combobox-list\">I</div>");
+    let item = Item::new().value("v<").label("Vee").disabled(true).render("V");
+    t.contains("item", &item, "<div class=\"cn-combobox-item\" role=\"option\" aria-selected=\"false\" tabindex=\"-1\" data-slot=\"combobox-item\" data-value=\"v&lt;\" data-label=\"Vee\" data-disabled=\"\" aria-disabled=\"true\">V<span");
+    t.contains("item indicator", &item, "<span class=\"cn-combobox-item-indicator\" data-slot=\"combobox-item-indicator\"><svg class=\"lucide lucide-check cn-icon cn-icon-size-custom cn-combobox-item-check\"");
+    t.eq("group", &Group::new().render("g"), "<div class=\"cn-combobox-group\" role=\"group\" data-slot=\"combobox-group\">g</div>");
+    t.eq("label", &Label::new().render("L"), "<div class=\"cn-combobox-label\" data-slot=\"combobox-label\">L</div>");
+    t.eq("collection", &Collection::new().render("c"), "<div class=\"cn-combobox-collection\" role=\"presentation\" data-slot=\"combobox-collection\">c</div>");
+    t.eq("empty", &Empty::new().render("E"), "<div class=\"cn-combobox-empty\" role=\"status\" data-slot=\"combobox-empty\">E</div>");
+    t.eq("separator", &Separator::new().render(), "<div class=\"cn-combobox-separator\" role=\"separator\" data-slot=\"combobox-separator\"></div>");
+
+    let chips = Chips::new().id("c").remove_label("Drop").render("X");
+    t.contains("chips", &chips, "<div id=\"c\" class=\"cn-combobox-chips\" data-slot=\"combobox-chips\">X<template data-slot=\"combobox-chip-template\"><div class=\"cn-combobox-chip\" data-slot=\"combobox-chip\">");
+    t.contains("chips template label", &chips, "aria-label=\"Drop\"");
+    let chip = Chip::new().value("n").render("Next");
+    t.contains("chip", &chip, "<div class=\"cn-combobox-chip\" data-slot=\"combobox-chip\" data-value=\"n\"><span data-slot=\"combobox-chip-text\">Next</span><button class=\"cn-button cn-combobox-chip-remove\"");
+    t.contains("chip remove", &chip, "data-variant=\"ghost\" data-size=\"icon-xs\" type=\"button\" data-slot=\"combobox-chip-remove\" tabindex=\"-1\" aria-label=\"Remove\"");
+    t.lacks("chip no remove", &Chip::new().show_remove(false).render("x"), "button");
+    t.contains("chips input", &ChipsInput::new().placeholder("Add").disabled(true).render(), "class=\"cn-combobox-chip-input\" type=\"text\" data-slot=\"combobox-chip-input\" data-combobox-input=\"\" role=\"combobox\"");
+
+    let trig = Trigger::new().render("V");
+    t.contains("trigger", &trig, "<button class=\"cn-combobox-trigger\" type=\"button\" data-slot=\"combobox-trigger\" aria-haspopup=\"listbox\" aria-expanded=\"false\" data-combobox-trigger=\"\">V<svg");
+    let tb = Trigger::new().id("t").disabled(true).button(Button::new().variant(Variant::Outline)).render("V");
+    t.contains("trigger as button", &tb, "id=\"t\" class=\"cn-button cn-combobox-trigger\" data-variant=\"outline\" data-size=\"default\" type=\"button\" disabled=\"\" data-slot=\"combobox-trigger\"");
+    t.contains("trigger as button icon", &tb, "lucide-chevron-down");
+    t.contains("trigger apply", &Trigger::new().apply(Button::new()).render("x"), "data-combobox-trigger=\"\"");
+    t.eq(
+        "value",
+        &Value::new().placeholder("Pick <").render(""),
+        "<span class=\"cn-combobox-value\" data-slot=\"combobox-value\" data-placeholder-text=\"Pick &lt;\">Pick &lt;</span>",
+    );
+}

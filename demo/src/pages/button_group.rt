@@ -1,0 +1,221 @@
+//! Demo page for `castanet::button_group`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size, Variant};
+use castanet::button_group::{ButtonGroup, Separator, Text};
+use castanet::dropdown_menu as dm;
+use castanet::icon::{self, Icon};
+use castanet::input::Input;
+use castanet::layout::{Gap, Inline, Toolbar};
+use castanet::toggle::Variant as ToggleVariant;
+use castanet::toggle_group::{Kind, ToggleGroup};
+use castanet::{text, Align, Orientation};
+
+
+fn outline() -> Button {
+    Button::new().variant(Variant::Outline)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn button-group-demo.
+    let more = dm::DropdownMenu::new().render(
+        &[
+            dm::Trigger::new()
+                .id("bg-more")
+                .apply(outline().size(Size::Icon).aria("label", "More Options"))
+                .render(&icon::more_horizontal().render()),
+            dm::Content::new()
+                .id("bg-more-menu")
+                .align(Align::End)
+                .render(
+                    &[
+                        dm::Group::new().render(
+                            &[
+                                dm::Item::new().render(&text("Mark as Read")),
+                                dm::Item::new().render(&format!("{}{}", icon::archive().render(), text("Archive"))),
+                            ]
+                            .concat(),
+                        ),
+                        dm::Separator::new().render(),
+                        dm::Group::new().render(&dm::Item::new().variant(dm::ItemVariant::Destructive).render(&text("Trash"))),
+                    ]
+                    .concat(),
+                ),
+        ]
+        .concat(),
+    );
+    let demo = ButtonGroup::new().id("bg-demo").render(
+        &[
+            ButtonGroup::new().render(
+                &outline().size(Size::Icon).aria("label", "Go Back").render(&icon::arrow_left().render()),
+            ),
+            ButtonGroup::new().render(
+                &[outline().id("bg-archive").render(&text("Archive")), outline().render(&text("Report"))].concat(),
+            ),
+            ButtonGroup::new().render(&[outline().render(&text("Snooze")), more].concat()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Demo", &example("nested groups", &demo)));
+
+    let horizontal = ButtonGroup::new().id("bg-horizontal").aria("label", "Text alignment").render(
+        &[outline().render(&text("Left")), outline().render(&text("Center")), outline().render(&text("Right"))].concat(),
+    );
+    let vertical = ButtonGroup::new().id("bg-vertical").orientation(Orientation::Vertical).aria("label", "Media controls").render(
+        &[
+            outline().size(Size::Icon).aria("label", "Increase").render(&icon::plus().render()),
+            outline().size(Size::Icon).aria("label", "Decrease").render(&icon::minus().render()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Orientation",
+        &[example("horizontal", &horizontal), example("vertical", &vertical)].concat(),
+    ));
+
+    let mut sizes = String::new();
+    for (size, icon_size) in [(Size::Sm, Size::IconSm), (Size::Default, Size::Icon), (Size::Lg, Size::IconLg)] {
+        sizes.push_str(
+            &ButtonGroup::new().attr("data-demo-size", size.as_str()).render(
+                &[
+                    outline().size(size).render(&text("Small")),
+                    outline().size(size).render(&text("Button")),
+                    outline().size(size).render(&text("Group")),
+                    outline().size(icon_size).aria("label", "Add").render(&icon::plus().render()),
+                ]
+                .concat(),
+            ),
+        );
+    }
+    body.push_str(&section(
+        "Size",
+        &example("sizes", &Inline::new().gap(Gap::Lg).attr("data-castanet-align", "off").attr("style", "flex-direction: column; align-items: flex-start").render(&sizes)),
+    ));
+
+    let nested = ButtonGroup::new().id("bg-nested").render(
+        &[
+            ButtonGroup::new().render(
+                &[outline().size(Size::Sm).render("1"), outline().size(Size::Sm).render("2"), outline().size(Size::Sm).render("3")].concat(),
+            ),
+            ButtonGroup::new().render(
+                &[
+                    outline().size(Size::IconSm).aria("label", "Previous").render(&icon::arrow_left().render()),
+                    outline().size(Size::IconSm).aria("label", "Next").render(&icon::arrow_right().render()),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Nested", &example("nested", &nested)));
+
+    let separator = ButtonGroup::new().id("bg-separator").render(
+        &[
+            Button::new().variant(Variant::Secondary).size(Size::Sm).render(&text("Copy")),
+            Separator::new().id("bg-separator-line").render(),
+            Button::new().variant(Variant::Secondary).size(Size::Sm).render(&text("Paste")),
+        ]
+        .concat(),
+    );
+    let split = ButtonGroup::new().id("bg-split").render(
+        &[
+            Button::new().variant(Variant::Secondary).render(&text("Button")),
+            Separator::new().render(),
+            Button::new().variant(Variant::Secondary).size(Size::Icon).aria("label", "Add").render(&icon::plus().render()),
+        ]
+        .concat(),
+    );
+    let vertical_sep = ButtonGroup::new().orientation(Orientation::Vertical).render(
+        &[
+            Button::new().variant(Variant::Secondary).render(&text("Top")),
+            Separator::new().orientation(Orientation::Horizontal).render(),
+            Button::new().variant(Variant::Secondary).render(&text("Bottom")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Separator",
+        &[example("separator", &separator), example("split", &split), example("horizontal separator", &vertical_sep)].concat(),
+    ));
+
+    let with_input = ButtonGroup::new().id("bg-input").render(
+        &[
+            Input::new().placeholder("Search...").aria("label", "Search").render(),
+            outline().aria("label", "Search").render(&icon::search().render()),
+        ]
+        .concat(),
+    );
+    let with_text = ButtonGroup::new().id("bg-text").render(
+        &[
+            Text::new().html_for("bg-url").render(&text("https://")),
+            Input::new().id("bg-url").placeholder("my-app").render(),
+            Text::new().render(&text(".com")),
+        ]
+        .concat(),
+    );
+    let text_icon = ButtonGroup::new().render(
+        &[
+            Text::new().render(&format!("{}{}", icon::copy().render(), text("Text"))),
+            outline().render(&text("Button")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "With input and text",
+        &[
+            example("input", &format!("<div class=\"demo-w-sm\">{}</div>", with_input)),
+            example("button group text", &format!("<div class=\"demo-w-md\">{}</div>", with_text)),
+            example("text with icon", &text_icon),
+        ]
+        .concat(),
+    ));
+
+    let follow = dm::DropdownMenu::new().render(
+        &[
+            dm::Trigger::new()
+                .id("bg-follow-more")
+                .apply(outline().size(Size::Icon).aria("label", "More follow options"))
+                .render(&icon::chevron_down().render()),
+            dm::Content::new()
+                .align(Align::End)
+                .render(&[dm::Item::new().render(&text("Mute Conversation")), dm::Item::new().render(&text("Mark as Read")), dm::Item::new().render(&text("Block User"))].concat()),
+        ]
+        .concat(),
+    );
+    let dropdown = ButtonGroup::new().id("bg-dropdown").render(&[outline().render(&text("Follow")), follow].concat());
+    body.push_str(&section("With dropdown menu", &example("dropdown", &dropdown)));
+
+    // A data-table toolbar built from groups: filter, view switch, pagination.
+    let view = ToggleGroup::new().kind(Kind::Single).variant(ToggleVariant::Outline);
+    let toolbar = Toolbar::new().justify(castanet::layout::Justify::Between).render(
+        &[
+            ButtonGroup::new().render(
+                &[
+                    Input::new().placeholder("Filter emails...").aria("label", "Filter emails").attr("style", "width: 14rem").render(),
+                    outline().aria("label", "Search").render(&icon::search().render()),
+                ]
+                .concat(),
+            ),
+            view.render(
+                &[
+                    view.item().value("all").pressed(true).render(&text("All")),
+                    view.item().value("unread").render(&text("Unread")),
+                ]
+                .concat(),
+            ),
+            ButtonGroup::new().aria("label", "Pagination").render(
+                &[
+                    outline().size(Size::Icon).aria("label", "Previous page").render(&icon::chevron_left().render()),
+                    outline().size(Size::Icon).aria("label", "Next page").render(&icon::chevron_right().render()),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Composition", &example("table toolbar", &toolbar)));
+
+    Page::new("Button Group", "A container that groups related buttons together with consistent styling.", body)
+}

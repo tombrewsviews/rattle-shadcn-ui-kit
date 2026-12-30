@@ -1,0 +1,98 @@
+//! Demo page for `castanet::alert`.
+
+use crate::shell::{example, section, Page};
+use castanet::alert::{Alert, Description, Title, Variant};
+use castanet::button::{Button, Size, Variant as ButtonVariant};
+use castanet::icon::{self, Icon};
+use castanet::layout::{Gap, Stack};
+use castanet::text;
+
+
+fn stack(html: &str) -> String {
+    Stack::new().gap(Gap::Lg).attr("style", "max-width:36rem").render(html)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn alert-demo.
+    let demo = [
+        Alert::new().id("alert-success").render(&format!(
+            "{}{}{}",
+            icon::circle_check().render(),
+            Title::new().render(&text("Success! Your changes have been saved")),
+            Description::new().render(&text("This is an alert with icon, title and description."))
+        )),
+        Alert::new().id("alert-title-only").render(&format!(
+            "{}{}",
+            icon::popcorn().render(),
+            Title::new().render(&text("This Alert has a title and an icon. No description."))
+        )),
+        Alert::new().variant(Variant::Destructive).id("alert-destructive").render(&format!(
+            "{}{}{}",
+            icon::circle_alert().render(),
+            Title::new().render(&text("Unable to process your payment.")),
+            Description::new().render(&format!(
+                "<p>{}</p><ul style=\"list-style:disc inside;margin:0;padding:0\"><li>{}</li><li>{}</li><li>{}</li></ul>",
+                text("Please verify your billing information and try again."),
+                text("Check your card details"),
+                text("Ensure sufficient funds"),
+                text("Verify billing address")
+            ))
+        )),
+    ]
+    .concat();
+    body.push_str(&section("Demo", &example("alert demo", &stack(&demo))));
+
+    let mut variants = String::new();
+    for v in Variant::ALL.iter() {
+        variants.push_str(&Alert::new().variant(*v).render(&format!(
+            "{}{}{}",
+            icon::info().render(),
+            Title::new().render(&text(&format!("Variant {}", v.as_str()))),
+            Description::new().render(&text("Icon, title and description."))
+        )));
+    }
+    body.push_str(&section("Variants", &example("variant", &stack(&variants))));
+
+    let parts = [
+        Alert::new().id("alert-no-icon").render(&format!(
+            "{}{}",
+            Title::new().render(&text("No icon")),
+            Description::new().render(&text("Without an icon the text starts at the left padding."))
+        )),
+        Alert::new().id("alert-description-only").render(&format!(
+            "{}{}",
+            icon::triangle_alert().render(),
+            Description::new().render(&text("Only a description, next to an icon."))
+        )),
+        Alert::new().id("alert-long-title").render(&format!(
+            "{}{}{}",
+            icon::info().render(),
+            Title::new().render(&text("A very long title is clamped to a single line, as in shadcn, so it never pushes the description down or wraps onto a second line"))
+            ,
+            Description::new().render(&text("The description wraps normally."))
+        )),
+        Alert::new().variant(Variant::Destructive).render(&format!(
+            "{}{}",
+            Title::new().render(&text("Destructive without icon")),
+            Description::new().render(&text("Your session has expired. Please sign in again."))
+        )),
+    ]
+    .concat();
+    body.push_str(&section("Parts", &example("title description icon", &stack(&parts))));
+
+    let action = Alert::new().id("alert-action").render(&format!(
+        "{}{}{}",
+        icon::info().render(),
+        Title::new().render(&text("Update available")),
+        Description::new().render(&format!(
+            "<p>{}</p>{}",
+            text("A new version is ready to install."),
+            Button::new().variant(ButtonVariant::Outline).size(Size::Sm).render(&text("Install now"))
+        ))
+    ));
+    body.push_str(&section("With an action", &example("alert with button", &stack(&action))));
+
+    Page::new("Alert", "Displays a callout for user attention.", body)
+}

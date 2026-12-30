@@ -1,0 +1,152 @@
+//! Demo page for `castanet::chart`.
+
+use crate::shell::{example, section, Page};
+use castanet::card::{Card, Content, Description, Footer, Header, Title};
+use castanet::chart::{
+    AreaChart, BarChart, ChartContainer, Config, Curve, Indicator, LegendContent, LineChart, TooltipContent, VerticalAlign,
+};
+use castanet::text;
+
+const MONTHS: [&str; 6] = ["January", "February", "March", "April", "May", "June"];
+const DESKTOP: [f64; 6] = [186.0, 305.0, 237.0, 73.0, 209.0, 214.0];
+const MOBILE: [f64; 6] = [80.0, 200.0, 120.0, 190.0, 130.0, 140.0];
+
+fn config() -> Config {
+    Config::new().color("desktop", "Desktop", "var(--chart-1)").color("mobile", "Mobile", "var(--chart-2)")
+}
+
+/// shadcn's docs ChartConfig example: explicit colours, and light/dark theme colours.
+fn blue_config() -> Config {
+    Config::new().color("desktop", "Desktop", "#2563eb").theme("mobile", "Mobile", "#60a5fa", "#93c5fd")
+}
+
+fn boxed(html: &str) -> String {
+    format!("<div style=\"width:100%;max-width:36rem\">{}</div>", html)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let bar = BarChart::new(&MONTHS)
+        .series("desktop", &DESKTOP)
+        .series("mobile", &MOBILE)
+        .x_tick_chars(3)
+        .legend(true)
+        .label("Visitors per month, desktop and mobile")
+        .render(&blue_config());
+    body.push_str(&section(
+        "Bar chart",
+        &example(
+            "shadcn's chart demo: grid, x axis, tooltip, legend",
+            &boxed(&ChartContainer::new("bar", &blue_config()).id("chart-bar").attr("style", "min-height:200px;width:100%").render(&bar)),
+        ),
+    ));
+
+    let single = BarChart::new(&MONTHS).series("desktop", &DESKTOP).x_tick_chars(3).radius(8).label("Desktop visitors").render(&config());
+    let stacked = BarChart::new(&MONTHS)
+        .series("desktop", &DESKTOP)
+        .series("mobile", &MOBILE)
+        .stacked(true)
+        .x_tick_chars(3)
+        .legend(true)
+        .hide_tooltip_label(false)
+        .label("Visitors, stacked")
+        .render(&config());
+    let axis = BarChart::new(&MONTHS).series("desktop", &DESKTOP).y_axis(true).x_tick_chars(3).label("Desktop visitors with a value axis").render(&config());
+    body.push_str(&section(
+        "Bar variants",
+        &format!(
+            "{}{}{}",
+            example("single series, radius 8", &boxed(&ChartContainer::new("bar-single", &config()).id("chart-bar-single").render(&single))),
+            example("stacked with legend", &boxed(&ChartContainer::new("bar-stacked", &config()).id("chart-bar-stacked").render(&stacked))),
+            example("with a y axis", &boxed(&ChartContainer::new("bar-axis", &config()).id("chart-bar-axis").render(&axis)))
+        ),
+    ));
+
+    let mut lines = String::new();
+    for curve in Curve::ALL.iter() {
+        let chart = LineChart::new(&MONTHS)
+            .series("desktop", &DESKTOP)
+            .curve(*curve)
+            .x_tick_chars(3)
+            .indicator(Indicator::Line)
+            .hide_tooltip_label(true)
+            .label(format!("Desktop visitors, {} line", curve.as_str()))
+            .render(&config());
+        let id = format!("line-{}", curve.as_str());
+        lines.push_str(&example(
+            &format!("line, curve {}", curve.as_str()),
+            &boxed(&ChartContainer::new(&id, &config()).id(format!("chart-{}", id)).render(&chart)),
+        ));
+    }
+    let multi = LineChart::new(&MONTHS)
+        .series("desktop", &DESKTOP)
+        .series("mobile", &MOBILE)
+        .dots(true)
+        .x_tick_chars(3)
+        .legend(true)
+        .label("Desktop and mobile visitors")
+        .render(&config());
+    lines.push_str(&example("two lines with dots", &boxed(&ChartContainer::new("line-multi", &config()).id("chart-line-multi").render(&multi))));
+    body.push_str(&section("Line chart", &lines));
+
+    let area = AreaChart::new(&MONTHS).series("desktop", &DESKTOP).x_tick_chars(3).indicator(Indicator::Dot).label("Desktop visitors, area").render(&config());
+    let area_stacked = AreaChart::new(&MONTHS)
+        .series("mobile", &MOBILE)
+        .series("desktop", &DESKTOP)
+        .stacked(true)
+        .x_tick_chars(3)
+        .indicator(Indicator::Dashed)
+        .legend(true)
+        .label("Visitors, stacked area")
+        .render(&config());
+    body.push_str(&section(
+        "Area chart",
+        &format!(
+            "{}{}",
+            example("area", &boxed(&ChartContainer::new("area", &config()).id("chart-area").render(&area))),
+            example("stacked areas, dashed indicator", &boxed(&ChartContainer::new("area-stacked", &config()).id("chart-area-stacked").render(&area_stacked)))
+        ),
+    ));
+
+    // Tooltip content on its own (as in shadcn's tooltip docs).
+    let tips: String = Indicator::ALL
+        .iter()
+        .map(|ind| {
+            TooltipContent::new()
+                .label("January")
+                .indicator(*ind)
+                .item("desktop", "Desktop", "186")
+                .item("mobile", "Mobile", "80")
+                .id(format!("tooltip-{}", ind.as_str()))
+                .render()
+        })
+        .collect();
+    let nested = TooltipContent::new().label("January").indicator(Indicator::Line).item("desktop", "Desktop", "186").id("tooltip-nested").render();
+    let no_label = TooltipContent::new().hide_label(true).item("desktop", "Desktop", "186").item("mobile", "Mobile", "80").id("tooltip-no-label").render();
+    let no_ind = TooltipContent::new().label("January").hide_indicator(true).item("desktop", "Desktop", "186").id("tooltip-no-indicator").render();
+    let tip_box = ChartContainer::new("tooltips", &config())
+        .attr("style", "aspect-ratio:auto;gap:1rem;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start")
+        .render(&format!("{}{}{}{}", tips, nested, no_label, no_ind));
+    body.push_str(&section("Tooltip", &example("dot, line, dashed, one item (nested label), hideLabel, hideIndicator", &tip_box)));
+
+    let legend = ChartContainer::new("legend", &config())
+        .attr("style", "aspect-ratio:auto;flex-direction:column")
+        .render(&format!(
+            "{}{}",
+            LegendContent::new().id("legend-bottom").render(&config()),
+            LegendContent::new().vertical_align(VerticalAlign::Top).id("legend-top").render(&config())
+        ));
+    body.push_str(&section("Legend", &example("bottom (pt-3) and top (pb-3)", &legend)));
+
+    let card_chart = BarChart::new(&MONTHS).series("desktop", &DESKTOP).series("mobile", &MOBILE).x_tick_chars(3).indicator(Indicator::Dashed).label("Visitors January to June").render(&config());
+    let card = Card::new().class("demo-w-md").render(&format!(
+        "{}{}{}",
+        Header::new().render(&format!("{}{}", Title::new().render(&text("Bar Chart - Multiple")), Description::new().render(&text("January - June 2024")))),
+        Content::new().render(&ChartContainer::new("card", &config()).id("chart-card").render(&card_chart)),
+        Footer::new().render(&format!("<div class=\"demo-muted\">{}</div>", text("Showing total visitors for the last 6 months")))
+    ));
+    body.push_str(&section("In a card", &example("shadcn's chart card", &card)));
+
+    Page::new("Chart", "Beautiful charts. Server-rendered SVG with shadcn's chart container, tooltip and legend.", body)
+}

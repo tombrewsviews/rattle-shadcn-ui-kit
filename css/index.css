@@ -1,0 +1,208 @@
+/*
+ * Castanet UI stylesheet source. scripts/build-css compiles this file with the pinned
+ * Tailwind v4 CLI into src/assets/castanet.css (committed; apps need no Tailwind).
+ *
+ * Automatic source detection is off (`source(none)`): nothing outside css/ is scanned, so the
+ * output holds only the rules written here (component rules via @apply) plus the few utilities
+ * listed with @source inline() below, which the markup uses directly.
+ */
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "./theme.css";
+
+/* Utilities the Rattle markup uses directly. Keep this list short and deliberate. */
+/* sr-only: visually hidden labels. border-b / border-t: the separator markers shadcn's Card */
+/* header and footer react to ([.border-b]:pb-6), which callers add with .class("border-b"). */
+@source inline("sr-only border-b border-t");
+
+/* `.dark` on an ancestor, or the system preference when <html> has neither .dark nor .light. */
+@custom-variant dark {
+  &:is(.dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:is(:root:not(.light):not(.dark) *) {
+      @slot;
+    }
+  }
+}
+
+/*
+ * Castanet: utilities from shadcn's newer Tailwind preset that new-york-v4 class strings use and
+ * Tailwind itself lacks (shimmer, scroll-fade-x, scroll-fade-b). Plain CSS equivalents, so the
+ * component files keep the upstream strings verbatim. The fades are scroll-driven: an element
+ * that doesn't overflow, or a browser without scroll timelines, shows none.
+ */
+@utility shimmer {
+  /* A light band sweeping across the text (uploading / processing states). */
+  background-image: linear-gradient(
+    90deg,
+    currentColor 0%,
+    currentColor 35%,
+    color-mix(in oklch, currentColor 35%, transparent) 50%,
+    currentColor 65%,
+    currentColor 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: cn-shimmer 2s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes cn-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@utility scroll-fade-x {
+  /* Fades the inline edge the element can still scroll towards. */
+  @supports (animation-timeline: scroll()) {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--cn-fade-start), #000 calc(100% - var(--cn-fade-end)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--cn-fade-start), #000 calc(100% - var(--cn-fade-end)), transparent);
+    animation: cn-fade-start linear both, cn-fade-end linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range: 0 2rem, calc(100% - 2rem) 100%;
+  }
+}
+@utility scroll-fade-b {
+  /* Fades the bottom edge while there is more to scroll down. */
+  @supports (animation-timeline: scroll()) {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cn-fade-end)), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cn-fade-end)), transparent);
+    animation: cn-fade-bottom linear both;
+    animation-timeline: scroll(self block);
+    animation-range: calc(100% - 3rem) 100%;
+  }
+}
+@property --cn-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --cn-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes cn-fade-start {
+  from {
+    --cn-fade-start: 0px;
+  }
+  to {
+    --cn-fade-start: 2rem;
+  }
+}
+@keyframes cn-fade-end {
+  from {
+    --cn-fade-end: 2rem;
+  }
+  to {
+    --cn-fade-end: 0px;
+  }
+}
+@keyframes cn-fade-bottom {
+  from {
+    --cn-fade-end: 3rem;
+  }
+  to {
+    --cn-fade-end: 0px;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* Castanet: an open modal (dialog, sheet, drawer, alert dialog) locks page scroll, as Radix does. */
+  :root:has(dialog[data-castanet-modal][open]) {
+    overflow: hidden;
+  }
+  /* Castanet: reduced motion. The enter/exit animations (tw-animate fade/zoom/slide on menus,
+     dialogs, popovers, tooltips, sheets …) and transitions of every component play near-instantly,
+     so animationend/transitionend (and the close that waits for them) still happen. A Spinner
+     (`.cn-spinner`, which has no data-slot) keeps turning: it is the only sign that something is loading. */
+  @media (prefers-reduced-motion: reduce) {
+    :where([data-slot]),
+    :where([data-slot]) :where(:not(.cn-spinner)),
+    :where([data-slot])::before,
+    :where([data-slot])::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+    }
+  }
+}
+
+/* Components: one file per shadcn component (empty until ported), plus Castanet extras. */
+@import "./components/accordion.css" layer(components);
+@import "./components/alert.css" layer(components);
+@import "./components/alert_dialog.css" layer(components);
+@import "./components/aspect_ratio.css" layer(components);
+@import "./components/attachment.css" layer(components);
+@import "./components/avatar.css" layer(components);
+@import "./components/badge.css" layer(components);
+@import "./components/breadcrumb.css" layer(components);
+@import "./components/bubble.css" layer(components);
+@import "./components/button.css" layer(components);
+@import "./components/button_group.css" layer(components);
+@import "./components/calendar.css" layer(components);
+@import "./components/card.css" layer(components);
+@import "./components/carousel.css" layer(components);
+@import "./components/chart.css" layer(components);
+@import "./components/checkbox.css" layer(components);
+@import "./components/collapsible.css" layer(components);
+@import "./components/combobox.css" layer(components);
+@import "./components/command.css" layer(components);
+@import "./components/context_menu.css" layer(components);
+@import "./components/dialog.css" layer(components);
+@import "./components/drawer.css" layer(components);
+@import "./components/dropdown_menu.css" layer(components);
+@import "./components/empty.css" layer(components);
+@import "./components/field.css" layer(components);
+@import "./components/hover_card.css" layer(components);
+@import "./components/input.css" layer(components);
+@import "./components/input_group.css" layer(components);
+@import "./components/input_otp.css" layer(components);
+@import "./components/item.css" layer(components);
+@import "./components/kbd.css" layer(components);
+@import "./components/label.css" layer(components);
+@import "./components/marker.css" layer(components);
+@import "./components/menubar.css" layer(components);
+@import "./components/message.css" layer(components);
+@import "./components/message_scroller.css" layer(components);
+@import "./components/native_select.css" layer(components);
+@import "./components/navigation_menu.css" layer(components);
+@import "./components/pagination.css" layer(components);
+@import "./components/popover.css" layer(components);
+@import "./components/progress.css" layer(components);
+@import "./components/radio_group.css" layer(components);
+@import "./components/resizable.css" layer(components);
+@import "./components/scroll_area.css" layer(components);
+@import "./components/select.css" layer(components);
+@import "./components/separator.css" layer(components);
+@import "./components/sheet.css" layer(components);
+@import "./components/sidebar.css" layer(components);
+@import "./components/skeleton.css" layer(components);
+@import "./components/slider.css" layer(components);
+@import "./components/sonner.css" layer(components);
+@import "./components/spinner.css" layer(components);
+@import "./components/switch.css" layer(components);
+@import "./components/table.css" layer(components);
+@import "./components/tabs.css" layer(components);
+@import "./components/textarea.css" layer(components);
+@import "./components/toggle.css" layer(components);
+@import "./components/toggle_group.css" layer(components);
+@import "./components/tooltip.css" layer(components);
+@import "./components/layout.css" layer(components);

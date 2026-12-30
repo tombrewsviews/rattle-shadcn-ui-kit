@@ -1,0 +1,92 @@
+#![dialect(Rust)]
+//! Castanet UI: a port of shadcn/ui (new-york-v4) for Rattle apps.
+//!
+//! One module per shadcn component (`castanet::button`, `castanet::dropdown_menu`, ...),
+//! one builder struct per shadcn part (`CardHeader` → `castanet::card::Header`).
+//! Serve `castanet::CSS` and `castanet::JS` from your app (see README.md).
+//!
+//! Unofficial port; not affiliated with shadcn or the authors of the other ported works.
+
+/// Shared plumbing: `Attrs`, `esc`, `text`, `cn`, `safe_url`, `safe_src`, `Side`, `Align`,
+/// `Orientation` and the `common_builders!` macro.
+pub mod core;
+/// Lucide icons as inline SVG.
+pub mod icon;
+/// Castanet extras (not shadcn): `Stack`, `Inline`, `Toolbar`.
+pub mod layout;
+
+// One module per shadcn/ui new-york-v4 component (`direction` and `form` are
+// documentation only: use the `dir` attribute and `field` + server validation).
+pub mod accordion;
+pub mod alert;
+pub mod alert_dialog;
+pub mod aspect_ratio;
+pub mod attachment;
+pub mod avatar;
+pub mod badge;
+pub mod breadcrumb;
+pub mod bubble;
+pub mod button;
+pub mod button_group;
+pub mod calendar;
+pub mod card;
+pub mod carousel;
+pub mod chart;
+pub mod checkbox;
+pub mod collapsible;
+pub mod combobox;
+pub mod command;
+pub mod context_menu;
+pub mod dialog;
+pub mod drawer;
+pub mod dropdown_menu;
+pub mod empty;
+pub mod field;
+pub mod hover_card;
+pub mod input;
+pub mod input_group;
+pub mod input_otp;
+pub mod item;
+pub mod kbd;
+pub mod label;
+pub mod marker;
+pub mod menubar;
+pub mod message;
+pub mod message_scroller;
+pub mod native_select;
+pub mod navigation_menu;
+pub mod pagination;
+pub mod popover;
+pub mod progress;
+pub mod radio_group;
+pub mod resizable;
+pub mod scroll_area;
+pub mod select;
+pub mod separator;
+pub mod sheet;
+pub mod sidebar;
+pub mod skeleton;
+pub mod slider;
+pub mod sonner;
+pub mod spinner;
+pub mod switch;
+pub mod table;
+pub mod tabs;
+pub mod textarea;
+pub mod toggle;
+pub mod toggle_group;
+pub mod tooltip;
+
+pub use crate::core::{cn, esc, safe_src, safe_url, text, Align, Attrs, Orientation, Side};
+
+/// The compiled stylesheet (Tailwind v4 output, banner kept). Serve it as
+/// `text/css`, e.g. at `/castanet/castanet.css`.
+pub const CSS: &str = include_str!("assets/castanet.css");
+
+/// The behaviour bundle (vanilla JS, no dependencies, CSP-safe). Serve it as
+/// `text/javascript`, e.g. at `/castanet/castanet.js`, and load it in `<head>`
+/// (not deferred) so the stored theme applies before first paint.
+pub const JS: &str = include_str!("assets/castanet.js");
+
+/// Kit version.
+pub const VERSION: &str = "0.1.0";

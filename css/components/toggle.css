@@ -1,0 +1,25 @@
+/* Toggle: class strings verbatim from shadcn/ui new-york-v4 ui/toggle.tsx (toggleVariants). */
+
+.cn-toggle {
+  @apply inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-muted hover:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[state=on]:bg-accent data-[state=on]:text-accent-foreground dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+}
+
+/* variant. :where() keeps these at the base rule's specificity, so the base's state variants
+   (hover:, data-[state=on]:) still win over them, as in Tailwind's own utility order. */
+.cn-toggle:where([data-variant="default"]) {
+  @apply bg-transparent;
+}
+.cn-toggle:where([data-variant="outline"]) {
+  @apply border border-input bg-transparent shadow-xs hover:bg-accent hover:text-accent-foreground;
+}
+
+/* size */
+.cn-toggle:where([data-size="default"]) {
+  @apply h-9 min-w-9 px-2;
+}
+.cn-toggle:where([data-size="sm"]) {
+  @apply h-8 min-w-8 px-1.5;
+}
+.cn-toggle:where([data-size="lg"]) {
+  @apply h-10 min-w-10 px-2.5;
+}

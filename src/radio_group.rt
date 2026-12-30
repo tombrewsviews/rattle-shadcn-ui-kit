@@ -1,0 +1,146 @@
+//! Radio Group: port of shadcn/ui `radio-group` (new-york-v4). Port path A: native radios.
+//!
+//! shadcn → Castanet: `RadioGroup` (Radix `RadioGroup.Root`) → `radio_group::RadioGroup`, a
+//! `<div role="radiogroup">`; `RadioGroupItem` → `radio_group::Item`, a native
+//! `<input type="radio">` styled with `appearance: none`. Give every item of a group the same
+//! `.name()`: the browser then supplies what Radix scripts (one tab stop on the checked item,
+//! arrow keys move and check, form submission, `required`). `RadioGroupIndicator` + `CircleIcon`
+//! have no element: the dot is the input's `::after`. Items keep `data-slot`, `role="radio"`
+//! and Radix's `data-state="checked|unchecked"`, which `js/radio_group.js` keeps in sync.
+//!
+//! ```ignore
+//! use castanet::radio_group::{Item, RadioGroup};
+//! use castanet::label::Label;
+//! use castanet::text;
+//! RadioGroup::new().aria("label", "Spacing").render(&[
+//!     Item::new().id("r1").name("spacing").value("default").checked(true).render(),
+//!     Label::new().for_id("r1").render(&text("Default")),
+//! ].concat());
+//! ```
+
+use crate::core::{element, void_element, Attrs, Orientation};
+
+/// `<div role="radiogroup" data-slot="radio-group">`.
+#[derive(Default, Clone, Debug)]
+pub struct RadioGroup {
+    attrs: Attrs,
+    orientation: Option<Orientation>,
+    disabled: bool,
+    required: bool,
+}
+
+impl RadioGroup {
+    pub fn new() -> Self {
+        RadioGroup::default()
+    }
+
+    crate::common_builders!();
+
+    /// `aria-orientation` (Radix's `orientation`; native radios answer every arrow key).
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = Some(orientation);
+        self
+    }
+
+    /// Marks the group disabled (`data-disabled`, `aria-disabled`). Disable the items too:
+    /// `Item::disabled(true)`.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `aria-required="true"`. Also set `Item::required(true)` for native validation.
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// `children` is trusted HTML: items and their labels.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("role", "radiogroup"), ("data-slot", "radio-group")];
+        if let Some(o) = self.orientation {
+            d.push(("aria-orientation", o.as_str()));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        if self.required {
+            d.push(("aria-required", "true"));
+        }
+        element("div", "cn-radio-group", &d, &self.attrs, children)
+    }
+}
+
+/// `<input type="radio" data-slot="radio-group-item">`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    checked: bool,
+    disabled: bool,
+    required: bool,
+    invalid: bool,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    /// The group's name: the same for every item of a group.
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.attr("name", name)
+    }
+
+    /// The submitted value.
+    pub fn value(self, value: impl Into<String>) -> Self {
+        self.attr("value", value)
+    }
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// `aria-invalid="true"`: the destructive border and ring.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let state = if self.checked { "checked" } else { "unchecked" };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "radio"),
+            ("role", "radio"),
+            ("data-slot", "radio-group-item"),
+            ("data-state", state),
+        ];
+        if self.checked {
+            d.push(("checked", ""));
+        }
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        if self.required {
+            d.push(("required", ""));
+        }
+        if self.invalid {
+            d.push(("aria-invalid", "true"));
+        }
+        void_element("input", "cn-radio-group-item", &d, &self.attrs)
+    }
+}

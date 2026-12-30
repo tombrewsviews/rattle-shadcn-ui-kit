@@ -1,0 +1,37 @@
+/* Resizable: class strings verbatim from shadcn/ui new-york-v4 ui/resizable.tsx. */
+
+.cn-resizable-panel-group {
+  @apply flex h-full w-full aria-[orientation=vertical]:flex-col;
+  /* Castanet: react-resizable-panels sets this inline on the group. */
+  overflow: hidden;
+}
+
+.cn-resizable-handle {
+  @apply relative flex w-px items-center justify-center bg-border after:absolute after:inset-y-0 after:left-1/2 after:w-1 after:-translate-x-1/2 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-hidden aria-[orientation=horizontal]:h-px aria-[orientation=horizontal]:w-full aria-[orientation=horizontal]:after:left-0 aria-[orientation=horizontal]:after:h-1 aria-[orientation=horizontal]:after:w-full aria-[orientation=horizontal]:after:translate-x-0 aria-[orientation=horizontal]:after:-translate-y-1/2 [&[aria-orientation=horizontal]>div]:rotate-90;
+  /* Castanet: what react-resizable-panels sets inline / globally on handles: no touch scrolling
+     or text selection while dragging, and a resize cursor. */
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+}
+.cn-resizable-handle[aria-orientation="horizontal"] {
+  cursor: row-resize;
+}
+.cn-resizable-handle[aria-disabled="true"] {
+  cursor: default;
+}
+/* Castanet: keep the resize cursor on the whole page while dragging. */
+:root:has(.cn-resizable-handle[data-resize-handle-state="drag"][aria-orientation="vertical"]) * {
+  cursor: col-resize !important;
+}
+:root:has(.cn-resizable-handle[data-resize-handle-state="drag"][aria-orientation="horizontal"]) * {
+  cursor: row-resize !important;
+}
+
+/* The withHandle grip and its GripVerticalIcon. */
+.cn-resizable-handle-grip {
+  @apply z-10 flex h-4 w-3 items-center justify-center rounded-xs border bg-border;
+}
+.cn-resizable-handle-grip-icon {
+  @apply size-2.5;
+}

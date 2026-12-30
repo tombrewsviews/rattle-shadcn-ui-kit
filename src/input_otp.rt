@@ -1,0 +1,220 @@
+//! Input OTP: port of shadcn/ui `input-otp` (new-york-v4), which wraps the `input-otp`
+//! library. Port path C: one real `<input>` laid transparently over the slots, as the library
+//! does, and `js/input_otp.js` mirroring its value, caret and focus into the slots.
+//!
+//! shadcn → Castanet: `InputOTP` → `input_otp::InputOtp` (the library's container `<div>` and
+//! its `<input data-slot="input-otp">`); `InputOTPGroup` → `Group`; `InputOTPSlot` → `Slot`
+//! (`.index(n)`); `InputOTPSeparator` → `Separator`. As upstream, the common builders on
+//! `InputOtp` go to the `<input>` (id, name, aria-label ...); `.container_class()` is
+//! upstream's `containerClassName`.
+//!
+//! ```ignore
+//! use castanet::input_otp::{Group, InputOtp, Separator, Slot};
+//! InputOtp::new().max_length(6).name("code").aria("label", "One-time code").render(&[
+//!     Group::new().render(&(0..3).map(|i| Slot::new().index(i).render()).collect::<String>()),
+//!     Separator::new().render(),
+//!     Group::new().render(&(3..6).map(|i| Slot::new().index(i).render()).collect::<String>()),
+//! ].concat());
+//! ```
+//!
+//! Behaviour: typing fills the slots left to right; the active slot shows the focus ring (and a
+//! blinking caret when empty); ← → move between filled slots (a filled slot is overwritten);
+//! Backspace deletes; paste fills several slots; characters that don't match `.pattern()` are
+//! rejected. Events: `castanet:value-change` ({ value }), and `castanet:complete` ({ value })
+//! when every slot is filled.
+
+use crate::core::{element, void_element, Attrs};
+use crate::icon;
+
+/// The `input-otp` library's `REGEXP_ONLY_DIGITS`.
+pub const REGEXP_ONLY_DIGITS: &str = "^\\d+$";
+/// The `input-otp` library's `REGEXP_ONLY_CHARS`.
+pub const REGEXP_ONLY_CHARS: &str = "^[a-zA-Z]+$";
+/// The `input-otp` library's `REGEXP_ONLY_DIGITS_AND_CHARS`.
+pub const REGEXP_ONLY_DIGITS_AND_CHARS: &str = "^[a-zA-Z0-9]+$";
+
+/// The `input-otp` container `<div>` and its `<input data-slot="input-otp">`.
+#[derive(Clone, Debug)]
+pub struct InputOtp {
+    attrs: Attrs,
+    max_length: u32,
+    pattern: Option<String>,
+    value: Option<String>,
+    disabled: bool,
+    container_class: String,
+}
+
+impl Default for InputOtp {
+    fn default() -> Self {
+        InputOtp {
+            attrs: Attrs::new(),
+            max_length: 6,
+            pattern: None,
+            value: None,
+            disabled: false,
+            container_class: String::new(),
+        }
+    }
+}
+
+impl InputOtp {
+    pub fn new() -> Self {
+        InputOtp::default()
+    }
+
+    crate::common_builders!();
+
+    /// Number of characters (upstream's required `maxLength`; default 6).
+    pub fn max_length(mut self, n: u32) -> Self {
+        self.max_length = n;
+        self
+    }
+
+    /// A regular expression the whole value must match (`REGEXP_ONLY_DIGITS` ...). Also set
+    /// as the input's `pattern`, so the browser validates it in forms.
+    pub fn pattern(mut self, pattern: impl Into<String>) -> Self {
+        self.pattern = Some(pattern.into());
+        self
+    }
+
+    /// The initial value.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.attr("name", name)
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Classes for the container (upstream's `containerClassName`).
+    pub fn container_class(mut self, class: impl Into<String>) -> Self {
+        self.container_class = class.into();
+        self
+    }
+
+    /// `children` is trusted HTML: `Group`s of `Slot`s and `Separator`s.
+    pub fn render(&self, children: &str) -> String {
+        let max = self.max_length.to_string();
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "input-otp"),
+            ("data-input-otp", ""),
+            ("autocomplete", "one-time-code"),
+            ("inputmode", "numeric"),
+            ("spellcheck", "false"),
+            ("maxlength", max.as_str()),
+        ];
+        if let Some(p) = &self.pattern {
+            d.push(("pattern", p.as_str()));
+        }
+        if let Some(v) = &self.value {
+            d.push(("value", v.as_str()));
+        }
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        let input = void_element("input", "cn-input-otp", &d, &self.attrs);
+        let wrap = element("div", "cn-input-otp-input-wrapper", &[], &Attrs::new(), &input);
+        let mut c = Attrs::new();
+        if !self.container_class.is_empty() {
+            c.add_class(self.container_class.as_str());
+        }
+        element(
+            "div",
+            "cn-input-otp-container",
+            &[("data-input-otp-container", "")],
+            &c,
+            &[children.to_string(), wrap].concat(),
+        )
+    }
+}
+
+/// `<div data-slot="input-otp-group">`.
+#[derive(Default, Clone, Debug)]
+pub struct Group {
+    attrs: Attrs,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Group::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML: `Slot`s.
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-input-otp-group", &[("data-slot", "input-otp-group")], &self.attrs, children)
+    }
+}
+
+/// `<div data-slot="input-otp-slot" data-active="false">`: shows character `index`.
+#[derive(Default, Clone, Debug)]
+pub struct Slot {
+    attrs: Attrs,
+    index: u32,
+    invalid: bool,
+}
+
+impl Slot {
+    pub fn new() -> Self {
+        Slot::default()
+    }
+
+    crate::common_builders!();
+
+    /// Which character of the value this slot shows (0-based; upstream's `index`).
+    pub fn index(mut self, index: u32) -> Self {
+        self.index = index;
+        self
+    }
+
+    /// `aria-invalid="true"`: the destructive border (and ring when active).
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// The script fills in the character and the fake caret.
+    pub fn render(&self) -> String {
+        let index = self.index.to_string();
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "input-otp-slot"),
+            ("data-active", "false"),
+            ("data-index", index.as_str()),
+        ];
+        if self.invalid {
+            d.push(("aria-invalid", "true"));
+        }
+        element("div", "cn-input-otp-slot", &d, &self.attrs, "")
+    }
+}
+
+/// `<div data-slot="input-otp-separator" role="separator">` with a `minus` icon.
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self) -> String {
+        element(
+            "div",
+            "cn-input-otp-separator",
+            &[("data-slot", "input-otp-separator"), ("role", "separator")],
+            &self.attrs,
+            &icon::minus().render(),
+        )
+    }
+}

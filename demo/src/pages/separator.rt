@@ -1,0 +1,42 @@
+//! Demo page for `castanet::separator`.
+
+use crate::shell::{example, section, Page};
+use castanet::separator::Separator;
+use castanet::{text, Orientation};
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn separator-demo.
+    let demo = format!(
+        "<div>\
+<div style=\"display:flex;flex-direction:column;gap:0.25rem\"><h4 style=\"margin:0;font-size:0.875rem;line-height:1;font-weight:500\">{}</h4>\
+<p class=\"demo-muted\" style=\"margin:0\">{}</p></div>\
+{}\
+<div id=\"separator-row\" style=\"display:flex;height:1.25rem;align-items:center;gap:1rem;font-size:0.875rem\"><div>{}</div>{}<div>{}</div>{}<div>{}</div></div>\
+</div>",
+        text("Radix Primitives"),
+        text("An open-source UI component library."),
+        Separator::new().id("separator-h").attr("style", "margin-block:1rem").render(),
+        text("Blog"),
+        Separator::new().orientation(Orientation::Vertical).id("separator-v").render(),
+        text("Docs"),
+        Separator::new().vertical().render(),
+        text("Source"),
+    );
+    body.push_str(&section("Demo", &example("separator demo", &demo)));
+
+    let semantic = format!(
+        "<div style=\"display:flex;flex-direction:column;gap:0.75rem\"><p style=\"margin:0\">{}</p>{}<p style=\"margin:0\">{}</p>\
+<div style=\"display:flex;height:2rem;align-items:center;gap:1rem\"><span>{}</span>{}<span>{}</span></div></div>",
+        text("Section one"),
+        Separator::new().decorative(false).id("separator-semantic").render(),
+        text("Section two"),
+        text("Left"),
+        Separator::new().vertical().decorative(false).id("separator-semantic-v").render(),
+        text("Right"),
+    );
+    body.push_str(&section("Semantic", &example("decorative false", &semantic)));
+
+    Page::new("Separator", "Visually or semantically separates content.", body)
+}

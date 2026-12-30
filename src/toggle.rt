@@ -1,0 +1,163 @@
+//! Toggle: port of shadcn/ui `toggle` (new-york-v4). Port path C (tiny):
+//! a `<button aria-pressed>` styled with `toggleVariants`; `js/toggle.js`
+//! flips `aria-pressed` and `data-state="on|off"` on click (Enter / Space
+//! come with the native button).
+//!
+//! shadcn → Castanet: `Toggle` → `toggle::Toggle`; `toggleVariants` →
+//! `toggle::Variant` + `toggle::Size` (also used by `toggle_group`).
+//!
+//! ```ignore
+//! use castanet::{icon, toggle::{Toggle, Variant}};
+//! Toggle::new().variant(Variant::Outline).aria("label", "Toggle bold").render(&bold_icon);
+//! Toggle::new().pressed(true).name("bold").render("B");   // posts bold=on while pressed
+//! ```
+//!
+//! Event (bubbling, on the button): `castanet:pressed-change` with
+//! `detail.pressed`.
+
+use crate::core::{element, esc, Attrs};
+
+/// shadcn `toggleVariants` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Variant {
+    #[default]
+    Default,
+    Outline,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 2] = [Variant::Default, Variant::Outline];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Variant::Default => "default",
+            Variant::Outline => "outline",
+        }
+    }
+}
+
+/// shadcn `toggleVariants` size.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    #[default]
+    Default,
+    Sm,
+    Lg,
+}
+
+impl Size {
+    pub const ALL: [Size; 3] = [Size::Default, Size::Sm, Size::Lg];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Default => "default",
+            Size::Sm => "sm",
+            Size::Lg => "lg",
+        }
+    }
+}
+
+/// A hidden form input (valid inside a `<button>`) that carries a pressed toggle's value; the JS
+/// enables it while pressed and disables it otherwise.
+pub(crate) fn hidden_input(name: &str, value: &str, on: bool) -> String {
+    let mut out = String::from("<input type=\"hidden\" data-castanet-toggle-input name=\"");
+    out.push_str(&esc(name));
+    out.push_str("\" value=\"");
+    out.push_str(&esc(value));
+    out.push('"');
+    if !on {
+        out.push_str(" disabled");
+    }
+    out.push('>');
+    out
+}
+
+/// shadcn `Toggle` (Radix Toggle Root): `<button type="button" aria-pressed>`.
+#[derive(Clone, Debug)]
+pub struct Toggle {
+    attrs: Attrs,
+    variant: Variant,
+    size: Size,
+    pressed: bool,
+    disabled: bool,
+    name: Option<String>,
+    value: String,
+}
+
+impl Default for Toggle {
+    fn default() -> Self {
+        Toggle {
+            attrs: Attrs::default(),
+            variant: Variant::Default,
+            size: Size::Default,
+            pressed: false,
+            disabled: false,
+            name: None,
+            value: "on".to_string(),
+        }
+    }
+}
+
+impl Toggle {
+    pub fn new() -> Self {
+        Toggle::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Initial pressed state (Radix `defaultPressed` / `pressed`).
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = pressed;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Castanet extra: posts `name=value` with the enclosing form while
+    /// pressed (a hidden input inside the button, which HTML allows).
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// The value posted with `.name()` (default `on`).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    /// `children` is trusted HTML (text through `castanet::text`, icons rendered).
+    pub fn render(&self, children: &str) -> String {
+        let state = if self.pressed { "on" } else { "off" };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "button"),
+            ("data-slot", "toggle"),
+            ("data-variant", self.variant.as_str()),
+            ("data-size", self.size.as_str()),
+            ("aria-pressed", if self.pressed { "true" } else { "false" }),
+            ("data-state", state),
+        ];
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        let mut inner = String::from(children);
+        if let Some(name) = &self.name {
+            inner.push_str(&hidden_input(name, &self.value, self.pressed && !self.disabled));
+        }
+        element("button", "cn-toggle", &d, &self.attrs, &inner)
+    }
+}

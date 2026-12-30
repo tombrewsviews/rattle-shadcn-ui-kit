@@ -1,0 +1,290 @@
+//! Navigation Menu: port of shadcn/ui `navigation-menu` (new-york-v4). Port
+//! path C: server-rendered links and panels plus `js/navigation_menu.js` for
+//! Radix's behaviour: panels open on hover (200ms delay, instant while another
+//! is open) or click, slide between items in a shared animated viewport, and
+//! the keyboard works as Radix (← → between items, ↓ / Tab into an open panel,
+//! Esc back to the trigger).
+//!
+//! shadcn → Castanet: `NavigationMenu` → `navigation_menu::NavigationMenu`
+//! (`<nav>`, renders the `Viewport` itself unless `.viewport(false)`),
+//! `NavigationMenuList` → `List` (`<ul>`), `…Item` → `Item` (`<li>`),
+//! `…Trigger` → `Trigger`, `…Content` → `Content`, `…Link` → `Link`,
+//! `…Indicator` → `Indicator`, `…Viewport` → `Viewport`,
+//! `navigationMenuTriggerStyle()` → `trigger_style()` (a class for `.class()`).
+//!
+//! ```ignore
+//! use castanet::{navigation_menu as nm, text};
+//! nm::NavigationMenu::new().render(&nm::List::new().render(&[
+//!     nm::Item::new().render(&[
+//!         nm::Trigger::new().render(&text("Getting started")),
+//!         nm::Content::new().render(&nm::Link::new().href("/docs").render(&text("Introduction"))),
+//!     ].concat()),
+//!     nm::Item::new().render(&nm::Link::new().href("/docs").class(nm::trigger_style()).render(&text("Docs"))),
+//! ].concat()));
+//! ```
+//!
+//! Events: `castanet:value-change` on the root (`detail.value`: the open item's
+//! `.value()` or index, `""` when closed); `castanet:select` on a link inside a
+//! panel (the panel closes).
+
+use crate::core::{element, safe_url, Attrs};
+use crate::icon;
+
+/// shadcn `navigationMenuTriggerStyle()`: the class that makes a top-level
+/// `Link` (or anything else) look like a `Trigger`.
+pub fn trigger_style() -> &'static str {
+    "cn-navigation-menu-trigger-style"
+}
+
+/// shadcn `NavigationMenu`: `<nav aria-label="Main" data-viewport>`.
+#[derive(Clone, Debug)]
+pub struct NavigationMenu {
+    attrs: Attrs,
+    viewport: bool,
+}
+
+impl Default for NavigationMenu {
+    fn default() -> Self {
+        NavigationMenu { attrs: Attrs::default(), viewport: true }
+    }
+}
+
+impl NavigationMenu {
+    pub fn new() -> Self {
+        NavigationMenu::default()
+    }
+
+    crate::common_builders!();
+
+    /// shadcn `viewport` (default true): panels open in one shared, animated
+    /// viewport under the menu. `false`: each panel opens under its own item.
+    pub fn viewport(mut self, viewport: bool) -> Self {
+        self.viewport = viewport;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut inner = String::from(children);
+        if self.viewport {
+            inner.push_str(&Viewport::new().render());
+        }
+        element(
+            "nav",
+            "cn-navigation-menu group/navigation-menu",
+            &[
+                ("aria-label", "Main"),
+                ("data-slot", "navigation-menu"),
+                ("data-viewport", if self.viewport { "true" } else { "false" }),
+                ("data-orientation", "horizontal"),
+            ],
+            &self.attrs,
+            &inner,
+        )
+    }
+}
+
+/// shadcn `NavigationMenuList`: `<ul>`.
+#[derive(Default, Clone, Debug)]
+pub struct List {
+    attrs: Attrs,
+}
+
+impl List {
+    pub fn new() -> Self {
+        List::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "ul",
+            "cn-navigation-menu-list group",
+            &[("data-slot", "navigation-menu-list"), ("data-orientation", "horizontal")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `NavigationMenuItem`: `<li>`, holding a `Trigger` + `Content` or a `Link`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    value: Option<String>,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    /// Radix `value` (`data-value`), reported by `castanet:value-change`.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "navigation-menu-item")];
+        if let Some(v) = &self.value {
+            d.push(("data-value", v.as_str()));
+        }
+        element("li", "cn-navigation-menu-item", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `NavigationMenuTrigger`: `<button aria-expanded>` + a chevron that turns when open.
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    disabled: bool,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "button"),
+            ("data-slot", "navigation-menu-trigger"),
+            ("data-state", "closed"),
+            ("aria-expanded", "false"),
+        ];
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        let inner = format!("{} {}", children, icon::chevron_down().class("cn-navigation-menu-trigger-icon").render());
+        element("button", "cn-navigation-menu-trigger group", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `NavigationMenuContent`: the panel of an item (`hidden` until opened).
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-navigation-menu-content",
+            &[("data-slot", "navigation-menu-content"), ("data-state", "closed"), ("hidden", "")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `NavigationMenuLink`: `<a data-slot="navigation-menu-link">`.
+#[derive(Default, Clone, Debug)]
+pub struct Link {
+    attrs: Attrs,
+    href: Option<String>,
+    active: bool,
+}
+
+impl Link {
+    pub fn new() -> Self {
+        Link::default()
+    }
+
+    crate::common_builders!();
+
+    /// The link target (unsafe schemes become `#`).
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// Radix `active`: the current page (`aria-current="page"`, `data-active="true"`).
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "navigation-menu-link")];
+        if self.active {
+            d.push(("data-active", "true"));
+            d.push(("aria-current", "page"));
+        }
+        if let Some(url) = &self.href {
+            d.push(("href", url.as_str()));
+        }
+        element("a", "cn-navigation-menu-link", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `NavigationMenuIndicator`: the small arrow under the open trigger.
+/// Put it inside `NavigationMenu`, after the `List`.
+#[derive(Default, Clone, Debug)]
+pub struct Indicator {
+    attrs: Attrs,
+}
+
+impl Indicator {
+    pub fn new() -> Self {
+        Indicator::default()
+    }
+
+    crate::common_builders!();
+
+    /// No children (the arrow is built in).
+    pub fn render(&self) -> String {
+        element(
+            "div",
+            "cn-navigation-menu-indicator",
+            &[("data-slot", "navigation-menu-indicator"), ("data-state", "hidden"), ("aria-hidden", "true"), ("hidden", "")],
+            &self.attrs,
+            "<div class=\"cn-navigation-menu-indicator-arrow\"></div>",
+        )
+    }
+}
+
+/// shadcn `NavigationMenuViewport`: the shared panel box under the menu. Rendered
+/// by `NavigationMenu` itself (default `.viewport(true)`); public for custom layouts.
+#[derive(Default, Clone, Debug)]
+pub struct Viewport {
+    attrs: Attrs,
+}
+
+impl Viewport {
+    pub fn new() -> Self {
+        Viewport::default()
+    }
+
+    crate::common_builders!();
+
+    /// No children: the script moves each item's `Content` in.
+    pub fn render(&self) -> String {
+        let inner = element(
+            "div",
+            "cn-navigation-menu-viewport",
+            &[("data-slot", "navigation-menu-viewport"), ("data-state", "closed"), ("hidden", "")],
+            &self.attrs,
+            "",
+        );
+        format!("<div class=\"cn-navigation-menu-viewport-wrapper\">{}</div>", inner)
+    }
+}

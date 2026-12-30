@@ -1,0 +1,43 @@
+//! Unit tests for `castanet::dialog`.
+
+use crate::t::T;
+use castanet::button::Button;
+use castanet::dialog::{Close, Content, Description, Dialog, Footer, Header, Title, Trigger};
+
+pub fn run(t: &mut T) {
+    t.contains("root", &Dialog::new().render(""), "<div class=\"cn-dialog\" data-slot=\"dialog\" data-castanet-root=\"\">");
+    let trig = Trigger::new().target("d1").apply(Button::new()).render("Open");
+    t.contains("trigger keeps the button slot", &trig, "data-slot=\"button\"");
+    t.contains("trigger opens by id", &trig, "data-castanet-open=\"d1\"");
+    t.contains("trigger aria", &trig, "aria-haspopup=\"dialog\" aria-expanded=\"false\"");
+    t.contains("trigger aria-controls", &trig, "aria-controls=\"d1\"");
+    t.contains("plain trigger", &Trigger::new().render("x"), "<button class=\"cn-dialog-trigger\" type=\"button\" data-slot=\"dialog-trigger\"");
+    let c = Content::new().id("d1").render("body");
+    t.contains("content is a dialog", &c, "<dialog id=\"d1\" class=\"cn-dialog-content\" data-slot=\"dialog-content\" data-state=\"closed\" data-castanet-modal=\"\" data-castanet-outside-close=\"true\">body");
+    t.contains("content has the X button; with an id it closes without JS too", &c, "class=\"cn-dialog-content-close\" data-castanet-close commandfor=\"d1\" command=\"close\"><svg");
+    t.contains("X without an id", &Content::new().render(""), "class=\"cn-dialog-content-close\" data-castanet-close><svg");
+    t.contains("X id escaped", &Content::new().id("a\"b").render(""), "commandfor=\"a&quot;b\"");
+    t.contains("trigger opens without JS", &trig, "commandfor=\"d1\" command=\"show-modal\"");
+    t.lacks("trigger without target has no command", &Trigger::new().render("x"), "commandfor");
+    t.contains("close target", &Close::new().target("d1").render("x"), "data-castanet-close=\"\" commandfor=\"d1\" command=\"close\"");
+    t.contains("close target via apply", &Close::new().target("d1").apply(Button::new()).render("x"), "commandfor=\"d1\" command=\"close\"");
+    t.lacks("close without target", &Close::new().render("x"), "commandfor");
+    t.contains("footer close target", &Footer::new().show_close_button(true).close_target("d1").render(""), "data-castanet-close=\"\" commandfor=\"d1\" command=\"close\">Close</button>");
+    t.contains("X has sr-only text", &c, "<span class=\"sr-only\">Close</span>");
+    let c2 = Content::new().show_close_button(false).close_on_outside_click(false).render("");
+    t.lacks("no X", &c2, "cn-dialog-content-close");
+    t.contains("no outside close", &c2, "data-castanet-outside-close=\"false\"");
+    t.contains("close label is escaped", &Content::new().close_label("<x>").render(""), "&lt;x&gt;");
+    t.contains("footer close button", &Footer::new().show_close_button(true).close_label("Done").render(""), "data-variant=\"outline\"");
+    t.contains("footer close button closes", &Footer::new().show_close_button(true).render(""), "data-castanet-close=\"\">Close</button>");
+    t.contains("header", &Header::new().render(""), "data-slot=\"dialog-header\"");
+    t.contains("title is h2", &Title::new().render("T"), "<h2 class=\"cn-dialog-title\" data-slot=\"dialog-title\">T</h2>");
+    t.contains("description is p", &Description::new().render("D"), "<p class=\"cn-dialog-description\"");
+    t.contains("close part", &Close::new().render("x"), "data-castanet-close=\"\"");
+    let kept = Trigger::new().id("t9").class("extra").data("x", "1").apply(Button::new()).render("Open");
+    t.contains("trigger apply keeps id", &kept, "id=\"t9\"");
+    t.contains("trigger apply keeps class", &kept, "class=\"cn-button extra\"");
+    t.contains("trigger apply keeps data", &kept, "data-x=\"1\"");
+    t.contains("close apply keeps id", &Close::new().id("c9").apply(Button::new()).render("x"), "id=\"c9\"");
+    t.contains("close apply", &Close::new().apply(Button::new()).render("x"), "data-castanet-close=\"\"");
+}

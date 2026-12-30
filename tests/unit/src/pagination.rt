@@ -1,0 +1,60 @@
+//! Unit tests for `castanet::pagination`.
+
+use crate::t::T;
+use castanet::button::Size;
+use castanet::pagination::{Content, Ellipsis, Item, Link, Next, Pagination, Previous};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "root",
+        &Pagination::new().render(""),
+        "<nav class=\"cn-pagination\" role=\"navigation\" aria-label=\"pagination\" data-slot=\"pagination\"></nav>",
+    );
+    t.eq("content", &Content::new().render(""), "<ul class=\"cn-pagination-content\" data-slot=\"pagination-content\"></ul>");
+    t.eq("item", &Item::new().render(""), "<li class=\"cn-pagination-item\" data-slot=\"pagination-item\"></li>");
+    t.eq(
+        "link",
+        &Link::new().href("?page=2").render("2"),
+        "<a class=\"cn-button cn-pagination-link\" data-slot=\"pagination-link\" data-variant=\"ghost\" data-size=\"icon\" href=\"?page=2\">2</a>",
+    );
+    t.eq(
+        "active link",
+        &Link::new().href("?page=3").active(true).render("3"),
+        "<a class=\"cn-button cn-pagination-link\" aria-current=\"page\" data-slot=\"pagination-link\" data-active=\"true\" data-variant=\"outline\" data-size=\"icon\" href=\"?page=3\">3</a>",
+    );
+    t.contains("link size", &Link::new().size(Size::Sm).render(""), "data-size=\"sm\"");
+    let dis = Link::new().href("?p=1").disabled(true).render("1");
+    t.contains("disabled link", &dis, "aria-disabled=\"true\" tabindex=\"-1\"");
+    t.lacks("disabled link has no href", &dis, "href=");
+    t.contains("unsafe href", &Link::new().href("javascript:x").render(""), "href=\"#\"");
+    let prev = Previous::new().href("?page=1").render();
+    t.contains("previous", &prev, "class=\"cn-button cn-pagination-link cn-pagination-previous\" data-slot=\"pagination-link\" data-variant=\"ghost\" data-size=\"default\" href=\"?page=1\" aria-label=\"Go to previous page\"");
+    t.contains("previous icon first", &prev, "lucide-chevron-left");
+    t.contains("previous label", &prev, "</svg><span class=\"cn-pagination-label\">Previous</span></a>");
+    let next = Next::new().href("?page=3").label("Później").aria("label", "Następna").render();
+    t.contains("next", &next, "cn-pagination-next");
+    t.contains("next label", &next, "<span class=\"cn-pagination-label\">Później</span><svg");
+    t.contains("next aria override", &next, "aria-label=\"Następna\"");
+    t.contains("next disabled", &Next::new().disabled(true).render(), "aria-disabled=\"true\"");
+    let el = Ellipsis::new().render();
+    t.contains("ellipsis", &el, "<span class=\"cn-pagination-ellipsis\" aria-hidden=\"true\" data-slot=\"pagination-ellipsis\">");
+    t.contains("ellipsis sr", &el, "<span class=\"sr-only\">More pages</span>");
+
+    t.contains("previous label escaped", &Previous::new().label("<b>").render(), "<span class=\"cn-pagination-label\">&lt;b&gt;</span>");
+    t.contains("ellipsis label escaped", &Ellipsis::new().label("<b>").render(), "<span class=\"sr-only\">&lt;b&gt;</span>");
+    t.contains("previous aria escaped", &Previous::new().aria("label", "\"x").render(), "aria-label=\"&quot;x\"");
+    // docs/components/pagination.md example, verbatim.
+    {
+        use castanet::pagination as pg;
+        use castanet::text;
+        let html = pg::Pagination::new().render(&pg::Content::new().render(&[
+            pg::Item::new().render(&pg::Previous::new().href("?page=1").render()),
+            pg::Item::new().render(&pg::Link::new().href("?page=1").render(&text("1"))),
+            pg::Item::new().render(&pg::Link::new().href("?page=2").active(true).render(&text("2"))),
+            pg::Item::new().render(&pg::Link::new().href("?page=3").render(&text("3"))),
+            pg::Item::new().render(&pg::Ellipsis::new().render()),
+            pg::Item::new().render(&pg::Next::new().href("?page=3").render()),
+        ].concat()));
+        t.contains("docs example", &html, "aria-current=\"page\" data-slot=\"pagination-link\" data-active=\"true\" data-variant=\"outline\"");
+    }
+}

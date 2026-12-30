@@ -1,0 +1,51 @@
+//! Kbd: port of shadcn/ui `kbd` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Kbd`, `KbdGroup` → `kbd::{Kbd, Group}`. Both render `<kbd>`, as
+//! upstream (the group is a `<kbd>` holding `<kbd>`s, which is the HTML way to
+//! write a key combination). Inside a tooltip's content the key turns translucent.
+//!
+//! ```ignore
+//! use castanet::kbd::{Group, Kbd};
+//! use castanet::text;
+//! Group::new().render(&[Kbd::new().render("⌘"), Kbd::new().render(&text("K"))].concat());
+//! ```
+
+use crate::core::{element, Attrs};
+
+/// shadcn `Kbd`: `<kbd data-slot="kbd">`.
+#[derive(Default, Clone, Debug)]
+pub struct Kbd {
+    attrs: Attrs,
+}
+
+impl Kbd {
+    pub fn new() -> Self {
+        Kbd::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML: the key's text or an icon.
+    pub fn render(&self, children: &str) -> String {
+        element("kbd", "cn-kbd", &[("data-slot", "kbd")], &self.attrs, children)
+    }
+}
+
+/// shadcn `KbdGroup`: `<kbd data-slot="kbd-group">` around several `Kbd`.
+#[derive(Default, Clone, Debug)]
+pub struct Group {
+    attrs: Attrs,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Group::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML: `Kbd`s, optionally with text between them.
+    pub fn render(&self, children: &str) -> String {
+        element("kbd", "cn-kbd-group", &[("data-slot", "kbd-group")], &self.attrs, children)
+    }
+}

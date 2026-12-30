@@ -1,0 +1,489 @@
+//! Sonner: port of shadcn/ui `sonner` (new-york-v4), the `Toaster` that shows toasts. Port path C
+//! (`js/sonner.js`, a reimplementation of the `sonner` library's behaviour and styles, MIT).
+//!
+//! shadcn `Toaster` → `sonner::Toaster`: render it once per page (e.g. at the end of `<body>`).
+//! It holds the live region and shadcn's icons (success, info, warning, error, loading). Toasts
+//! then come from three places:
+//!
+//! - JavaScript: `Castanet.toast("Event created", { description, action, … })`,
+//!   `Castanet.toast.success(…)`, `.info`, `.warning`, `.error`, `.loading`, `.promise`,
+//!   `.dismiss(id)`, as sonner's `toast()` API.
+//! - A button: `sonner::Trigger::new("Event created").description("…").apply(button)` shows a toast
+//!   on click (declarative `data-castanet-toast*` attributes, no script of your own).
+//! - The server (a flash message after a redirect): `sonner::Toast::new("Saved").render()` emits a
+//!   `<template data-castanet-flash>` that the script turns into a toast on load.
+//!
+//! ```ignore
+//! use castanet::sonner::{Toast, Toaster, Trigger, Type};
+//! use castanet::button::{Button, Variant};
+//! use castanet::text;
+//! let toaster = Toaster::new().render();
+//! let flash = Toast::new("Profile saved").kind(Type::Success).render();
+//! let btn = Trigger::new("Event has been created").description("Sunday, 3 December at 9:00")
+//!     .action("Undo").apply(Button::new().variant(Variant::Outline)).render(&text("Show toast"));
+//! ```
+
+use crate::button::Button;
+use crate::core::{element, esc, safe_url, Attrs};
+use crate::icon::{self, Icon};
+
+/// Lucide `octagon-x` (ISC), shadcn's error icon. Proposed for `castanet::icon`.
+
+/// Where the toasts stack (sonner's `position`), `data-y-position` / `data-x-position`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Position {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    BottomLeft,
+    BottomCenter,
+    #[default]
+    BottomRight,
+}
+
+impl Position {
+    pub const ALL: [Position; 6] = [
+        Position::TopLeft,
+        Position::TopCenter,
+        Position::TopRight,
+        Position::BottomLeft,
+        Position::BottomCenter,
+        Position::BottomRight,
+    ];
+
+    /// sonner's value, e.g. `"bottom-right"`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Position::TopLeft => "top-left",
+            Position::TopCenter => "top-center",
+            Position::TopRight => "top-right",
+            Position::BottomLeft => "bottom-left",
+            Position::BottomCenter => "bottom-center",
+            Position::BottomRight => "bottom-right",
+        }
+    }
+
+    fn y(self) -> &'static str {
+        match self {
+            Position::TopLeft | Position::TopCenter | Position::TopRight => "top",
+            _ => "bottom",
+        }
+    }
+
+    fn x(self) -> &'static str {
+        match self {
+            Position::TopLeft | Position::BottomLeft => "left",
+            Position::TopCenter | Position::BottomCenter => "center",
+            _ => "right",
+        }
+    }
+}
+
+/// A toast's type (sonner's `toast.success()` … → `data-type`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Type {
+    #[default]
+    Default,
+    Success,
+    Info,
+    Warning,
+    Error,
+    Loading,
+}
+
+impl Type {
+    pub const ALL: [Type; 6] = [Type::Default, Type::Success, Type::Info, Type::Warning, Type::Error, Type::Loading];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Type::Default => "default",
+            Type::Success => "success",
+            Type::Info => "info",
+            Type::Warning => "warning",
+            Type::Error => "error",
+            Type::Loading => "loading",
+        }
+    }
+}
+
+/// shadcn `Toaster`: `<section aria-label="Notifications alt+T" aria-live="polite">` holding the
+/// `<ol data-sonner-toaster class="toaster group">` the toasts go in, plus the icon templates.
+#[derive(Clone, Debug)]
+pub struct Toaster {
+    attrs: Attrs,
+    position: Position,
+    expand: bool,
+    rich_colors: bool,
+    close_button: bool,
+    invert: bool,
+    visible_toasts: u32,
+    duration: u32,
+    gap: u32,
+    offset: String,
+    mobile_offset: String,
+    label: String,
+    dir: String,
+}
+
+impl Default for Toaster {
+    fn default() -> Self {
+        Toaster {
+            attrs: Attrs::default(),
+            position: Position::BottomRight,
+            expand: false,
+            rich_colors: false,
+            close_button: false,
+            invert: false,
+            visible_toasts: 3,
+            duration: 4000,
+            gap: 14,
+            offset: "24px".to_string(),
+            mobile_offset: "16px".to_string(),
+            label: "Notifications".to_string(),
+            dir: "ltr".to_string(),
+        }
+    }
+}
+
+impl Toaster {
+    pub fn new() -> Self {
+        Toaster::default()
+    }
+
+    crate::common_builders!();
+
+    /// Default `BottomRight`, as sonner.
+    pub fn position(mut self, position: Position) -> Self {
+        self.position = position;
+        self
+    }
+
+    /// Always show the stack expanded (sonner's `expand`); otherwise it expands on hover.
+    pub fn expand(mut self, expand: bool) -> Self {
+        self.expand = expand;
+        self
+    }
+
+    /// Coloured success / info / warning / error toasts (sonner's `richColors`).
+    pub fn rich_colors(mut self, on: bool) -> Self {
+        self.rich_colors = on;
+        self
+    }
+
+    /// A close button on every toast (sonner's `closeButton`).
+    pub fn close_button(mut self, on: bool) -> Self {
+        self.close_button = on;
+        self
+    }
+
+    /// Dark toasts on a light page and vice versa (sonner's `invert`).
+    pub fn invert(mut self, on: bool) -> Self {
+        self.invert = on;
+        self
+    }
+
+    /// How many toasts are visible at once (default 3).
+    pub fn visible_toasts(mut self, n: u32) -> Self {
+        self.visible_toasts = n;
+        self
+    }
+
+    /// Default time a toast stays, in ms (default 4000).
+    pub fn duration(mut self, ms: u32) -> Self {
+        self.duration = ms;
+        self
+    }
+
+    /// Gap between expanded toasts in px (default 14).
+    pub fn gap(mut self, px: u32) -> Self {
+        self.gap = px;
+        self
+    }
+
+    /// Distance from the viewport edges, a CSS length (default `24px`; `16px` on small screens,
+    /// see `mobile_offset`). Escaped.
+    pub fn offset(mut self, offset: impl Into<String>) -> Self {
+        self.offset = offset.into();
+        self
+    }
+
+    /// Distance from the edges below 600px wide (default `16px`).
+    pub fn mobile_offset(mut self, offset: impl Into<String>) -> Self {
+        self.mobile_offset = offset.into();
+        self
+    }
+
+    /// The live region's label (default "Notifications"; " alt+T" is appended, as sonner).
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    /// `ltr` (default) or `rtl`.
+    pub fn dir(mut self, dir: impl Into<String>) -> Self {
+        self.dir = dir.into();
+        self
+    }
+
+    fn icons() -> String {
+        let pairs: [(&str, Icon); 5] = [
+            ("success", icon::circle_check()),
+            ("info", icon::info()),
+            ("warning", icon::triangle_alert()),
+            ("error", icon::octagon_x()),
+            ("loading", icon::loader_circle()),
+        ];
+        let mut out = String::new();
+        for (name, svg) in pairs.iter() {
+            out.push_str("<template data-sonner-icon=\"");
+            out.push_str(name);
+            out.push_str("\">");
+            out.push_str(&svg.clone().class("cn-toaster-icon").render());
+            out.push_str("</template>");
+        }
+        out.push_str("<template data-sonner-icon=\"close\">");
+        out.push_str(&icon::x().size(12).stroke_width("1.5").render());
+        out.push_str("</template>");
+        out
+    }
+
+    /// Renders the (empty) toaster.
+    pub fn render(&self) -> String {
+        let visible = self.visible_toasts.to_string();
+        let duration = self.duration.to_string();
+        let gap = self.gap.to_string();
+        let flag = |b: bool| if b { "true" } else { "false" };
+        let list = element(
+            "ol",
+            "cn-toaster toaster group",
+            &[
+                ("data-sonner-toaster", ""),
+                ("data-sonner-theme", "light"),
+                ("data-y-position", self.position.y()),
+                ("data-x-position", self.position.x()),
+                ("data-position", self.position.as_str()),
+                ("data-expand", flag(self.expand)),
+                ("data-rich-colors", flag(self.rich_colors)),
+                ("data-close-button", flag(self.close_button)),
+                ("data-invert", flag(self.invert)),
+                ("data-visible-toasts", visible.as_str()),
+                ("data-duration", duration.as_str()),
+                ("data-gap", gap.as_str()),
+                ("data-offset", self.offset.as_str()),
+                ("data-mobile-offset", self.mobile_offset.as_str()),
+                ("dir", self.dir.as_str()),
+                ("tabindex", "-1"),
+            ],
+            &self.attrs,
+            "",
+        );
+        let label = format!("{} alt+T", self.label);
+        format!(
+            "<section aria-label=\"{}\" tabindex=\"-1\" aria-live=\"polite\" aria-relevant=\"additions text\" aria-atomic=\"false\" data-castanet-toaster>{}{}</section>",
+            esc(&label),
+            list,
+            Toaster::icons()
+        )
+    }
+}
+
+/// The toast options shared by `Toast` and `Trigger`, as `data-*` attributes the script reads.
+#[derive(Default, Clone, Debug)]
+struct Options {
+    kind: Type,
+    description: Option<String>,
+    action: Option<String>,
+    action_href: Option<String>,
+    cancel: Option<String>,
+    duration: Option<String>,
+    close_button: Option<bool>,
+    dismissible: bool,
+    important: bool,
+    toast_id: Option<String>,
+}
+
+impl Options {
+    fn pairs(&self, prefix: &str) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        let mut put = |k: &str, v: String| out.push((format!("{}-{}", prefix, k), v));
+        put("type", self.kind.as_str().to_string());
+        if let Some(d) = &self.description {
+            put("description", d.clone());
+        }
+        if let Some(a) = &self.action {
+            put("action", a.clone());
+        }
+        if let Some(h) = &self.action_href {
+            put("action-href", h.clone());
+        }
+        if let Some(c) = &self.cancel {
+            put("cancel", c.clone());
+        }
+        if let Some(d) = &self.duration {
+            put("duration", d.clone());
+        }
+        if let Some(c) = self.close_button {
+            put("close-button", if c { "true".to_string() } else { "false".to_string() });
+        }
+        if !self.dismissible {
+            put("dismissible", "false".to_string());
+        }
+        if self.important {
+            put("important", "true".to_string());
+        }
+        if let Some(id) = &self.toast_id {
+            put("id", id.clone());
+        }
+        out
+    }
+}
+
+macro_rules! option_builders {
+    () => {
+        /// The toast type (default `Type::Default`).
+        pub fn kind(mut self, kind: Type) -> Self {
+            self.opts.kind = kind;
+            self
+        }
+
+        /// A second, muted line (plain text, escaped).
+        pub fn description(mut self, text: impl Into<String>) -> Self {
+            self.opts.description = Some(text.into());
+            self
+        }
+
+        /// An action button (plain text). Clicking it fires `castanet:toast-action` on the
+        /// toaster (cancelable; not cancelled, the toast closes).
+        pub fn action(mut self, label: impl Into<String>) -> Self {
+            self.opts.action = Some(label.into());
+            self
+        }
+
+        /// Makes the action a link to `url` (unsafe schemes become `#`).
+        pub fn action_href(mut self, url: impl Into<String>) -> Self {
+            let url: String = url.into();
+            self.opts.action_href = Some(safe_url(&url));
+            self
+        }
+
+        /// A cancel button (plain text) that closes the toast.
+        pub fn cancel(mut self, label: impl Into<String>) -> Self {
+            self.opts.cancel = Some(label.into());
+            self
+        }
+
+        /// How long it stays, in ms (overrides the toaster's).
+        pub fn duration(mut self, ms: u32) -> Self {
+            self.opts.duration = Some(ms.to_string());
+            self
+        }
+
+        /// Stays until dismissed (sonner's `duration: Infinity`).
+        pub fn persistent(mut self) -> Self {
+            self.opts.duration = Some("Infinity".to_string());
+            self
+        }
+
+        /// Shows (or hides) the close button for this toast.
+        pub fn close_button(mut self, on: bool) -> Self {
+            self.opts.close_button = Some(on);
+            self
+        }
+
+        /// `dismissible(false)`: no swipe or close button; it goes when its time is up.
+        pub fn dismissible(mut self, on: bool) -> Self {
+            self.opts.dismissible = on;
+            self
+        }
+
+        /// Announced assertively (sonner's `important`).
+        pub fn important(mut self, on: bool) -> Self {
+            self.opts.important = on;
+            self
+        }
+
+        /// A toast id: showing another toast with the same id replaces it.
+        pub fn toast_id(mut self, id: impl Into<String>) -> Self {
+            self.opts.toast_id = Some(id.into());
+            self
+        }
+    };
+}
+
+/// A server-rendered toast (a flash message): `<template data-castanet-flash …>` that the
+/// script shows on load. Text is escaped.
+#[derive(Clone, Debug)]
+pub struct Toast {
+    attrs: Attrs,
+    title: String,
+    opts: Options,
+}
+
+impl Toast {
+    pub fn new(title: impl Into<String>) -> Self {
+        Toast { attrs: Attrs::default(), title: title.into(), opts: Options { dismissible: true, ..Options::default() } }
+    }
+
+    crate::common_builders!();
+    option_builders!();
+
+    pub fn render(&self) -> String {
+        let mut attrs = self.attrs.clone();
+        attrs.set("data-toast-title", self.title.clone());
+        for (k, v) in self.opts.pairs("data-toast") {
+            if attrs.get(&k).is_none() {
+                attrs.set(k, v);
+            }
+        }
+        element("template", "", &[("data-castanet-flash", "")], &attrs, "")
+    }
+}
+
+/// Shows a toast when a button (or any element) is clicked: `data-castanet-toast="<title>"` and
+/// `data-toast-*` options. Text is escaped.
+#[derive(Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    title: String,
+    opts: Options,
+}
+
+impl Trigger {
+    pub fn new(title: impl Into<String>) -> Self {
+        Trigger { attrs: Attrs::default(), title: title.into(), opts: Options { dismissible: true, ..Options::default() } }
+    }
+
+    crate::common_builders!();
+    option_builders!();
+
+    /// The `(name, value)` attributes to put on any element (raw; escape when rendering, as
+    /// `.attr()` does).
+    pub fn attributes(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = vec![("data-castanet-toast".to_string(), self.title.clone())];
+        out.extend(self.opts.pairs("data-toast"));
+        out
+    }
+
+    /// Adds the toast attributes (and whatever was set on this part) to a `Button`.
+    pub fn apply(&self, button: Button) -> Button {
+        let mut b = button;
+        for (k, v) in self.attributes() {
+            b = b.attr(k, v);
+        }
+        for (k, v) in self.attrs.entries() {
+            b = b.attr(k, v);
+        }
+        b
+    }
+
+    /// A plain `<button type="button">` with the toast attributes.
+    pub fn render(&self, children: &str) -> String {
+        let mut attrs = self.attrs.clone();
+        for (k, v) in self.attributes() {
+            if attrs.get(&k).is_none() {
+                attrs.set(k, v);
+            }
+        }
+        element("button", "", &[("type", "button")], &attrs, children)
+    }
+}

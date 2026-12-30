@@ -1,0 +1,19 @@
+/* Aspect Ratio: shadcn's AspectRatio has no classes; these rules are Radix's inline styles. */
+
+/* Castanet: Radix's wrapper (position:relative; width:100%; padding-bottom:<1/ratio>), with CSS
+   aspect-ratio instead of padding-bottom. The ratio itself comes from the element's style. */
+.cn-aspect-ratio-wrapper {
+  position: relative;
+  width: 100%;
+}
+/* Castanet: Radix's inner element (position:absolute; inset:0). */
+.cn-aspect-ratio {
+  position: absolute;
+  inset: 0;
+}
+/* Castanet: a direct image or video fills the box (shadcn's examples add
+   "h-full w-full object-cover"; Castanet markup has no utility classes). */
+.cn-aspect-ratio > img,
+.cn-aspect-ratio > video {
+  @apply size-full object-cover;
+}

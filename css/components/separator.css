@@ -1,0 +1,5 @@
+/* Separator: class strings verbatim from shadcn/ui new-york-v4 ui/separator.tsx. */
+
+.cn-separator {
+  @apply shrink-0 bg-border data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-px;
+}

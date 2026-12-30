@@ -1,0 +1,73 @@
+//! Unit tests for `castanet::tabs`.
+
+use crate::t::T;
+use castanet::tabs::{Content, List, ListVariant, Tabs, Trigger};
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    t.eq("root", &Tabs::new().render(""), "<div class=\"cn-tabs group/tabs\" data-slot=\"tabs\" data-orientation=\"horizontal\"></div>");
+    t.contains(
+        "root vertical, default value, manual",
+        &Tabs::new().orientation(Orientation::Vertical).default_value("a\"b").manual(true).render(""),
+        "data-orientation=\"vertical\" data-default-value=\"a&quot;b\" data-activation=\"manual\"",
+    );
+    t.eq(
+        "list",
+        &List::new().render(""),
+        "<div class=\"cn-tabs-list group/tabs-list\" role=\"tablist\" aria-orientation=\"horizontal\" data-slot=\"tabs-list\" data-variant=\"default\"></div>",
+    );
+    t.contains("list line", &List::new().variant(ListVariant::Line).orientation(Orientation::Vertical).render(""), "aria-orientation=\"vertical\" data-slot=\"tabs-list\" data-variant=\"line\"");
+    t.ok("list variants", ListVariant::ALL.len() == 2, "two variants");
+    t.eq(
+        "trigger",
+        &Trigger::new().value("a").render("A"),
+        "<button class=\"cn-tabs-trigger\" type=\"button\" role=\"tab\" aria-selected=\"false\" data-state=\"inactive\" tabindex=\"-1\" data-slot=\"tabs-trigger\" data-value=\"a\">A</button>",
+    );
+    t.contains("trigger active", &Trigger::new().value("a").active(true).render(""), "aria-selected=\"true\" data-state=\"active\" tabindex=\"0\"");
+    t.contains("trigger disabled", &Trigger::new().disabled(true).render(""), "disabled=\"\" data-disabled=\"\"");
+    t.eq(
+        "content inactive",
+        &Content::new().value("a").render("x"),
+        "<div class=\"cn-tabs-content\" role=\"tabpanel\" tabindex=\"0\" data-state=\"inactive\" data-slot=\"tabs-content\" data-value=\"a\" hidden=\"\">x</div>",
+    );
+    let active = Content::new().value("a").active(true).render("x");
+    t.contains("content active", &active, "data-state=\"active\"");
+    t.lacks("content active not hidden", &active, "hidden");
+
+    // Link tabs.
+    t.eq("nav root", &Tabs::new().nav(true).aria("label", "Views").render(""), "<nav class=\"cn-tabs group/tabs\" data-slot=\"tabs\" data-orientation=\"horizontal\" aria-label=\"Views\"></nav>");
+    t.eq("links list", &List::new().links(true).render(""), "<div class=\"cn-tabs-list group/tabs-list\" data-slot=\"tabs-list\" data-variant=\"default\"></div>");
+    t.eq(
+        "link trigger active",
+        &Trigger::new().href("/a?x=1&y=2").active(true).render("A"),
+        "<a class=\"cn-tabs-trigger\" data-slot=\"tabs-trigger\" data-state=\"active\" href=\"/a?x=1&amp;y=2\" aria-current=\"page\">A</a>",
+    );
+    let inactive = Trigger::new().href("/b").value("b").render("B");
+    t.contains("link trigger inactive", &inactive, "data-state=\"inactive\" data-value=\"b\" href=\"/b\"");
+    t.lacks("link trigger has no tab role", &inactive, "role=");
+    t.lacks("link trigger inactive not current", &inactive, "aria-current");
+    t.contains("link trigger unsafe url", &Trigger::new().href("javascript:alert(1)").render(""), "href=\"#\"");
+    let off = Trigger::new().href("/c").disabled(true).render("C");
+    t.contains("link trigger disabled", &off, "aria-disabled=\"true\" data-disabled=\"\"");
+    t.lacks("link trigger disabled has no href", &off, "href");
+
+    // docs/components/tabs.md example, verbatim.
+    {
+        use castanet::text;
+        let html = Tabs::new().render(&[
+            List::new().render(&[
+                Trigger::new().value("account").active(true).render(&text("Account")),
+                Trigger::new().value("password").render(&text("Password")),
+                Trigger::new().value("billing").disabled(true).render(&text("Billing")),
+            ].concat()),
+            Content::new().value("account").active(true).render("…"),
+            Content::new().value("password").render("…"),
+            Content::new().value("billing").render("…"),
+        ].concat());
+        t.contains("docs example", &html, "data-value=\"billing\" disabled=\"\" data-disabled=\"\">Billing</button>");
+        let v = Tabs::new().orientation(Orientation::Vertical).manual(true).default_value("b").render(&[
+            List::new().variant(ListVariant::Line).orientation(Orientation::Vertical).render("…"),
+        ].concat());
+        t.contains("docs example vertical", &v, "data-activation=\"manual\"");
+    }
+}

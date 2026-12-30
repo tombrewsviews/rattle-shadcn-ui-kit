@@ -1,0 +1,207 @@
+//! Demo page for `castanet::alert_dialog`.
+
+use crate::shell::{example, section, Page};
+use castanet::alert_dialog::{Action, AlertDialog, Cancel, Content, Description, Footer, Header, Media, Size, Title, Trigger};
+use castanet::button::{self, Button, Variant};
+use castanet::layout::{Inline, Toolbar};
+use castanet::{icon, text};
+
+/// Lucide `trash-2` (ISC).
+/// Lucide `circle-fading-plus` (ISC).
+
+fn header(title: &str, description: &str) -> String {
+    Header::new().render(&[Title::new().render(&text(title)), Description::new().render(&text(description))].concat())
+}
+
+fn header_with_media(media: &str, title: &str, description: &str) -> String {
+    Header::new().render(
+        &[Media::new().render(media), Title::new().render(&text(title)), Description::new().render(&text(description))].concat(),
+    )
+}
+
+fn alert(trigger: Button, trigger_text: &str, content: Content, body: &str) -> String {
+    AlertDialog::new().render(&[Trigger::new().apply(trigger).render(&text(trigger_text)), content.render(body)].concat())
+}
+
+fn footer(cancel: &str, action: Action, action_text: &str) -> String {
+    Footer::new().render(&[Cancel::new().render(&text(cancel)), action.render(&text(action_text))].concat())
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn alert-dialog-demo.
+    let demo = alert(
+        Button::new().variant(Variant::Outline).id("open-demo"),
+        "Show Dialog",
+        Content::new().id("ad-demo"),
+        &[
+            header(
+                "Are you absolutely sure?",
+                "This action cannot be undone. This will permanently delete your account and remove your data from our servers.",
+            ),
+            Footer::new().render(&[Cancel::new().id("ad-demo-cancel").render(&text("Cancel")), Action::new().id("ad-demo-action").render(&text("Continue"))].concat()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Alert Dialog", &example("basic", &demo)));
+
+    // Sizes, media, destructive.
+    let small = alert(
+        Button::new().variant(Variant::Outline).id("open-small"),
+        "Small",
+        Content::new().id("ad-small").size(Size::Sm),
+        &[
+            header("Allow accessory to connect?", "Do you want to allow the USB accessory to connect to this device?"),
+            footer("Don't allow", Action::new(), "Allow"),
+        ]
+        .concat(),
+    );
+    let media = alert(
+        Button::new().variant(Variant::Outline).id("open-media"),
+        "Media",
+        Content::new().id("ad-media"),
+        &[
+            header_with_media(
+                &icon::circle_fading_plus().render(),
+                "Share this project?",
+                "Anyone with the link will be able to view and edit this project.",
+            ),
+            footer("Cancel", Action::new(), "Share"),
+        ]
+        .concat(),
+    );
+    let small_media = alert(
+        Button::new().variant(Variant::Outline).id("open-small-media"),
+        "Small with media",
+        Content::new().id("ad-small-media").size(Size::Sm),
+        &[
+            header_with_media(
+                &icon::info().render(),
+                "Allow accessory to connect?",
+                "Do you want to allow the USB accessory to connect to this device?",
+            ),
+            footer("Don't allow", Action::new(), "Allow"),
+        ]
+        .concat(),
+    );
+    let destructive = alert(
+        Button::new().variant(Variant::Destructive).id("open-destructive"),
+        "Delete chat",
+        Content::new().id("ad-destructive").size(Size::Sm),
+        &[
+            header_with_media(
+                &icon::trash_2().render(),
+                "Delete chat?",
+                "This will permanently delete this chat conversation. View Settings to delete any memories saved during this chat.",
+            ),
+            Footer::new().render(
+                &[
+                    Cancel::new().variant(button::Variant::Ghost).render(&text("Cancel")),
+                    Action::new().variant(button::Variant::Destructive).id("ad-destructive-action").render(&text("Delete")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Sizes and media",
+        &example(
+            "size sm, media, sm with media, destructive action with ghost cancel",
+            &Inline::new().render(&[small, media, small_media, destructive].concat()),
+        ),
+    ));
+
+    // Action as a form submit and as a link.
+    let submit = alert(
+        Button::new().variant(Variant::Secondary).id("open-submit"),
+        "Archive (form)",
+        Content::new().id("ad-submit"),
+        &format!(
+            "<form method=\"dialog\" class=\"demo-contents\">{}{}</form>",
+            header("Archive this project?", "Archived projects are read-only. The Action is a submit button of a <form method=\"dialog\">."),
+            Footer::new().render(
+                &[
+                    Cancel::new().render(&text("Cancel")),
+                    Action::new().submit().attr("name", "answer").attr("value", "archive").id("ad-submit-action").render(&text("Archive")),
+                ]
+                .concat()
+            )
+        ),
+    );
+    let link = alert(
+        Button::new().variant(Variant::Secondary).id("open-link"),
+        "Leave (link)",
+        Content::new().id("ad-link"),
+        &[
+            header("Leave without saving?", "Your changes will be lost. The Action is a link."),
+            footer("Stay", Action::new().href("#left").id("ad-link-action"), "Leave"),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Action kinds",
+        &example(
+            "submit in a form method=dialog, link",
+            &Inline::new().render(&[submit, link, "<span class=\"demo-muted\" id=\"ad-result\" aria-live=\"polite\"></span>".to_string()].concat()),
+        ),
+    ));
+
+    // Composition: a list with a toolbar; every row's Delete opens one shared dialog by id.
+    let mut rows = String::new();
+    for (i, (name, owner)) in [("Marketing site", "Olivia Martin"), ("Mobile app", "Jackson Lee"), ("Billing service", "Isabella Nguyen")].iter().enumerate() {
+        let trigger = Trigger::new()
+            .target("ad-row")
+            .apply(Button::new().variant(Variant::Ghost).size(button::Size::Sm).id(format!("row-delete-{}", i + 1)).data("project", *name))
+            .render(&text("Delete"));
+        rows.push_str(&format!(
+            "<tr style=\"border-bottom:1px solid var(--border)\"><td style=\"padding:0.5rem\">{}</td><td style=\"padding:0.5rem\" class=\"demo-muted\">{}</td><td style=\"padding:0.25rem 0.5rem;text-align:right\">{}</td></tr>",
+            text(name),
+            text(owner),
+            trigger
+        ));
+    }
+    let table = format!(
+        "<table style=\"width:100%;border-collapse:collapse;font-size:0.875rem;margin-top:1rem\"><thead><tr style=\"border-bottom:1px solid var(--border);text-align:left\"><th style=\"padding:0.5rem;font-weight:500\">{}</th><th style=\"padding:0.5rem;font-weight:500\">{}</th><th></th></tr></thead><tbody>{}</tbody></table>",
+        text("Project"),
+        text("Owner"),
+        rows
+    );
+    let toolbar = Toolbar::new().render(
+        &[
+            Button::new().variant(Variant::Outline).render(&format!("{}{}", icon::plus().render(), text("New project"))),
+            AlertDialog::new().render(
+                &[
+                    Trigger::new().apply(Button::new().variant(Variant::Outline).id("open-delete-all")).render(&format!("{}{}", icon::trash_2().render(), text("Delete all"))),
+                    Content::new().render(
+                        &[
+                            header("Delete all projects?", "This action cannot be undone. All three projects and their deployments will be deleted."),
+                            footer("Cancel", Action::new().variant(button::Variant::Destructive), "Delete all"),
+                        ]
+                        .concat(),
+                    ),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let shared = Content::new().id("ad-row").size(Size::Sm).render(
+        &[
+            header("Delete project?", "The project and its deployments will be deleted. This cannot be undone."),
+            Footer::new().render(&[Cancel::new().render(&text("Cancel")), Action::new().variant(button::Variant::Destructive).render(&text("Delete"))].concat()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "In a page",
+        &example("toolbar and table rows sharing one dialog by id", &format!("{}{}{}", toolbar, table, shared)),
+    ));
+
+    Page::new(
+        "Alert Dialog",
+        "A modal dialog that interrupts the user with important content and expects a response.",
+        body,
+    )
+}

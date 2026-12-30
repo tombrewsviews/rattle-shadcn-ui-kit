@@ -1,0 +1,200 @@
+//! Collapsible: port of shadcn/ui `collapsible` (new-york-v4). Port path B:
+//! Radix's markup (a trigger button with `aria-expanded` / `aria-controls`
+//! and a content region) with the native `hidden="until-found"` on closed
+//! content, so the browser's find-in-page still finds and reveals the text.
+//! `js/collapsible.js` toggles it.
+//!
+//! shadcn → Castanet: `Collapsible` → `collapsible::Collapsible`,
+//! `CollapsibleTrigger` → `Trigger`, `CollapsibleContent` → `Content`.
+//!
+//! ```ignore
+//! use castanet::{button::{Button, Size, Variant}, collapsible as co, text};
+//! co::Collapsible::new().render(&[
+//!     co::Trigger::new().apply(Button::new().variant(Variant::Ghost).size(Size::Icon)).render(&chevrons),
+//!     co::Content::new().render(&text("Hidden until opened")),
+//! ].concat());
+//! ```
+//!
+//! A trigger controls the `Content` of its closest `Collapsible` (or the
+//! element named by `.target(id)`). The open state is rendered by the server
+//! (`.open(true)` on the root, trigger and content; or use
+//! `collapsible.trigger()` / `collapsible.content()`, preset from the root).
+//! Events (bubbling, on the root): `castanet:open`, `castanet:close`.
+//! Content gets `--radix-collapsible-content-height` / `-width` while it
+//! opens, as Radix sets them, for app-defined animations.
+
+use crate::button::Button;
+use crate::core::{element, Attrs};
+
+fn state(open: bool) -> &'static str {
+    if open {
+        "open"
+    } else {
+        "closed"
+    }
+}
+
+/// shadcn `Collapsible` (Radix Root): `<div data-slot="collapsible">`.
+#[derive(Default, Clone, Debug)]
+pub struct Collapsible {
+    attrs: Attrs,
+    open: bool,
+    disabled: bool,
+}
+
+impl Collapsible {
+    pub fn new() -> Self {
+        Collapsible::default()
+    }
+
+    crate::common_builders!();
+
+    /// Initially open (Radix `defaultOpen` / `open`).
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// Disables the trigger (Radix `disabled`).
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// A `Trigger` preset with this root's open and disabled state.
+    pub fn trigger(&self) -> Trigger {
+        Trigger::new().open(self.open).disabled(self.disabled)
+    }
+
+    /// A `Content` preset with this root's open state.
+    pub fn content(&self) -> Content {
+        Content::new().open(self.open)
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "collapsible"), ("data-state", state(self.open))];
+        if self.disabled {
+            d.push(("data-disabled", ""));
+        }
+        element("div", "cn-collapsible", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `CollapsibleTrigger`.
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    open: bool,
+    disabled: bool,
+    target: Option<String>,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// Matches the root's `.open()`.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The `id` of the `Content` to toggle (`aria-controls`). Optional inside
+    /// a `Collapsible`: the JS pairs them and sets the ids.
+    pub fn target(mut self, id: impl Into<String>) -> Self {
+        self.target = Some(id.into());
+        self
+    }
+
+    /// The trigger behaviour as attributes, for parts other than `Button`
+    /// that act as the trigger (shadcn `asChild`), e.g. a sidebar menu button:
+    /// `for (k, v) in trigger.attributes() { part = part.attr(k, v); }`.
+    /// Includes what the caller set on the trigger.
+    pub fn attributes(&self) -> Vec<(String, String)> {
+        let mut v: Vec<(String, String)> = vec![
+            ("aria-expanded".to_string(), if self.open { "true" } else { "false" }.to_string()),
+            ("data-state".to_string(), state(self.open).to_string()),
+            ("data-castanet-trigger".to_string(), "collapsible".to_string()),
+        ];
+        if let Some(t) = &self.target {
+            v.push(("aria-controls".to_string(), t.clone()));
+        }
+        if self.disabled {
+            v.push(("data-disabled".to_string(), String::new()));
+        }
+        for pair in self.attrs.entries() {
+            v.push(pair);
+        }
+        v
+    }
+
+    /// `<CollapsibleTrigger asChild><Button …/></CollapsibleTrigger>`.
+    pub fn apply(&self, button: Button) -> Button {
+        let mut b = if self.disabled { button.disabled(true) } else { button };
+        for (name, value) in self.attributes() {
+            b = b.attr(name, value);
+        }
+        b
+    }
+
+    /// An unstyled `<button data-slot="collapsible-trigger">`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "button"),
+            ("data-slot", "collapsible-trigger"),
+            ("aria-expanded", if self.open { "true" } else { "false" }),
+            ("data-state", state(self.open)),
+            ("data-castanet-trigger", "collapsible"),
+        ];
+        let target = match &self.target {
+            Some(t) => t.clone(),
+            None => String::new(),
+        };
+        if !target.is_empty() {
+            d.push(("aria-controls", target.as_str()));
+        }
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        element("button", "cn-collapsible-trigger", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `CollapsibleContent`: `<div data-slot="collapsible-content">`,
+/// `hidden="until-found"` while closed.
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    open: bool,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// Matches the root's `.open()`.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "collapsible-content"), ("data-state", state(self.open))];
+        if !self.open {
+            d.push(("hidden", "until-found"));
+        }
+        element("div", "cn-collapsible-content", &d, &self.attrs, children)
+    }
+}

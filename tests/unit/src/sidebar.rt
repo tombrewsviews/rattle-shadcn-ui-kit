@@ -1,0 +1,72 @@
+//! Unit tests for `castanet::sidebar`.
+
+use crate::t::T;
+use castanet::sidebar::*;
+
+pub fn run(t: &mut T) {
+    t.ok("read_state true", read_state("a=1; sidebar_state=true") == Some(true), "");
+    t.ok("read_state false", read_state("sidebar_state=false") == Some(false), "");
+    t.ok("read_state missing", read_state("a=1").is_none(), "");
+    t.ok("read_state junk", read_state("sidebar_state=yes").is_none(), "");
+    t.ok("read_state named", read_state_named(" x = true ", "x") == Some(true), "");
+
+    let p = Provider::new();
+    let w = p.render("");
+    t.contains("wrapper", &w, "<div class=\"cn-sidebar-wrapper group/sidebar-wrapper\" data-slot=\"sidebar-wrapper\" data-state=\"expanded\"");
+    t.contains("cookie", &w, "data-castanet-sidebar-cookie=\"sidebar_state\" data-castanet-sidebar-cookie-max-age=\"604800\" data-castanet-sidebar-shortcut=\"b\"");
+    let off = Provider::new().open(false).keyboard_shortcut(false).cookie_name(None).render("");
+    t.contains("no cookie, no shortcut", &off, "data-castanet-sidebar-cookie=\"\" data-castanet-sidebar-cookie-max-age=\"604800\" data-castanet-sidebar-shortcut=\"\"");
+
+    let s = p.sidebar().render("x");
+    t.contains("sidebar outer", &s, "<div class=\"cn-sidebar group peer\" data-state=\"expanded\" data-collapsible=\"\" data-variant=\"sidebar\" data-side=\"left\" data-slot=\"sidebar\" data-castanet-collapsible=\"offcanvas\">");
+    t.contains("gap", &s, "<div data-slot=\"sidebar-gap\" class=\"cn-sidebar-gap\"></div>");
+    t.contains("inner", &s, "<div class=\"cn-sidebar-inner\" data-sidebar=\"sidebar\" data-slot=\"sidebar-inner\">x</div>");
+    let c = Provider::new().open(false).sidebar().collapsible(Collapsible::Icon).variant(Variant::Floating).side(Side::Right).id("sb").render("");
+    t.contains("collapsed icon", &c, "data-state=\"collapsed\" data-collapsible=\"icon\" data-variant=\"floating\" data-side=\"right\"");
+    t.contains("attrs go to container", &c, "<div id=\"sb\" class=\"cn-sidebar-container\" data-slot=\"sidebar-container\"");
+    t.eq("collapsible none", &Sidebar::new().collapsible(Collapsible::None).render("x"), "<div class=\"cn-sidebar-static\" data-slot=\"sidebar\">x</div>");
+
+    let tr = Trigger::new().render();
+    t.contains("trigger button", &tr, "class=\"cn-button cn-sidebar-trigger\"");
+    t.contains("trigger slots", &tr, "data-slot=\"sidebar-trigger\"");
+    t.contains("trigger data-sidebar", &tr, "data-sidebar=\"trigger\"");
+    t.contains("trigger icon + label", &tr, "lucide-panel-left");
+    t.contains("trigger sr", &tr, "<span class=\"sr-only\">Toggle Sidebar</span>");
+    t.eq(
+        "rail",
+        &Rail::new().render(),
+        "<button class=\"cn-sidebar-rail\" type=\"button\" data-sidebar=\"rail\" data-slot=\"sidebar-rail\" aria-label=\"Toggle Sidebar\" tabindex=\"-1\" title=\"Toggle Sidebar\"></button>",
+    );
+    let i = Input::new().render();
+    t.contains("input", &i, "class=\"cn-input cn-sidebar-input\"");
+    t.contains("input slot", &i, "data-slot=\"sidebar-input\"");
+    t.eq("inset", &Inset::new().render(""), "<main class=\"cn-sidebar-inset\" data-slot=\"sidebar-inset\" data-sidebar=\"inset\"></main>");
+    t.eq("menu item", &MenuItem::new().render(""), "<li class=\"cn-sidebar-menu-item group/menu-item\" data-slot=\"sidebar-menu-item\" data-sidebar=\"menu-item\"></li>");
+    t.contains("separator", &Separator::new().render(), "role=\"none\" data-slot=\"sidebar-separator\" data-sidebar=\"separator\" data-orientation=\"horizontal\"");
+    t.contains("group label button", &GroupLabel::new().render_button("x"), "<button class=\"cn-sidebar-group-label\" type=\"button\"");
+
+    t.eq(
+        "menu button",
+        &MenuButton::new().render("x"),
+        "<button class=\"cn-sidebar-menu-button peer/menu-button\" type=\"button\" data-slot=\"sidebar-menu-button\" data-sidebar=\"menu-button\" data-size=\"default\" data-variant=\"default\" data-active=\"false\">x</button>",
+    );
+    let a = MenuButton::new().href("javascript:alert(1)").active(true).size(MenuButtonSize::Lg).variant(MenuButtonVariant::Outline).tooltip("<Home>").render("");
+    t.contains("menu link safe", &a, "href=\"#\"");
+    t.contains("menu link active", &a, "data-size=\"lg\" data-variant=\"outline\" data-active=\"true\" data-tooltip=\"&lt;Home&gt;\"");
+    t.contains("aria-current", &a, "aria-current=\"page\"");
+    t.contains("menu action hover", &MenuAction::new().show_on_hover(true).render(""), "data-show-on-hover=\"\"");
+    let sk = MenuSkeleton::new().show_icon(true).width(55).render();
+    t.contains("skeleton icon", &sk, "data-sidebar=\"menu-skeleton-icon\"");
+    t.contains("skeleton width", &sk, "--skeleton-width: 55%");
+    let sb = MenuSubButton::new().href("/a").size(SubButtonSize::Sm).active(true).render("A");
+    t.eq(
+        "sub button",
+        &sb,
+        "<a class=\"cn-sidebar-menu-sub-button\" data-slot=\"sidebar-menu-sub-button\" data-sidebar=\"menu-sub-button\" data-size=\"sm\" data-active=\"true\" href=\"/a\" aria-current=\"page\">A</a>",
+    );
+    t.contains("sub button as button", &MenuSubButton::new().button(true).render(""), "<button class=\"cn-sidebar-menu-sub-button\" type=\"button\"");
+    t.ok("enums", Variant::ALL.len() == 3 && Collapsible::ALL.len() == 3 && Side::ALL.len() == 2 && SubButtonSize::ALL.len() == 2, "");
+    t.contains("escapes tooltip", &MenuButton::new().tooltip("\"<b>").render(""), "data-tooltip=\"&quot;&lt;b&gt;\"");
+    t.contains("unsafe href becomes #", &MenuButton::new().href("javascript:alert(1)").render(""), "href=\"#\"");
+    t.eq("read_state ignores junk", &format!("{:?}", read_state("a; =; sidebar_state=maybe")), "None");
+}

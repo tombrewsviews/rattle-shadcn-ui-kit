@@ -1,0 +1,29 @@
+/* Slider: class strings verbatim from shadcn/ui new-york-v4 ui/slider.tsx. */
+
+.cn-slider {
+  @apply relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col;
+}
+
+.cn-slider-track {
+  @apply relative grow overflow-hidden rounded-full bg-muted data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5;
+}
+
+.cn-slider-range {
+  @apply absolute bg-primary data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full;
+}
+
+.cn-slider-thumb {
+  @apply block size-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50;
+}
+
+/* Castanet: the <span> Radix wraps each thumb in (Radix: inline position:absolute and
+   transform: var(--radix-slider-thumb-transform)). Its inline style, from the server and
+   js/slider.js, holds the edge offset and the centring transform. */
+.cn-slider-thumb-wrapper {
+  position: absolute;
+}
+/* Castanet: a disabled slider (Radix's data-disabled; upstream's thumb disabled: never matches
+   a <span>). */
+.cn-slider[data-disabled] {
+  cursor: not-allowed;
+}

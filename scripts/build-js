@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Concatenates js/*.js (00-core.js first, then by name) into src/assets/castanet.js.
+#
+#   scripts/build-js            write src/assets/castanet.js
+#   OUT=path scripts/build-js   write somewhere else (relative to the current folder)
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+out=${OUT:-$root/src/assets/castanet.js}
+case $out in /*) ;; *) out=$PWD/$out ;; esac
+version=$(sed -n 's/^pub const VERSION: &str = "\(.*\)";/\1/p' "$root/src/lib.rt")
+
+# Syntax-check every file first, so a broken one is named instead of breaking the bundle.
+if command -v node >/dev/null; then
+  for f in "$root"/js/*.js; do
+    node --check "$f" || { echo "scripts/build-js: syntax error in js/$(basename "$f")" >&2; exit 1; }
+  done
+fi
+
+mkdir -p "$(dirname "$out")"
+tmp=$(mktemp "$(dirname "$out")/.castanet.js.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+{
+  echo "/*! Castanet UI v$version | MIT License | contains behaviour ported from Radix UI, Base UI, cmdk,"
+  echo " *  command-score, sonner, input-otp, React DayPicker, react-resizable-panels, Embla Carousel and Recharts"
+  echo " *  (all MIT); see THIRD_PARTY_NOTICES.md in the castanet-ui repository */"
+  # One guard around the whole bundle: loading the script a second time (a swapped-in <body> or a
+  # partial that includes the tag) must not add every document listener again.
+  echo "(function () {"
+  echo "if (window.Castanet && window.Castanet.__core) return;"
+  for f in $(cd "$root/js" && LC_ALL=C ls -- *.js); do
+    # Stub files are empty or comment-only; skip them so the bundle stays small.
+    if ! grep -qvE '^[[:space:]]*(//.*)?$' "$root/js/$f"; then
+      continue
+    fi
+    echo
+    echo "/* ---- js/$f ---- */"
+    cat "$root/js/$f"
+  done
+  echo
+  echo "})();"
+} > "$tmp"
+if command -v node >/dev/null; then
+  node --check - < "$tmp" || { echo "scripts/build-js: the bundle does not parse" >&2; exit 1; }
+fi
+mv "$tmp" "$out"
+trap - EXIT
+echo "wrote $out ($(wc -c < "$out" | tr -d ' ') bytes)"

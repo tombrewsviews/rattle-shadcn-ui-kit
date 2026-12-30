@@ -1,0 +1,147 @@
+//! Unit tests for `castanet::calendar`.
+
+use crate::t::T;
+use castanet::button::Variant;
+use castanet::calendar::{days_in_month, format_long, CaptionLayout, Calendar, Date, DayButton, DayState, Mode};
+
+fn count(hay: &str, needle: &str) -> usize {
+    hay.matches(needle).count()
+}
+
+pub fn run(t: &mut T) {
+    // Date maths.
+    t.eq("iso", &Date::new(2025, 6, 2).iso(), "2025-06-02");
+    t.eq("clamp day", &Date::new(2023, 2, 31).iso(), "2023-02-28");
+    t.eq("clamp month", &Date::new(2024, 13, 1).iso(), "2024-12-01");
+    t.ok("leap", days_in_month(2024, 2) == 29 && days_in_month(1900, 2) == 28 && days_in_month(2000, 2) == 29, "");
+    t.ok("epoch", Date::new(1970, 1, 1).days() == 0 && Date::from_days(0) == Date::new(1970, 1, 1), "");
+    t.ok("round trip", Date::from_days(Date::new(2025, 6, 2).days()) == Date::new(2025, 6, 2), "");
+    t.ok("before epoch", Date::from_days(Date::new(1969, 12, 31).days()) == Date::new(1969, 12, 31) && Date::new(1969, 12, 31).days() == -1, "");
+    t.ok("weekday", Date::new(2025, 6, 2).weekday() == 1 && Date::new(1970, 1, 1).weekday() == 4 && Date::new(2000, 1, 1).weekday() == 6, "");
+    t.eq("add days across year", &Date::new(2024, 12, 31).add_days(1).iso(), "2025-01-01");
+    t.eq("add months clamps", &Date::new(2025, 1, 31).add_months(1).iso(), "2025-02-28");
+    t.eq("sub months across year", &Date::new(2025, 1, 15).add_months(-2).iso(), "2024-11-15");
+    t.ok("parse", Date::parse("2025-06-02") == Some(Date::new(2025, 6, 2)) && Date::parse(" 2025-6 ") == Some(Date::new(2025, 6, 1)), "");
+    t.ok("parse rejects", Date::parse("2025-02-30").is_none() && Date::parse("x").is_none() && Date::parse("2025-13-01").is_none() && Date::parse("2025-01-01-1").is_none(), "");
+    t.eq("long", &format_long(Date::new(2025, 6, 2)), "Monday, June 2nd, 2025");
+    t.eq("long 11th", &format_long(Date::new(2025, 6, 11)), "Wednesday, June 11th, 2025");
+    t.eq("long 23rd", &format_long(Date::new(2025, 6, 23)), "Monday, June 23rd, 2025");
+    t.eq("enum", &format!("{} {}", Mode::Range.as_str(), CaptionLayout::DropdownYears.as_str()), "range dropdown-years");
+
+    // DayButton.
+    let st = DayState { selected: true, today: true, ..DayState::default() };
+    t.eq(
+        "day button",
+        &DayButton::new().render(Date::new(2025, 6, 2), st, "2"),
+        "<button class=\"cn-button cn-calendar-day-button\" type=\"button\" data-slot=\"button\" data-variant=\"ghost\" data-size=\"icon\" data-day=\"2025-06-02\" data-selected-single=\"true\" data-range-start=\"false\" data-range-end=\"false\" data-range-middle=\"false\" tabindex=\"-1\" aria-label=\"Today, Monday, June 2nd, 2025, selected\">2</button>",
+    );
+    let range_st = DayState { selected: true, range_start: true, disabled: true, focus_target: true, ..DayState::default() };
+    let rb = DayButton::new().render(Date::new(2025, 6, 2), range_st, "2");
+    t.contains("day button range", &rb, "data-selected-single=\"false\" data-range-start=\"true\"");
+    t.contains("day button focus + disabled", &rb, "tabindex=\"0\" aria-label=\"Monday, June 2nd, 2025, selected\" disabled=\"\"");
+
+    // Calendar: single.
+    let cal = Calendar::new().id("c").selected(Date::new(2025, 6, 12)).today(Date::new(2025, 6, 10)).name("d").render();
+    t.contains(
+        "root",
+        &cal,
+        "<div id=\"c\" class=\"cn-calendar group/calendar\" data-slot=\"calendar\" data-mode=\"single\" data-month=\"2025-06\" data-caption-layout=\"label\" data-button-variant=\"ghost\" data-week-starts-on=\"0\" data-number-of-months=\"1\" data-show-outside-days=\"true\" data-today=\"2025-06-10\" data-selected=\"2025-06-12\">",
+    );
+    t.contains("nav", &cal, "<nav class=\"cn-calendar-nav\" aria-label=\"Navigation bar\"><button class=\"cn-button cn-calendar-button-previous\" type=\"button\" data-slot=\"button\" data-variant=\"ghost\" data-size=\"default\" aria-label=\"Go to the Previous Month\" data-calendar-nav=\"-1\">");
+    t.contains("caption", &cal, "<div class=\"cn-calendar-month-caption\"><span class=\"cn-calendar-caption-label\" role=\"status\" aria-live=\"polite\">June 2025</span></div>");
+    t.contains("grid", &cal, "<table role=\"grid\" class=\"cn-calendar-month-grid\" aria-label=\"June 2025\"><thead aria-hidden=\"true\"><tr class=\"cn-calendar-weekdays\"><th class=\"cn-calendar-weekday\" aria-label=\"Sunday\" scope=\"col\">Su</th>");
+    t.contains("first cell", &cal, "<td class=\"cn-calendar-day group/day\" role=\"gridcell\" data-day=\"2025-06-01\"><button");
+    t.contains("selected cell", &cal, "data-day=\"2025-06-12\" data-selected=\"true\" aria-selected=\"true\"><button");
+    t.contains("today cell", &cal, "data-day=\"2025-06-10\" data-today=\"true\"><button");
+    t.contains("outside cell", &cal, "data-day=\"2025-07-05\" data-outside=\"true\"><button");
+    t.ok("five weeks", count(&cal, "<tr class=\"cn-calendar-week\">") == 5, "");
+    t.ok("one tab stop", count(&cal, "tabindex=\"0\"") == 1, "");
+    t.contains("tab stop on selection", &cal, "data-day=\"2025-06-12\" data-selected-single=\"true\" data-range-start=\"false\" data-range-end=\"false\" data-range-middle=\"false\" tabindex=\"0\"");
+    t.contains("hidden input", &cal, "<div hidden data-calendar-inputs=\"d\"><input type=\"hidden\" name=\"d\" value=\"2025-06-12\" data-slot=\"calendar-input\"></div>");
+    t.lacks("single not multiselectable", &cal, "aria-multiselectable");
+
+    // No month and no today: the script fills it in.
+    let bare = Calendar::new().render();
+    t.contains("bare", &bare, "data-month=\"\"");
+    t.contains("bare empty months", &bare, "<div class=\"cn-calendar-months\"></div>");
+
+    // Range.
+    let r = Calendar::new().mode(Mode::Range).range(Date::new(2025, 6, 9), Some(Date::new(2025, 6, 11))).name("s").render();
+    t.contains("range root", &r, "data-range-from=\"2025-06-09\" data-range-to=\"2025-06-11\"");
+    t.contains("range start", &r, "data-day=\"2025-06-09\" data-selected=\"true\" aria-selected=\"true\" data-range-start=\"true\"><button");
+    t.contains("range middle", &r, "data-day=\"2025-06-10\" data-selected=\"true\" aria-selected=\"true\" data-range-middle=\"true\"><button");
+    t.contains("range end", &r, "data-day=\"2025-06-11\" data-selected=\"true\" aria-selected=\"true\" data-range-end=\"true\"><button");
+    t.contains("range inputs", &r, "name=\"s_from\" value=\"2025-06-09\"");
+    t.contains("range inputs to", &r, "name=\"s_to\" value=\"2025-06-11\"");
+    t.contains("range multiselectable", &r, "aria-multiselectable=\"true\"");
+    let open = Calendar::new().mode(Mode::Range).range(Date::new(2025, 6, 9), None).render();
+    t.contains("open range start only", &open, "data-day=\"2025-06-09\" data-selected=\"true\" aria-selected=\"true\" data-range-start=\"true\"><button");
+
+    // Multiple.
+    let m = Calendar::new().mode(Mode::Multiple).selected_dates(&[Date::new(2025, 6, 3), Date::new(2025, 6, 4)]).name("m").render();
+    t.contains("multiple root", &m, "data-selected=\"2025-06-03,2025-06-04\"");
+    t.contains("multiple inputs", &m, "<input type=\"hidden\" name=\"m\" value=\"2025-06-03\" data-slot=\"calendar-input\"><input type=\"hidden\" name=\"m\" value=\"2025-06-04\"");
+
+    // Options.
+    let o = Calendar::new()
+        .month(2025, 6)
+        .week_starts_on(1)
+        .show_week_number(true)
+        .show_outside_days(false)
+        .fixed_weeks(true)
+        .button_variant(Variant::Outline)
+        .number_of_months(2)
+        .required(true)
+        .render();
+    t.contains("options root", &o, "data-button-variant=\"outline\" data-week-starts-on=\"1\" data-number-of-months=\"2\" data-show-outside-days=\"false\" data-show-week-number=\"true\" data-fixed-weeks=\"true\" data-required=\"true\"");
+    t.contains("monday first", &o, "aria-label=\"Week Number\" scope=\"col\"></th><th class=\"cn-calendar-weekday\" aria-label=\"Monday\" scope=\"col\">Mo</th>");
+    t.contains("week number", &o, "<td class=\"cn-calendar-week-number\" role=\"rowheader\" aria-label=\"Week 22\"><div class=\"cn-calendar-week-number-inner\">22</div></td>");
+    t.contains("hidden outside", &o, "data-day=\"2025-05-26\" data-outside=\"true\" data-hidden=\"true\"></td>");
+    t.ok("two months, six weeks each", count(&o, "<tr class=\"cn-calendar-week\">") == 12 && count(&o, "data-calendar-month=") == 2, "");
+    t.contains("second month", &o, "data-calendar-month=\"2025-07\"");
+    t.contains("outline nav", &o, "data-variant=\"outline\" data-size=\"default\" aria-label=\"Go to the Next Month\"");
+
+    // Disabled and bounds.
+    let dis = Calendar::new()
+        .month(2025, 6)
+        .disabled_weekdays(&[0, 6])
+        .disabled_dates(&[Date::new(2025, 6, 18)])
+        .disabled_before(Date::new(2025, 6, 3))
+        .disabled_after(Date::new(2025, 7, 20))
+        .start_month(2025, 6)
+        .end_month(2025, 7)
+        .render();
+    t.contains("disabled attrs", &dis, "data-disabled-dates=\"2025-06-18\" data-disabled-before=\"2025-06-03\" data-disabled-after=\"2025-07-20\" data-disabled-weekdays=\"0,6\" data-start-month=\"2025-06\" data-end-month=\"2025-07\"");
+    t.contains("weekend disabled", &dis, "data-day=\"2025-06-07\" data-disabled=\"true\"><button");
+    t.contains("date disabled", &dis, "data-day=\"2025-06-18\" data-disabled=\"true\"><button");
+    t.contains("before disabled", &dis, "data-day=\"2025-06-02\" data-disabled=\"true\"><button");
+    t.contains("disabled button", &dis, "aria-label=\"Monday, June 2nd, 2025\" disabled=\"\">2</button>");
+    t.contains("tab stop: first enabled day", &dis, "data-day=\"2025-06-03\" data-selected-single=\"false\" data-range-start=\"false\" data-range-end=\"false\" data-range-middle=\"false\" tabindex=\"0\"");
+    t.contains("prev disabled at start", &dis, "data-calendar-nav=\"-1\" disabled=\"\" aria-disabled=\"true\">");
+    t.lacks("next enabled", &dis, "data-calendar-nav=\"1\" disabled");
+
+    // Dropdown captions.
+    let dd = Calendar::new().month(2025, 6).caption_layout(CaptionLayout::Dropdown).start_month(2024, 3).end_month(2026, 1).render();
+    t.contains("dropdown month", &dd, "<select class=\"cn-calendar-dropdown\" aria-label=\"Choose the Month\" data-calendar-dropdown=\"month\"><option value=\"1\">Jan</option>");
+    t.contains("dropdown month selected", &dd, "<option value=\"6\" selected>Jun</option>");
+    t.contains("dropdown year range", &dd, "data-calendar-dropdown=\"year\"><option value=\"2024\">2024</option><option value=\"2025\" selected>2025</option><option value=\"2026\">2026</option></select>");
+    t.contains("dropdown shown label", &dd, "<span class=\"cn-calendar-caption-label\" aria-hidden=\"true\">Jun<svg");
+    let ddm = Calendar::new().month(2024, 6).caption_layout(CaptionLayout::Dropdown).start_month(2024, 3).render();
+    t.contains("dropdown month before start disabled", &ddm, "<option value=\"2\" disabled>Feb</option>");
+    t.contains("dropdown months", &Calendar::new().month(2025, 6).caption_layout(CaptionLayout::DropdownMonths).render(), "</span></span><span>2025</span></div>");
+    t.contains("dropdown years", &Calendar::new().month(2025, 6).caption_layout(CaptionLayout::DropdownYears).render(), "<div class=\"cn-calendar-dropdowns\"><span>Jun</span>");
+
+    // Castanet extras.
+    let x = Calendar::new().month(2025, 6).output("lbl").close_popover_on_select(true).render();
+    t.contains("output + close", &x, "data-close-popover=\"true\"");
+    t.contains("output", &x, "data-output=\"lbl\"");
+
+    // Extreme inputs must not panic (Rattle aborts on overflow).
+    t.ok("add_days saturates", Date::new(2025, 1, 1).add_days(i64::MAX).year() == i32::MAX, "");
+    t.ok("add_days saturates down", Date::new(2025, 1, 1).add_days(i64::MIN).year() == i32::MIN, "");
+    t.ok("add_months clamps", Date::new(i32::MAX, 12, 1).add_months(i32::MAX).year() == i32::MAX, "");
+    let low = Calendar::new().month(i32::MIN, 1).caption_layout(CaptionLayout::Dropdown).render();
+    t.contains("year i32::MIN renders", &low, "data-slot=\"calendar\"");
+    let wide = Calendar::new().month(2025, 6).caption_layout(CaptionLayout::Dropdown).start_month(i32::MIN, 1).end_month(i32::MAX, 12).render();
+    t.ok("year dropdown bounded", count(&wide, "<option") == 12 + 2001, "");
+}

@@ -1,0 +1,123 @@
+//! Demo page for `castanet::command`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::command::{Command, Dialog, Empty, Group, Input, Item, List, Separator, Shortcut};
+use castanet::dialog;
+use castanet::icon::{self, Icon};
+use castanet::layout::Inline;
+use castanet::text;
+
+// Lucide icons the shadcn examples use (demo only).
+
+fn ic(name: &str, paths: &str) -> String {
+    Icon::lucide(name, paths).render()
+}
+
+fn item(icon_html: &str, label: &str, shortcut: &str) -> String {
+    let mut inner = String::from(icon_html);
+    inner.push_str("<span>");
+    inner.push_str(&text(label));
+    inner.push_str("</span>");
+    if !shortcut.is_empty() {
+        inner.push_str(&Shortcut::new().render(&text(shortcut)));
+    }
+    Item::new().render(&inner)
+}
+
+/// The groups of shadcn's command-demo.
+fn demo_groups(prefix: &str) -> String {
+    [
+        Empty::new().render(&text("No results found.")),
+        Group::new().heading("Suggestions").render(
+            &[
+                item(&icon::calendar().render(), "Calendar", ""),
+                item(&ic("smile", icon::SMILE), "Search Emoji", ""),
+                Item::new().disabled(true).id(format!("{}-calculator", prefix)).render(&format!("{}<span>{}</span>", ic("calculator", icon::CALCULATOR), text("Calculator"))),
+            ]
+            .concat(),
+        ),
+        Separator::new().render(),
+        Group::new().heading("Settings").render(
+            &[item(&ic("user", icon::USER), "Profile", "⌘P"), item(&ic("credit-card", icon::CREDIT_CARD), "Billing", "⌘B"), item(&ic("settings", icon::SETTINGS), "Settings", "⌘S")].concat(),
+        ),
+    ]
+    .concat()
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn command-demo: className="rounded-lg border shadow-md md:min-w-[450px]".
+    let demo = Command::new()
+        .id("command-demo")
+        .attr("style", "border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-md, 0 4px 6px -1px rgb(0 0 0 / .1), 0 2px 4px -2px rgb(0 0 0 / .1));max-width:450px")
+        .render(&[Input::new().id("command-demo-input").placeholder("Type a command or search...").render(), List::new().id("command-demo-list").render(&demo_groups("demo"))].concat());
+    body.push_str(&section("Command", &example("groups, icons, shortcuts, disabled item, empty state", &demo)));
+
+    // shadcn command-dialog.
+    let palette = Dialog::new().id("command-dialog").shortcut('j').render(
+        &[
+            Input::new().id("command-dialog-input").placeholder("Type a command or search...").render(),
+            List::new().render(&demo_groups("dialog")),
+        ]
+        .concat(),
+    );
+    let open = dialog::Trigger::new().target("command-dialog").apply(Button::new().variant(Variant::Outline).id("open-command-dialog")).render(&text("Open palette"));
+    let hint = "<p class=\"demo-muted\">Press <kbd style=\"font-family:var(--font-sans);font-size:0.75rem;border-radius:0.25rem;background:var(--muted);padding:0.125rem 0.375rem\">⌘J</kbd> (Ctrl+J)</p>";
+    body.push_str(&section(
+        "Dialog",
+        &example("CommandDialog with a keyboard shortcut", &Inline::new().attr("data-align", "center").render(&[open, hint.to_string(), palette].concat())),
+    ));
+
+    // Options: loop, keywords, links, force mount, default value.
+    let options = Command::new().id("command-options").looping(true).value("Banana").attr("style", "border:1px solid var(--border);border-radius:var(--radius);max-width:450px").render(
+        &[
+            Input::new().id("command-options-input").placeholder("Search fruit or a page...").render(),
+            List::new().render(
+                &[
+                    Empty::new().id("command-options-empty").render(&text("Nothing here.")),
+                    Group::new().heading("Fruit").render(
+                        &[
+                            Item::new().id("opt-apple").render(&text("Apple")),
+                            Item::new().id("opt-banana").render(&text("Banana")),
+                            Item::new().id("opt-cherry").keywords(&["red", "stone fruit"]).render(&text("Cherry")),
+                        ]
+                        .concat(),
+                    ),
+                    Group::new().heading("Pages").render(
+                        &[
+                            Item::new().id("opt-docs").href("#docs").render(&format!("{}<span>{}</span>", icon::arrow_right().render(), text("Documentation"))),
+                            Item::new().id("opt-github").href("#github").render(&format!("{}<span>{}</span>", icon::arrow_right().render(), text("GitHub"))),
+                        ]
+                        .concat(),
+                    ),
+                    Separator::new().always_render(true).render(),
+                    Group::new().heading("Always shown").force_mount(true).render(&Item::new().id("opt-help").render(&format!("{}<span>{}</span>", icon::info().render(), text("Help and feedback")))),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Options",
+        &example("looping, default value, keywords (try \"red\"), link items, force-mounted group, always-rendered separator", &options),
+    ));
+
+    // Many items (scrolling list).
+    let mut many = String::new();
+    for n in 1..=40 {
+        many.push_str(&Item::new().render(&text(&format!("Issue #{}", 1000 + n))));
+    }
+    let scroll = Command::new().id("command-scroll").attr("style", "border:1px solid var(--border);border-radius:var(--radius);max-width:450px").render(
+        &[
+            Input::new().id("command-scroll-input").placeholder("Search issues...").render(),
+            List::new().id("command-scroll-list").render(&[Empty::new().render(&text("No issues.")), Group::new().heading("Issues").render(&many)].concat()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Scrolling", &example("a long list scrolls at 300px; the selection stays in view", &scroll)));
+
+    Page::new("Command", "Fast, composable, unstyled command menu for React.", body)
+}

@@ -1,0 +1,329 @@
+//! Alert Dialog: port of shadcn/ui `alert-dialog` (new-york-v4). Port path
+//! B: a native modal `<dialog role="alertdialog">` (`showModal`), driven by
+//! the shared modal controller in `js/00-core.js`, plus `js/alert_dialog.js`
+//! (focus starts on Cancel, as Radix AlertDialog).
+//!
+//! shadcn → Castanet: `AlertDialog` → `alert_dialog::AlertDialog`,
+//! `AlertDialogTrigger` → `Trigger`, `…Content` → `Content` (a `<dialog>`),
+//! `…Header` / `…Footer` / `…Media` / `…Title` / `…Description` /
+//! `…Action` / `…Cancel` → same names. `AlertDialogPortal` and
+//! `AlertDialogOverlay` have no part: the top layer is the portal and
+//! `::backdrop` is the overlay.
+//!
+//! ```ignore
+//! use castanet::{alert_dialog as ad, button::{Button, Variant}, text};
+//! ad::AlertDialog::new().render(&[
+//!     ad::Trigger::new().apply(Button::new().variant(Variant::Outline)).render(&text("Delete")),
+//!     ad::Content::new().render(&[
+//!         ad::Header::new().render(&[
+//!             ad::Title::new().render(&text("Are you absolutely sure?")),
+//!             ad::Description::new().render(&text("This action cannot be undone.")),
+//!         ].concat()),
+//!         ad::Footer::new().render(&[
+//!             ad::Cancel::new().render(&text("Cancel")),
+//!             ad::Action::new().render(&text("Continue")),
+//!         ].concat()),
+//!     ].concat()),
+//! ].concat());
+//! ```
+//!
+//! Behaviour (JS): a `Trigger` opens the `Content` in the same `AlertDialog`
+//! (or the one whose id it `.target()`s). Focus starts on `Cancel` and is
+//! trapped; Esc and `Cancel` close it, a click on the backdrop does not.
+//! `Action` closes it too, unless it is a link (`.href`) or a submit button
+//! (`.submit`): then the navigation or form submission goes ahead (inside a
+//! `<form method="dialog">` the form closes the dialog with the animation).
+//! Events on the `<dialog>`: `castanet:open`, `castanet:close`.
+
+use crate::button::{self, Button};
+use crate::core::{element, Attrs};
+
+/// `AlertDialogContent` size (shadcn `size` prop, emitted as `data-size`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    #[default]
+    Default,
+    Sm,
+}
+
+impl Size {
+    pub const ALL: [Size; 2] = [Size::Default, Size::Sm];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Default => "default",
+            Size::Sm => "sm",
+        }
+    }
+}
+
+/// shadcn `AlertDialog` (Radix Root). Renders `<div data-slot="alert-dialog">`
+/// with `display: contents`, so a `Trigger` inside finds its `Content`.
+#[derive(Default, Clone, Debug)]
+pub struct AlertDialog {
+    attrs: Attrs,
+}
+
+impl AlertDialog {
+    pub fn new() -> Self {
+        AlertDialog::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-alert-dialog", &[("data-slot", "alert-dialog"), ("data-castanet-root", "")], &self.attrs, children)
+    }
+}
+
+crate::modal_trigger! {
+    /// shadcn `AlertDialogTrigger`.
+    "alert-dialog-trigger", "cn-alert-dialog-trigger"
+}
+
+/// shadcn `AlertDialogContent`: `<dialog role="alertdialog">`. A click on the
+/// backdrop never closes it.
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    size: Size,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// `Size::Sm` gives a narrow dialog (max-w-xs) with side-by-side buttons.
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "dialog",
+            "cn-alert-dialog-content group/alert-dialog-content",
+            &[
+                ("role", "alertdialog"),
+                ("data-slot", "alert-dialog-content"),
+                ("data-size", self.size.as_str()),
+                ("data-state", "closed"),
+                ("data-castanet-modal", ""),
+                ("data-castanet-outside-close", "false"),
+            ],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `AlertDialogHeader`.
+#[derive(Default, Clone, Debug)]
+pub struct Header {
+    attrs: Attrs,
+}
+
+impl Header {
+    pub fn new() -> Self {
+        Header::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-alert-dialog-header", &[("data-slot", "alert-dialog-header")], &self.attrs, children)
+    }
+}
+
+/// shadcn `AlertDialogFooter`.
+#[derive(Default, Clone, Debug)]
+pub struct Footer {
+    attrs: Attrs,
+}
+
+impl Footer {
+    pub fn new() -> Self {
+        Footer::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-alert-dialog-footer", &[("data-slot", "alert-dialog-footer")], &self.attrs, children)
+    }
+}
+
+/// shadcn `AlertDialogMedia`: the icon tile above (or beside) the title.
+#[derive(Default, Clone, Debug)]
+pub struct Media {
+    attrs: Attrs,
+}
+
+impl Media {
+    pub fn new() -> Self {
+        Media::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-alert-dialog-media", &[("data-slot", "alert-dialog-media")], &self.attrs, children)
+    }
+}
+
+/// shadcn `AlertDialogTitle`: `<h2>`, the dialog's `aria-labelledby`.
+#[derive(Default, Clone, Debug)]
+pub struct Title {
+    attrs: Attrs,
+}
+
+impl Title {
+    pub fn new() -> Self {
+        Title::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("h2", "cn-alert-dialog-title", &[("data-slot", "alert-dialog-title")], &self.attrs, children)
+    }
+}
+
+/// shadcn `AlertDialogDescription`: `<p>`, the dialog's `aria-describedby`.
+#[derive(Default, Clone, Debug)]
+pub struct Description {
+    attrs: Attrs,
+}
+
+impl Description {
+    pub fn new() -> Self {
+        Description::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("p", "cn-alert-dialog-description", &[("data-slot", "alert-dialog-description")], &self.attrs, children)
+    }
+}
+
+/// What an `Action` renders as.
+#[derive(Default, Clone, Debug, PartialEq)]
+enum ActionKind {
+    #[default]
+    Button,
+    Submit,
+    Link(String),
+}
+
+fn action_button(attrs: &Attrs, slot: &str, variant: button::Variant, size: button::Size, disabled: bool) -> Button {
+    let mut b = Button::new().variant(variant).size(size).disabled(disabled).attr("data-slot", slot);
+    for (name, value) in attrs.entries() {
+        b = b.attr(name, value);
+    }
+    b
+}
+
+/// shadcn `AlertDialogAction`: a `Button` (default variant) with
+/// `data-slot="alert-dialog-action"`. Closes the dialog, unless it is a
+/// link or a submit button.
+#[derive(Default, Clone, Debug)]
+pub struct Action {
+    attrs: Attrs,
+    variant: button::Variant,
+    size: button::Size,
+    kind: ActionKind,
+    disabled: bool,
+}
+
+impl Action {
+    pub fn new() -> Self {
+        Action::default()
+    }
+
+    crate::common_builders!();
+
+    /// Button variant (default `Default`; `Destructive` for a delete).
+    pub fn variant(mut self, variant: button::Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Button size (default `Default`).
+    pub fn size(mut self, size: button::Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Renders `<button type="submit">`: submits the enclosing form.
+    pub fn submit(mut self) -> Self {
+        self.kind = ActionKind::Submit;
+        self
+    }
+
+    /// Renders `<a href>` (unsafe schemes become `#`).
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        self.kind = ActionKind::Link(url.into());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let b = action_button(&self.attrs, "alert-dialog-action", self.variant, self.size, self.disabled);
+        let b = match &self.kind {
+            ActionKind::Button => b.attr("data-castanet-close", ""),
+            ActionKind::Submit => b.submit(),
+            ActionKind::Link(url) => b.href(url.clone()),
+        };
+        b.render(children)
+    }
+}
+
+/// shadcn `AlertDialogCancel`: an outline `Button` with
+/// `data-slot="alert-dialog-cancel"`; closes the dialog and takes the
+/// initial focus.
+#[derive(Clone, Debug)]
+pub struct Cancel {
+    attrs: Attrs,
+    variant: button::Variant,
+    size: button::Size,
+}
+
+impl Default for Cancel {
+    fn default() -> Self {
+        Cancel { attrs: Attrs::default(), variant: button::Variant::Outline, size: button::Size::Default }
+    }
+}
+
+impl Cancel {
+    pub fn new() -> Self {
+        Cancel::default()
+    }
+
+    crate::common_builders!();
+
+    /// Button variant (default `Outline`).
+    pub fn variant(mut self, variant: button::Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Button size (default `Default`).
+    pub fn size(mut self, size: button::Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        action_button(&self.attrs, "alert-dialog-cancel", self.variant, self.size, false)
+            .attr("data-castanet-close", "")
+            .render(children)
+    }
+}

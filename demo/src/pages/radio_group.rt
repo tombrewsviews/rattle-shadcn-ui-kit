@@ -1,0 +1,125 @@
+//! Demo page for `castanet::radio_group`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::Button;
+use castanet::field::{Content, Description, Field, Label as FieldLabel, Legend, LegendVariant, Orientation as FieldOrientation, Set, Title};
+use castanet::label::Label;
+use castanet::layout::{Gap, Inline, Stack};
+use castanet::radio_group::{Item, RadioGroup};
+use castanet::{text, Orientation};
+
+fn row(item: String, id: &str, label: &str) -> String {
+    Inline::new().gap(Gap::Md).render(&[item, Label::new().for_id(id).render(&text(label))].concat())
+}
+
+/// A group of plain rows; `checked` is the checked value ("" for none).
+fn group(prefix: &str, name: &str, options: &[(&str, &str)], checked: &str, disabled: &[&str]) -> String {
+    let mut items = String::new();
+    for (value, label) in options.iter() {
+        let id = format!("{}-{}", prefix, value);
+        let item = Item::new().id(id.as_str()).name(name).value(*value).checked(*value == checked).disabled(disabled.contains(value)).render();
+        items.push_str(&row(item, &id, label));
+    }
+    items
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+    let density = [("default", "Default"), ("comfortable", "Comfortable"), ("compact", "Compact")];
+
+    body.push_str(&section(
+        "Radio Group",
+        &[
+            example("default", &RadioGroup::new().id("rg-density").aria("label", "Density").render(&group("rg", "density", &density, "comfortable", &[]))),
+            example("nothing checked", &RadioGroup::new().id("rg-empty").aria("label", "Size").render(&group("rg-e", "size", &[("s", "Small"), ("m", "Medium"), ("l", "Large")], "", &[]))),
+            example("disabled item", &RadioGroup::new().id("rg-dis").aria("label", "Plan").render(&group("rg-d", "plan", &[("free", "Free"), ("pro", "Pro"), ("team", "Team (sold out)")], "free", &["team"]))),
+            example(
+                "disabled group",
+                &RadioGroup::new().disabled(true).aria("label", "Locked").render(&group("rg-l", "locked", &[("a", "Option A"), ("b", "Option B")], "a", &["a", "b"])),
+            ),
+            example(
+                "invalid",
+                &RadioGroup::new().aria("label", "Answer").required(true).render(
+                    &[("yes", "Yes"), ("no", "No")]
+                        .iter()
+                        .map(|(v, l)| {
+                            let id = format!("rg-i-{}", v);
+                            row(Item::new().id(id.as_str()).name("answer").value(*v).invalid(true).required(true).render(), &id, l)
+                        })
+                        .collect::<String>(),
+                ),
+            ),
+            example(
+                "horizontal",
+                &RadioGroup::new()
+                    .orientation(Orientation::Horizontal)
+                    .aria("label", "Alignment")
+                    .attr("style", "grid-auto-flow:column;justify-content:start;gap:1.5rem")
+                    .render(&group("rg-h", "align", &[("left", "Left"), ("center", "Center"), ("right", "Right")], "left", &[])),
+            ),
+        ]
+        .concat(),
+    ));
+
+    // shadcn radio-group-form: "Notify me about..." with a submit button.
+    let notify = [("all", "All new messages"), ("mentions", "Direct messages and mentions"), ("none", "Nothing")];
+    let mut items = String::new();
+    for (v, l) in notify.iter() {
+        let id = format!("rg-n-{}", v);
+        items.push_str(&Field::new().orientation(FieldOrientation::Horizontal).render(
+            &[
+                Item::new().id(id.as_str()).name("type").value(*v).checked(*v == "mentions").render(),
+                FieldLabel::new().for_id(id.as_str()).attr("style", "font-weight:400").render(&text(l)),
+            ]
+            .concat(),
+        ));
+    }
+    let form = format!(
+        "<form id=\"rg-form\" class=\"demo-w-md\">{}</form>",
+        Stack::new().gap(Gap::Xl).render(
+            &[
+                Set::new().render(
+                    &[
+                        Legend::new().variant(LegendVariant::Label).render(&text("Notify me about...")),
+                        RadioGroup::new().id("rg-notify").aria("label", "Notify me about").render(&items),
+                    ]
+                    .concat(),
+                ),
+                Inline::new().render(&Button::new().submit().render(&text("Submit"))),
+            ]
+            .concat(),
+        )
+    );
+
+    // Choice cards (FieldLabel wrapping a Field): the checked card is highlighted.
+    let plans = [("starter", "Starter", "For individuals getting started."), ("pro", "Pro", "For growing teams that need more."), ("enterprise", "Enterprise", "For large organisations.")];
+    let mut cards = String::new();
+    for (v, t, d) in plans.iter() {
+        let id = format!("rg-plan-{}", v);
+        cards.push_str(&FieldLabel::new().for_id(id.as_str()).render(&Field::new().in_label(true).orientation(FieldOrientation::Horizontal).render(
+            &[
+                Content::new().render(&[Title::new().render(&text(t)), Description::new().render(&text(d))].concat()),
+                Item::new().id(id.as_str()).name("plan-card").value(*v).checked(*v == "pro").render(),
+            ]
+            .concat(),
+        )));
+    }
+    let choice = Set::new().render(
+        &[
+            Legend::new().variant(LegendVariant::Label).render(&text("Plan")),
+            Description::new().render(&text("Pick the plan that fits your team.")),
+            RadioGroup::new().id("rg-cards").aria("label", "Plan").render(&cards),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Composition",
+        &[
+            example("form", &form),
+            example("choice cards", &format!("<div class=\"demo-w-md\">{}</div>", choice)),
+        ]
+        .concat(),
+    ));
+
+    Page::new("Radio Group", "A set of checkable buttons, known as radio buttons, where no more than one of the buttons can be checked at a time.", body)
+}

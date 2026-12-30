@@ -1,0 +1,25 @@
+//! Unit tests for `castanet::bubble`.
+
+use crate::t::T;
+use castanet::bubble::{Align, Bubble, Content, Group, Reactions, Side, Variant};
+
+pub fn run(t: &mut T) {
+    t.eq("bubble", &Bubble::new().render("x"), "<div class=\"cn-bubble group/bubble\" data-slot=\"bubble\" data-variant=\"default\" data-align=\"start\">x</div>");
+    t.eq(
+        "variants",
+        &Variant::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>().join(","),
+        "default,secondary,muted,tinted,outline,ghost,destructive",
+    );
+    t.contains("variant + align", &Bubble::new().variant(Variant::Tinted).align(Align::End).render(""), "data-variant=\"tinted\" data-align=\"end\"");
+    t.eq("group", &Group::new().render(""), "<div class=\"cn-bubble-group\" data-slot=\"bubble-group\"></div>");
+    t.eq("content div", &Content::new().render("c"), "<div class=\"cn-bubble-content\" data-slot=\"bubble-content\">c</div>");
+    t.eq("content button", &Content::new().button().render("c"), "<button class=\"cn-bubble-content\" data-slot=\"bubble-content\" type=\"button\">c</button>");
+    t.eq("content link", &Content::new().href("/m").render("c"), "<a class=\"cn-bubble-content\" data-slot=\"bubble-content\" href=\"/m\">c</a>");
+    t.contains("unsafe link", &Content::new().href("data:text/html,x").render(""), "href=\"#\"");
+    t.eq(
+        "reactions default",
+        &Reactions::new().render("r"),
+        "<div class=\"cn-bubble-reactions\" data-slot=\"bubble-reactions\" data-align=\"end\" data-side=\"bottom\">r</div>",
+    );
+    t.contains("reactions top start", &Reactions::new().side(Side::Top).align(Align::Start).render(""), "data-align=\"start\" data-side=\"top\"");
+}

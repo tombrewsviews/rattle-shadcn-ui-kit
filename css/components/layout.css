@@ -1,0 +1,108 @@
+/*
+ * Castanet extras (not shadcn): Stack, Inline, Toolbar. See docs/components/layout.md.
+ *
+ * The Toolbar rule: items align on their CONTROL BOXES.
+ *   - The row is `align-items: flex-end`, so every item's bottom edge is the control's bottom edge.
+ *   - A vertical Field (label over control) keeps its label above; its description and error are
+ *     taken out of the flow and drawn under the control, so they never move a control.
+ *   - Every other item (button, horizontal checkbox field, text, a nested Inline) is made exactly
+ *     one control tall and centres its content, so its centre is the controls' centre.
+ *   => all controls share top, bottom and centre; labels sit one `gap-3` above every control.
+ */
+
+.cn-stack {
+  @apply flex flex-col;
+}
+.cn-stack[data-align="start"] { @apply items-start; }
+.cn-stack[data-align="center"] { @apply items-center; }
+.cn-stack[data-align="end"] { @apply items-end; }
+.cn-stack[data-align="stretch"] { @apply items-stretch; }
+
+.cn-inline {
+  @apply flex flex-row flex-wrap;
+}
+.cn-inline[data-wrap="false"] { @apply flex-nowrap; }
+/* shadcn's inputs are w-full; in a wrapping row that would push everything else onto the next
+   line, so a text control directly in an Inline or Toolbar grows into the free space instead.
+   A native select sits in its wrapper, so the wrapper is the item that grows. */
+:is(.cn-inline, .cn-toolbar) > :is([data-slot="input"], [data-slot="native-select"], [data-slot="native-select-wrapper"], [data-slot="input-group"]) {
+  @apply w-auto min-w-0 flex-[1_1_12rem];
+}
+.cn-inline[data-align="start"] { @apply items-start; }
+.cn-inline[data-align="center"] { @apply items-center; }
+.cn-inline[data-align="end"] { @apply items-end; }
+.cn-inline[data-align="baseline"] { @apply items-baseline; }
+.cn-inline[data-align="stretch"] { @apply items-stretch; }
+
+:is(.cn-inline, .cn-toolbar)[data-justify="start"] { @apply justify-start; }
+:is(.cn-inline, .cn-toolbar)[data-justify="center"] { @apply justify-center; }
+:is(.cn-inline, .cn-toolbar)[data-justify="end"] { @apply justify-end; }
+:is(.cn-inline, .cn-toolbar)[data-justify="between"] { @apply justify-between; }
+
+:is(.cn-stack, .cn-inline, .cn-toolbar)[data-gap="0"] { @apply gap-0; }
+:is(.cn-stack, .cn-inline, .cn-toolbar)[data-gap="1"] { @apply gap-1; }
+:is(.cn-stack, .cn-inline, .cn-toolbar)[data-gap="2"] { @apply gap-2; }
+:is(.cn-stack, .cn-inline, .cn-toolbar)[data-gap="3"] { @apply gap-3; }
+:is(.cn-stack, .cn-inline, .cn-toolbar)[data-gap="4"] { @apply gap-4; }
+:is(.cn-stack, .cn-inline, .cn-toolbar)[data-gap="6"] { @apply gap-6; }
+:is(.cn-stack, .cn-inline, .cn-toolbar)[data-gap="8"] { @apply gap-8; }
+
+/* ---- Toolbar ---- */
+
+.cn-toolbar {
+  @apply flex flex-row flex-wrap items-end;
+  --cn-control-height: calc(var(--spacing) * 9);
+}
+.cn-toolbar[data-size="sm"] {
+  --cn-control-height: calc(var(--spacing) * 8);
+}
+
+/* Fields size to their content instead of filling the row. */
+.cn-toolbar > [data-slot="field"] {
+  @apply relative w-auto;
+}
+
+/* Everything that is not a label-over-control field: one control tall, content centred. */
+.cn-toolbar > :not([data-slot="field"][data-orientation="vertical"], [data-slot="field"][data-orientation="responsive"], input, select, textarea, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cn-control-height);
+}
+
+/* Labelled fields behave as vertical even when `responsive` (no field-group container here). */
+.cn-toolbar > [data-slot="field"][data-orientation="responsive"] {
+  @apply flex-col items-stretch;
+}
+
+/* Descriptions and errors hang under the control and never move it. */
+.cn-toolbar > [data-slot="field"]:is([data-orientation="vertical"], [data-orientation="responsive"]) > :is([data-slot="field-description"], [data-slot="field-error"]) {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin: calc(var(--spacing) * 1.5) 0 0;
+  width: max-content;
+  max-width: max(100%, 18rem);
+  @apply text-sm leading-normal;
+}
+/* With both, the error replaces the description. */
+.cn-toolbar > [data-slot="field"]:has(> [data-slot="field-error"]) > [data-slot="field-description"] {
+  display: none;
+}
+/* Reserve room for hanging messages (one line), below the row and between wrapped rows. */
+.cn-toolbar:has(> [data-slot="field"] > :is([data-slot="field-description"], [data-slot="field-error"])) {
+  padding-bottom: calc(var(--spacing) * 7);
+  row-gap: calc(var(--spacing) * 9);
+}
+
+/* Toolbar size sm: 32px controls. */
+.cn-toolbar[data-size="sm"] :is([data-slot="input"], [data-slot="native-select-wrapper"], [data-slot="native-select"], [data-slot="select-trigger"], [data-slot="input-group"], [data-slot="toggle"][data-size="default"], [data-slot="button"][data-size="default"]) {
+  @apply h-8;
+}
+/* h-8 alone would leave the native select's py-2, clipping its text: use its own sm padding
+   (upstream `data-[size=sm]:py-1`). */
+.cn-toolbar[data-size="sm"] [data-slot="native-select"] {
+  @apply py-1;
+}
+.cn-toolbar[data-size="sm"] [data-slot="button"][data-size="icon"] {
+  @apply size-8;
+}

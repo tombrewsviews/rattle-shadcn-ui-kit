@@ -1,0 +1,531 @@
+//! Context Menu: port of shadcn/ui `context-menu` (new-york-v4). Port path C:
+//! the `popover` attribute for the top layer plus `js/context_menu.js`, which
+//! opens the menu at the pointer on `contextmenu` (right click, Menu key,
+//! Shift+F10) or a touch long-press, with roving focus (↑ ↓ Home End),
+//! typeahead, checkbox/radio items and submenus.
+//!
+//! shadcn → Castanet: `ContextMenu` → `context_menu::ContextMenu`,
+//! `ContextMenuTrigger` → `Trigger`, `…Content` → `Content`, `…Group` → `Group`,
+//! `…Label` → `Label`, `…Item` → `Item`, `…CheckboxItem` → `CheckboxItem`,
+//! `…RadioGroup` → `RadioGroup`, `…RadioItem` → `RadioItem`, `…Separator` →
+//! `Separator`, `…Shortcut` → `Shortcut`, `…Sub` → `Sub`, `…SubTrigger` →
+//! `SubTrigger`, `…SubContent` → `SubContent`. `ContextMenuPortal` has no part
+//! (the top layer is the portal).
+//!
+//! ```ignore
+//! use castanet::{context_menu as cm, text};
+//! cm::ContextMenu::new().render(&[
+//!     cm::Trigger::new().render(&text("Right click here")),
+//!     cm::Content::new().render(&[
+//!         cm::Item::new().render(&format!("{}{}", text("Back"), cm::Shortcut::new().render("⌘["))),
+//!         cm::Separator::new().render(),
+//!         cm::Item::new().variant(cm::ItemVariant::Destructive).render(&text("Delete")),
+//!     ].concat()),
+//! ].concat());
+//! ```
+//!
+//! Events (bubbling, on the item): `castanet:select` (cancelable: call
+//! `preventDefault()` to keep the menu open) and, for checkbox/radio items,
+//! `castanet:checked-change` with `detail.checked`; `castanet:open` /
+//! `castanet:close` on the content.
+
+use crate::core::{element, safe_url, Attrs};
+use crate::icon;
+
+/// shadcn `ContextMenu` (Radix Root): `<div data-slot="context-menu">` with
+/// `display: contents`, pairing its `Trigger` and `Content`.
+#[derive(Default, Clone, Debug)]
+pub struct ContextMenu {
+    attrs: Attrs,
+}
+
+impl ContextMenu {
+    pub fn new() -> Self {
+        ContextMenu::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-context-menu", &[("data-slot", "context-menu")], &self.attrs, children)
+    }
+}
+
+/// shadcn `ContextMenuTrigger`: the area that opens the menu, a `<span>` as in
+/// Radix (style it with `.class()`; add `.attr("tabindex", "0")` to make it
+/// reachable for Shift+F10 / the Menu key).
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    disabled: bool,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// Radix `disabled`: the browser's own context menu shows instead.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "context-menu-trigger"), ("data-state", "closed")];
+        if self.disabled {
+            d.push(("data-disabled", ""));
+        }
+        element("span", "cn-context-menu-trigger", &d, &self.attrs, children)
+    }
+}
+
+fn menu_attrs<'a>(slot: &'a str, side: &'a str, align: &'a str, side_offset: &'a str, align_offset: &'a str) -> Vec<(&'a str, &'a str)> {
+    vec![
+        ("popover", "manual"),
+        ("role", "menu"),
+        ("aria-orientation", "vertical"),
+        ("tabindex", "-1"),
+        ("data-slot", slot),
+        ("data-state", "closed"),
+        ("data-side", side),
+        ("data-align", align),
+        ("data-side-offset", side_offset),
+        ("data-align-offset", align_offset),
+    ]
+}
+
+/// shadcn `ContextMenuContent`: `<div popover role="menu">`, opened at the
+/// pointer (Radix: side right, align start, offset 2; flips and clamps).
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        let d = menu_attrs("context-menu-content", "right", "start", "2", "0");
+        element("div", "cn-context-menu-content", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `ContextMenuGroup`: `<div role="group">`.
+#[derive(Default, Clone, Debug)]
+pub struct Group {
+    attrs: Attrs,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Group::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-context-menu-group", &[("role", "group"), ("data-slot", "context-menu-group")], &self.attrs, children)
+    }
+}
+
+/// shadcn `ContextMenuLabel`.
+#[derive(Default, Clone, Debug)]
+pub struct Label {
+    attrs: Attrs,
+    inset: bool,
+}
+
+impl Label {
+    pub fn new() -> Self {
+        Label::default()
+    }
+
+    crate::common_builders!();
+
+    /// Indent to line up with checkbox/radio item text.
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "context-menu-label")];
+        if self.inset {
+            d.push(("data-inset", "true"));
+        }
+        element("div", "cn-context-menu-label", &d, &self.attrs, children)
+    }
+}
+
+/// `ContextMenuItem` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum ItemVariant {
+    #[default]
+    Default,
+    Destructive,
+}
+
+impl ItemVariant {
+    pub const ALL: [ItemVariant; 2] = [ItemVariant::Default, ItemVariant::Destructive];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ItemVariant::Default => "default",
+            ItemVariant::Destructive => "destructive",
+        }
+    }
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+enum ItemTag {
+    #[default]
+    Div,
+    Link,
+    Submit,
+}
+
+/// shadcn `ContextMenuItem`: `role="menuitem"`. A `<div>` by default, `<a>`
+/// with `.href()`, `<button type="submit">` with `.submit()`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    variant: ItemVariant,
+    inset: bool,
+    disabled: bool,
+    tag: ItemTag,
+    href: String,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: ItemVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
+        self
+    }
+
+    /// `data-disabled` + `aria-disabled`: skipped by the keyboard, not selectable.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Render as a link (unsafe schemes become `#`).
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = safe_url(&url);
+        self.tag = ItemTag::Link;
+        self
+    }
+
+    /// Render as `<button type="submit">` for the enclosing (or `.attr("form", id)`) form.
+    pub fn submit(mut self) -> Self {
+        self.tag = ItemTag::Submit;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "menuitem"),
+            ("tabindex", "-1"),
+            ("data-slot", "context-menu-item"),
+            ("data-variant", self.variant.as_str()),
+        ];
+        if self.inset {
+            d.push(("data-inset", "true"));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        match self.tag {
+            ItemTag::Div => element("div", "cn-context-menu-item", &d, &self.attrs, children),
+            ItemTag::Link => {
+                if !self.disabled {
+                    d.push(("href", self.href.as_str()));
+                }
+                element("a", "cn-context-menu-item", &d, &self.attrs, children)
+            }
+            ItemTag::Submit => {
+                d.push(("type", "submit"));
+                if self.disabled {
+                    d.push(("disabled", ""));
+                }
+                element("button", "cn-context-menu-item", &d, &self.attrs, children)
+            }
+        }
+    }
+}
+
+fn indicator(icon_html: &str) -> String {
+    let mut s = String::from("<span class=\"cn-context-menu-item-indicator\">");
+    s.push_str(icon_html);
+    s.push_str("</span>");
+    s
+}
+
+/// shadcn `ContextMenuCheckboxItem`: `role="menuitemcheckbox"`; selecting it
+/// toggles `aria-checked` / `data-state`.
+#[derive(Default, Clone, Debug)]
+pub struct CheckboxItem {
+    attrs: Attrs,
+    checked: bool,
+    disabled: bool,
+}
+
+impl CheckboxItem {
+    pub fn new() -> Self {
+        CheckboxItem::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "menuitemcheckbox"),
+            ("tabindex", "-1"),
+            ("aria-checked", if self.checked { "true" } else { "false" }),
+            ("data-state", if self.checked { "checked" } else { "unchecked" }),
+            ("data-slot", "context-menu-checkbox-item"),
+        ];
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        let mut inner = indicator(&icon::check().render());
+        inner.push_str(children);
+        element("div", "cn-context-menu-checkbox-item", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `ContextMenuRadioGroup`: `<div role="group">`; one checked item.
+#[derive(Default, Clone, Debug)]
+pub struct RadioGroup {
+    attrs: Attrs,
+}
+
+impl RadioGroup {
+    pub fn new() -> Self {
+        RadioGroup::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-context-menu-radio-group",
+            &[("role", "group"), ("data-slot", "context-menu-radio-group")],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `ContextMenuRadioItem`: `role="menuitemradio"`.
+#[derive(Default, Clone, Debug)]
+pub struct RadioItem {
+    attrs: Attrs,
+    checked: bool,
+    disabled: bool,
+    value: Option<String>,
+}
+
+impl RadioItem {
+    pub fn new() -> Self {
+        RadioItem::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `data-value`, reported in the `castanet:checked-change` event.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "menuitemradio"),
+            ("tabindex", "-1"),
+            ("aria-checked", if self.checked { "true" } else { "false" }),
+            ("data-state", if self.checked { "checked" } else { "unchecked" }),
+            ("data-slot", "context-menu-radio-item"),
+        ];
+        if let Some(v) = &self.value {
+            d.push(("data-value", v.as_str()));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        let mut inner = indicator(&icon::circle().size(8).render());
+        inner.push_str(children);
+        element("div", "cn-context-menu-radio-item", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `ContextMenuSeparator`: `<div role="separator">`.
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    /// No children.
+    pub fn render(&self) -> String {
+        element(
+            "div",
+            "cn-context-menu-separator",
+            &[("role", "separator"), ("aria-orientation", "horizontal"), ("data-slot", "context-menu-separator")],
+            &self.attrs,
+            "",
+        )
+    }
+}
+
+/// shadcn `ContextMenuShortcut`: `<span>` at the end of an item.
+#[derive(Default, Clone, Debug)]
+pub struct Shortcut {
+    attrs: Attrs,
+}
+
+impl Shortcut {
+    pub fn new() -> Self {
+        Shortcut::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("span", "cn-context-menu-shortcut", &[("data-slot", "context-menu-shortcut")], &self.attrs, children)
+    }
+}
+
+/// shadcn `ContextMenuSub`: wraps a `SubTrigger` and its `SubContent` (`display: contents`).
+#[derive(Default, Clone, Debug)]
+pub struct Sub {
+    attrs: Attrs,
+}
+
+impl Sub {
+    pub fn new() -> Self {
+        Sub::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-context-menu-sub", &[("data-slot", "context-menu-sub")], &self.attrs, children)
+    }
+}
+
+/// shadcn `ContextMenuSubTrigger`: an item that opens the submenu (→, Enter,
+/// Space or hover); ends with a chevron.
+#[derive(Default, Clone, Debug)]
+pub struct SubTrigger {
+    attrs: Attrs,
+    inset: bool,
+    disabled: bool,
+}
+
+impl SubTrigger {
+    pub fn new() -> Self {
+        SubTrigger::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "menuitem"),
+            ("tabindex", "-1"),
+            ("aria-haspopup", "menu"),
+            ("aria-expanded", "false"),
+            ("data-state", "closed"),
+            ("data-slot", "context-menu-sub-trigger"),
+        ];
+        if self.inset {
+            d.push(("data-inset", "true"));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        let mut inner = String::from(children);
+        inner.push_str(&icon::chevron_right().class("cn-context-menu-sub-trigger-icon").render());
+        element("div", "cn-context-menu-sub-trigger", &d, &self.attrs, &inner)
+    }
+}
+
+/// shadcn `ContextMenuSubContent`: opens to the right of its trigger (flips
+/// left), its first item level with the trigger.
+#[derive(Default, Clone, Debug)]
+pub struct SubContent {
+    attrs: Attrs,
+}
+
+impl SubContent {
+    pub fn new() -> Self {
+        SubContent::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        let d = menu_attrs("context-menu-sub-content", "right", "start", "0", "-5");
+        element("div", "cn-context-menu-sub-content", &d, &self.attrs, children)
+    }
+}

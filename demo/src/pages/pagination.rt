@@ -1,0 +1,132 @@
+//! Demo page for `castanet::pagination`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size, Variant};
+use castanet::layout::{Justify, Size as ToolbarSize, Toolbar};
+use castanet::pagination::{Content, Ellipsis, Item, Link, Next, Pagination, Previous};
+use castanet::table::{Body, Cell, Head, Header, Row, Table};
+use castanet::text;
+
+fn page_link(n: u32, current: u32) -> String {
+    Item::new().render(&Link::new().href(format!("?page={}", n)).active(n == current).render(&text(&n.to_string())))
+}
+
+/// Previous, a window of page numbers with ellipses, Next.
+fn pager(id: &str, current: u32, total: u32) -> String {
+    let mut items = String::new();
+    items.push_str(&Item::new().render(&Previous::new().href(format!("?page={}", current.saturating_sub(1).max(1))).disabled(current <= 1).render()));
+    let mut last = 0;
+    for n in 1..=total {
+        let near = n == 1 || n == total || (n + 1 >= current && n <= current + 1);
+        if !near {
+            continue;
+        }
+        if last != 0 && n > last + 1 {
+            items.push_str(&Item::new().render(&Ellipsis::new().render()));
+        }
+        items.push_str(&page_link(n, current));
+        last = n;
+    }
+    items.push_str(&Item::new().render(&Next::new().href(format!("?page={}", (current + 1).min(total))).disabled(current >= total).render()));
+    Pagination::new().id(id).render(&Content::new().render(&items))
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn pagination-demo.
+    let demo = Pagination::new().id("pager-demo").render(
+        &Content::new().render(
+            &[
+                Item::new().render(&Previous::new().href("#").id("pager-prev").render()),
+                Item::new().render(&Link::new().href("#").id("pager-1").render(&text("1"))),
+                Item::new().render(&Link::new().href("#").active(true).id("pager-2").render(&text("2"))),
+                Item::new().render(&Link::new().href("#").render(&text("3"))),
+                Item::new().render(&Ellipsis::new().id("pager-ellipsis").render()),
+                Item::new().render(&Next::new().href("#").id("pager-next").render()),
+            ]
+            .concat(),
+        ),
+    );
+    body.push_str(&section("Pagination", &example("previous, pages, active page, ellipsis, next", &demo)));
+
+    // States.
+    let first = pager("pager-first", 1, 10);
+    let middle = pager("pager-middle", 5, 10);
+    let last = pager("pager-last", 10, 10);
+    body.push_str(&section(
+        "States",
+        &[
+            example("first page (previous disabled)", &first),
+            example("middle page (ellipsis on both sides)", &middle),
+            example("last page (next disabled)", &last),
+        ]
+        .concat(),
+    ));
+
+    // Sizes (PaginationLink size via buttonVariants).
+    let mut sizes = String::new();
+    for (size, label) in [(Size::IconSm, "icon-sm"), (Size::Icon, "icon (default)"), (Size::IconLg, "icon-lg")].iter() {
+        let links: String = (1..=3)
+            .map(|n| Item::new().render(&Link::new().href("#").size(*size).active(n == 2).render(&text(&n.to_string()))))
+            .collect();
+        sizes.push_str(&format!(
+            "<div style=\"display:flex;align-items:center;gap:1rem\"><span class=\"demo-muted\" style=\"width:7rem\">{}</span>{}</div>",
+            text(label),
+            Pagination::new().attr("style", "margin:0;width:auto").render(&Content::new().render(&links))
+        ));
+    }
+    let sizes = format!("<div style=\"display:flex;flex-direction:column;gap:0.75rem\">{}</div>", sizes);
+    let labels = Pagination::new().render(
+        &Content::new().render(
+            &[
+                Item::new().render(&Previous::new().href("#").label("Wstecz").aria("label", "Poprzednia strona").render()),
+                Item::new().render(&Link::new().href("#").active(true).render(&text("1"))),
+                Item::new().render(&Next::new().href("#").label("Dalej").aria("label", "Następna strona").render()),
+            ]
+            .concat(),
+        ),
+    );
+    body.push_str(&section(
+        "Sizes and labels",
+        &[example("link sizes (button sizes)", &sizes), example("translated labels", &labels)].concat(),
+    ));
+
+    // Composition: a table with a toolbar and pagination underneath.
+    let rows: String = (11..=15)
+        .map(|n| {
+            Row::new().render(&format!(
+                "{}{}{}",
+                Cell::new().render(&text(&format!("INV{:03}", n))),
+                Cell::new().render(&text(if n % 2 == 0 { "Paid" } else { "Pending" })),
+                Cell::new().attr("style", "text-align:right").render(&text(&format!("${}.00", n * 25)))
+            ))
+        })
+        .collect();
+    let table = Table::new().render(&format!(
+        "{}{}",
+        Header::new().render(&Row::new().render(&format!(
+            "{}{}{}",
+            Head::new().render(&text("Invoice")),
+            Head::new().render(&text("Status")),
+            Head::new().attr("style", "text-align:right").render(&text("Amount"))
+        ))),
+        Body::new().render(&rows)
+    ));
+    let toolbar = Toolbar::new().justify(Justify::Between).size(ToolbarSize::Sm).render(
+        &[
+            format!("<span class=\"demo-muted\">{}</span>", text("Showing 11–15 of 50 invoices")),
+            Button::new().variant(Variant::Outline).size(Size::Sm).render(&text("Export")),
+        ]
+        .concat(),
+    );
+    let composed = format!(
+        "<div style=\"display:flex;flex-direction:column;gap:1rem\">{}{}{}</div>",
+        toolbar,
+        table,
+        pager("pager-table", 3, 10)
+    );
+    body.push_str(&section("Composition", &example("table with a toolbar and pagination", &composed)));
+
+    Page::new("Pagination", "Pagination with page navigation, next and previous links.", body)
+}

@@ -1,0 +1,11 @@
+# Maintainer tooling
+tools/node_modules/
+tools/.stage.*
+
+# Build output (src/assets/castanet.css and castanet.js ARE committed)
+demo/out/
+demo/out-*/
+demo/build/
+tests/unit/build/
+
+.DS_Store

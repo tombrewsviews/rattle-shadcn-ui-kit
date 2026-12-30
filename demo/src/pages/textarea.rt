@@ -1,0 +1,103 @@
+//! Demo page for `castanet::textarea`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::field::{Description, Error, Field, Label};
+use castanet::layout::{Gap, Stack};
+use castanet::text;
+use castanet::textarea::Textarea;
+
+fn w(html: &str) -> String {
+    format!("<div class=\"demo-w-md\">{}</div>", html)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    body.push_str(&section(
+        "Textarea",
+        &[
+            example("default", &w(&Textarea::new().id("t-default").placeholder("Type your message here.").aria("label", "Message").render())),
+            example("disabled", &w(&Textarea::new().id("t-disabled").placeholder("Type your message here.").disabled(true).aria("label", "Message").render())),
+            example("invalid", &w(&Textarea::new().id("t-invalid").value("Too short").invalid(true).aria("label", "Message").render())),
+            example("read-only", &w(&Textarea::new().id("t-readonly").value("This text can be selected but not edited.").readonly(true).aria("label", "Read only").render())),
+            example(
+                "grows with its content",
+                &w(&Textarea::new()
+                    .id("t-grow")
+                    .value("field-sizing: content lets the textarea grow\nwith every line you type,\nstarting from min-h-16.\nOne more line.")
+                    .aria("label", "Growing")
+                    .render()),
+            ),
+        ]
+        .concat(),
+    ));
+
+    let with_label = Field::new().render(
+        &[
+            Label::new().for_id("t-label").render(&text("Your message")),
+            Textarea::new().id("t-label").placeholder("Type your message here.").render(),
+        ]
+        .concat(),
+    );
+    let with_text = Field::new().render(
+        &[
+            Label::new().for_id("t-text").render(&text("Your Message")),
+            Textarea::new().id("t-text").placeholder("Type your message here.").aria("describedby", "t-text-desc").render(),
+            Description::new().id("t-text-desc").render(&text("Your message will be copied to the support team.")),
+        ]
+        .concat(),
+    );
+    let with_button = Stack::new().gap(Gap::Sm).render(
+        &[
+            Textarea::new().id("t-button").placeholder("Type your message here.").aria("label", "Message").render(),
+            Button::new().render(&text("Send message")),
+        ]
+        .concat(),
+    );
+    let with_error = Field::new().invalid(true).render(
+        &[
+            Label::new().for_id("t-bio").render(&text("Bio")),
+            Textarea::new().id("t-bio").value("Hi").invalid(true).aria("describedby", "t-bio-err").render(),
+            Error::new().id("t-bio-err").render(&text("Bio must be at least 10 characters.")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Composition",
+        &[
+            example("with label", &w(&with_label)),
+            example("with text", &w(&with_text)),
+            example("with button", &w(&with_button)),
+            example("with error", &w(&with_error)),
+        ]
+        .concat(),
+    ));
+
+    let feedback = format!(
+        "<form class=\"demo-w-md\">{}</form>",
+        Stack::new().gap(Gap::Lg).render(
+            &[
+                Field::new().render(
+                    &[
+                        Label::new().for_id("t-feedback").render(&text("Feedback")),
+                        Textarea::new().id("t-feedback").name("feedback").rows(4).placeholder("Tell us what you think...").render(),
+                        Description::new().render(&text("Markdown is supported.")),
+                    ]
+                    .concat(),
+                ),
+                castanet::layout::Inline::new().justify(castanet::layout::Justify::End).render(
+                    &[
+                        Button::new().variant(Variant::Outline).kind(castanet::button::Type::Reset).render(&text("Clear")),
+                        Button::new().submit().render(&text("Submit")),
+                    ]
+                    .concat(),
+                ),
+            ]
+            .concat(),
+        )
+    );
+    body.push_str(&section("Form", &example("feedback form", &feedback)));
+
+    Page::new("Textarea", "Displays a form textarea or a component that looks like a textarea.", body)
+}

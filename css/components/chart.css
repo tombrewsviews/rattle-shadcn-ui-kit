@@ -1,0 +1,143 @@
+/* Chart: class strings verbatim from shadcn/ui new-york-v4 ui/chart.tsx. */
+
+/* ChartContainer */
+.cn-chart {
+  @apply flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden;
+}
+
+/* ChartTooltipContent (upstream has no data-slot on these: Castanet names the parts) */
+.cn-chart-tooltip {
+  @apply grid min-w-[8rem] items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl;
+}
+.cn-chart-tooltip-label {
+  @apply font-medium;
+}
+.cn-chart-tooltip-items {
+  @apply grid gap-1.5;
+}
+.cn-chart-tooltip-item {
+  @apply flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground;
+}
+.cn-chart-tooltip-item[data-indicator="dot"] {
+  @apply items-center;
+}
+.cn-chart-tooltip-indicator {
+  @apply shrink-0 rounded-[2px] border-(--color-border) bg-(--color-bg);
+}
+.cn-chart-tooltip-indicator[data-indicator="dot"] {
+  @apply h-2.5 w-2.5;
+}
+.cn-chart-tooltip-indicator[data-indicator="line"] {
+  @apply w-1;
+}
+.cn-chart-tooltip-indicator[data-indicator="dashed"] {
+  @apply w-0 border-[1.5px] border-dashed bg-transparent;
+}
+.cn-chart-tooltip-indicator[data-indicator="dashed"][data-nest] {
+  @apply my-0.5;
+}
+.cn-chart-tooltip-row {
+  @apply flex flex-1 justify-between leading-none items-center;
+}
+.cn-chart-tooltip-row[data-nest] {
+  @apply items-end;
+}
+.cn-chart-tooltip-names {
+  @apply grid gap-1.5;
+}
+.cn-chart-tooltip-name {
+  @apply text-muted-foreground;
+}
+.cn-chart-tooltip-value {
+  @apply font-mono font-medium text-foreground tabular-nums;
+}
+
+/* ChartLegendContent */
+.cn-chart-legend {
+  @apply flex items-center justify-center gap-4;
+}
+.cn-chart-legend[data-vertical-align="top"] {
+  @apply pb-3;
+}
+.cn-chart-legend[data-vertical-align="bottom"] {
+  @apply pt-3;
+}
+.cn-chart-legend-item {
+  @apply flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground;
+}
+/* upstream: style={{ backgroundColor: item.color }}; here the colour comes from ChartStyle. */
+.cn-chart-legend-swatch {
+  @apply h-2 w-2 shrink-0 rounded-[2px];
+  background-color: var(--color-bg);
+}
+
+/*
+ * Castanet: the server-rendered SVG charts that stand in for recharts (not shadcn). Recharts'
+ * own class names are kept on the SVG, so the container's rules above style it.
+ */
+
+/* recharts' ResponsiveContainer: style={{ width: "100%", height: "100%" }} */
+.cn-chart-responsive {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+/* recharts' wrapper: a positioned box; here a grid of y axis | plot, x axis, legend. Padding is
+   recharts' default margin (5px), 12px at the sides for line/area charts as in shadcn's demos. */
+.cn-chart-wrapper {
+  @apply rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+}
+.cn-chart-wrapper[data-scale="point"] {
+  padding-inline: 12px;
+}
+.cn-chart-y {
+  grid-column: 1;
+  grid-row: 1;
+  height: 100%;
+  overflow: visible;
+}
+.cn-chart-plot {
+  grid-column: 2;
+  grid-row: 1;
+  display: block;
+  min-height: 0;
+  overflow: visible;
+}
+.cn-chart-x-row {
+  grid-column: 2;
+  grid-row: 2;
+}
+.cn-chart-x {
+  display: block;
+  overflow: visible;
+}
+.cn-chart-wrapper > .cn-chart-legend {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+.cn-chart-curves {
+  overflow: visible;
+}
+/* recharts' tooltip wrapper: absolutely placed by the script, follows the pointer. */
+.cn-chart-tooltip-wrapper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  pointer-events: none;
+  white-space: nowrap;
+  transition: transform 400ms ease;
+}
+.cn-chart-tooltip-wrapper[hidden] {
+  display: none;
+}
+.cn-chart-tooltip-wrapper[data-instant] {
+  transition: none;
+}

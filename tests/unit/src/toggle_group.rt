@@ -1,0 +1,35 @@
+//! Unit tests for `castanet::toggle_group`.
+
+use crate::t::T;
+use castanet::toggle::{Size, Variant};
+use castanet::toggle_group::{Item, Kind, ToggleGroup};
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    let g = ToggleGroup::new();
+    t.eq(
+        "root",
+        &g.render(""),
+        "<div class=\"cn-toggle-group group/toggle-group\" role=\"group\" data-slot=\"toggle-group\" data-type=\"single\" data-variant=\"default\" data-size=\"default\" data-spacing=\"0\" style=\"--gap: 0\"></div>",
+    );
+    t.eq(
+        "single item",
+        &g.item().value("a").render("A"),
+        "<button class=\"cn-toggle-group-item\" type=\"button\" role=\"radio\" aria-checked=\"false\" data-slot=\"toggle-group-item\" data-variant=\"default\" data-size=\"default\" data-spacing=\"0\" data-state=\"off\" data-value=\"a\">A</button>",
+    );
+    let m = ToggleGroup::new().kind(Kind::Multiple).variant(Variant::Outline).size(Size::Sm).spacing(2).orientation(Orientation::Vertical).name("f");
+    let root = m.render("");
+    t.contains("multiple root", &root, "data-type=\"multiple\" data-variant=\"outline\" data-size=\"sm\" data-spacing=\"2\" style=\"--gap: 2\" data-orientation=\"vertical\"");
+    let it = m.item().value("b").pressed(true).render("B");
+    t.contains("multiple item pressed", &it, "aria-pressed=\"true\"");
+    t.lacks("multiple item has no radio role", &it, "role=\"radio\"");
+    t.contains("context carried", &it, "data-variant=\"outline\" data-size=\"sm\" data-spacing=\"2\" data-state=\"on\"");
+    t.contains("form input", &it, "<input type=\"hidden\" data-castanet-toggle-input name=\"f\" value=\"b\"></button>");
+    let dg = ToggleGroup::new().disabled(true);
+    t.contains("group disabled reaches items", &dg.item().render(""), " disabled=\"\" data-disabled=\"\"");
+    t.contains("group disabled root", &dg.render(""), "data-disabled=\"\"");
+    t.contains("standalone item", &Item::new().kind(Kind::Multiple).render(""), "aria-pressed=\"false\"");
+    t.ok("Kind ALL", Kind::ALL.len() == 2, "");
+    t.contains("escapes item value", &Item::new().value("\"><x").render(""), "data-value=\"&quot;&gt;&lt;x\"");
+    t.contains("escapes form name", &ToggleGroup::new().name("n\"<").item().value("v").render(""), "name=\"n&quot;&lt;\"");
+}

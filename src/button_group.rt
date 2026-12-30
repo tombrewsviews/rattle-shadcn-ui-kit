@@ -1,0 +1,119 @@
+//! Button Group: port of shadcn/ui `button-group` (new-york-v4). Port path A
+//! (HTML + CSS): a `role="group"` flex row (or column) that joins its
+//! children's borders and corners.
+//!
+//! shadcn → Castanet: `ButtonGroup` → `button_group::ButtonGroup`
+//! (`buttonGroupVariants` → `Orientation`), `ButtonGroupText` → `Text`,
+//! `ButtonGroupSeparator` → `Separator`.
+//!
+//! ```ignore
+//! use castanet::{button::{Button, Variant}, button_group::ButtonGroup, text};
+//! ButtonGroup::new().aria("label", "Archive actions").render(&[
+//!     Button::new().variant(Variant::Outline).render(&text("Archive")),
+//!     Button::new().variant(Variant::Outline).render(&text("Report")),
+//! ].concat());
+//! ```
+//!
+//! Nest groups to space them apart (`has-[>[data-slot=button-group]]:gap-2`).
+
+use crate::core::{element, Attrs, Orientation};
+use crate::separator::render_separator;
+
+/// shadcn `ButtonGroup`: `<div role="group" data-slot="button-group">`.
+#[derive(Default, Clone, Debug)]
+pub struct ButtonGroup {
+    attrs: Attrs,
+    orientation: Orientation,
+}
+
+impl ButtonGroup {
+    pub fn new() -> Self {
+        ButtonGroup::default()
+    }
+
+    crate::common_builders!();
+
+    /// `horizontal` (default) or `vertical`.
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// `children` are buttons, inputs, nested groups, `Text`, `Separator`.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-button-group",
+            &[("role", "group"), ("data-slot", "button-group"), ("data-orientation", self.orientation.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `ButtonGroupText`: a muted, bordered text cell. A `<div>`, or a
+/// `<label for>` with `.html_for(id)` (shadcn's `asChild` + `<Label>`).
+#[derive(Default, Clone, Debug)]
+pub struct Text {
+    attrs: Attrs,
+    html_for: Option<String>,
+}
+
+impl Text {
+    pub fn new() -> Self {
+        Text::default()
+    }
+
+    crate::common_builders!();
+
+    /// Renders a `<label for="id">` instead of a `<div>`.
+    pub fn html_for(mut self, id: impl Into<String>) -> Self {
+        self.html_for = Some(id.into());
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        match &self.html_for {
+            Some(id) => element(
+                "label",
+                "cn-button-group-text",
+                &[("data-slot", "button-group-text"), ("for", id.as_str())],
+                &self.attrs,
+                children,
+            ),
+            None => element("div", "cn-button-group-text", &[("data-slot", "button-group-text")], &self.attrs, children),
+        }
+    }
+}
+
+/// shadcn `ButtonGroupSeparator` (a Radix `Separator`, decorative):
+/// vertical by default.
+#[derive(Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+    orientation: Orientation,
+}
+
+impl Default for Separator {
+    fn default() -> Self {
+        Separator { attrs: Attrs::default(), orientation: Orientation::Vertical }
+    }
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    /// `vertical` (default, between side-by-side items) or `horizontal`.
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    pub fn render(&self) -> String {
+        render_separator("cn-button-group-separator", "button-group-separator", self.orientation, true, &self.attrs)
+    }
+}

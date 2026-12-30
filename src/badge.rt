@@ -1,0 +1,87 @@
+//! Badge: port of shadcn/ui `badge` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Badge` → `badge::Badge` (`<span data-slot="badge">`, or `<a>` with
+//! `.href()`, which is shadcn's `asChild` + link; links get the hover colours).
+//!
+//! ```ignore
+//! use castanet::badge::{Badge, Variant};
+//! use castanet::text;
+//! Badge::new().render(&text("New"));
+//! Badge::new().variant(Variant::Outline).href("/issues/1").render(&text("#1"));
+//! ```
+
+use crate::core::{element, safe_url, Attrs};
+
+/// shadcn `badgeVariants` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Variant {
+    #[default]
+    Default,
+    Secondary,
+    Destructive,
+    Outline,
+    Ghost,
+    Link,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 6] = [
+        Variant::Default,
+        Variant::Secondary,
+        Variant::Destructive,
+        Variant::Outline,
+        Variant::Ghost,
+        Variant::Link,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Variant::Default => "default",
+            Variant::Secondary => "secondary",
+            Variant::Destructive => "destructive",
+            Variant::Outline => "outline",
+            Variant::Ghost => "ghost",
+            Variant::Link => "link",
+        }
+    }
+}
+
+/// shadcn `Badge`.
+#[derive(Default, Clone, Debug)]
+pub struct Badge {
+    attrs: Attrs,
+    variant: Variant,
+    href: Option<String>,
+}
+
+impl Badge {
+    pub fn new() -> Self {
+        Badge::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Renders an `<a href>` (shadcn's `asChild` with a link). Unsafe schemes become `#`.
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// `children` is trusted HTML (text through `castanet::text`, icons as SVG).
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "badge"), ("data-variant", self.variant.as_str())];
+        match &self.href {
+            Some(url) => {
+                d.push(("href", url.as_str()));
+                element("a", "cn-badge", &d, &self.attrs, children)
+            }
+            None => element("span", "cn-badge", &d, &self.attrs, children),
+        }
+    }
+}

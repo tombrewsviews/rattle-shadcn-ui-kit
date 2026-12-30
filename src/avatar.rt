@@ -1,0 +1,153 @@
+//! Avatar: port of shadcn/ui `avatar` (new-york-v4). Port path A (HTML + CSS),
+//! plus a tiny script that hides a broken image so the fallback shows.
+//!
+//! shadcn `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarBadge`,
+//! `AvatarGroup`, `AvatarGroupCount` → `avatar::{Avatar, Image, Fallback,
+//! Badge, Group, GroupCount}`.
+//!
+//! Radix mounts the image only once it has loaded and shows the fallback
+//! meanwhile. Castanet renders both: the `<img>` is stacked over the fallback,
+//! so while it loads (or has no `src`) the fallback shows through; if it fails,
+//! the bundled JS sets `hidden` on it.
+//!
+//! ```ignore
+//! use castanet::avatar::{Avatar, Fallback, Image, Size};
+//! use castanet::text;
+//! Avatar::new().size(Size::Lg).render(&format!("{}{}",
+//!     Image::new().src("/u/42.png").alt("Ada Lovelace").render(),
+//!     Fallback::new().render(&text("AL"))));
+//! ```
+
+use crate::core::{element, safe_src, void_element, Attrs};
+
+/// shadcn Avatar `size` prop (emitted as `data-size`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    #[default]
+    Default,
+    Sm,
+    Lg,
+}
+
+impl Size {
+    pub const ALL: [Size; 3] = [Size::Sm, Size::Default, Size::Lg];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Default => "default",
+            Size::Sm => "sm",
+            Size::Lg => "lg",
+        }
+    }
+}
+
+/// shadcn `Avatar`: `<span data-slot="avatar" data-size>` (Radix renders a span).
+#[derive(Default, Clone, Debug)]
+pub struct Avatar {
+    attrs: Attrs,
+    size: Size,
+}
+
+impl Avatar {
+    pub fn new() -> Self {
+        Avatar::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// `children` is trusted HTML: `Image`, `Fallback`, optionally `Badge`.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "span",
+            "cn-avatar group/avatar",
+            &[("data-slot", "avatar"), ("data-size", self.size.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `AvatarImage`: `<img data-slot="avatar-image">`.
+#[derive(Default, Clone, Debug)]
+pub struct Image {
+    attrs: Attrs,
+    src: Option<String>,
+    alt: String,
+}
+
+impl Image {
+    pub fn new() -> Self {
+        Image::default()
+    }
+
+    crate::common_builders!();
+
+    /// The image URL (through `safe_src`: unsafe schemes become `#`, `data:image/...` is kept;
+    /// escaped).
+    pub fn src(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.src = Some(safe_src(&url));
+        self
+    }
+
+    /// The alternative text (escaped). Default empty.
+    pub fn alt(mut self, alt: impl Into<String>) -> Self {
+        self.alt = alt.into();
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "avatar-image")];
+        if let Some(src) = &self.src {
+            d.push(("src", src.as_str()));
+        }
+        d.push(("alt", self.alt.as_str()));
+        void_element("img", "cn-avatar-image", &d, &self.attrs)
+    }
+}
+
+macro_rules! part {
+    ($(#[$doc:meta])* $name:ident, $tag:expr, $slot:expr, $class:expr) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            /// Renders the part; `children` is trusted HTML.
+            pub fn render(&self, children: &str) -> String {
+                element($tag, $class, &[("data-slot", $slot)], &self.attrs, children)
+            }
+        }
+    };
+}
+
+part!(
+    /// shadcn `AvatarFallback`: `<span>`, usually initials or an icon.
+    Fallback, "span", "avatar-fallback", "cn-avatar-fallback"
+);
+part!(
+    /// shadcn `AvatarBadge`: a status dot at the bottom right (an icon inside
+    /// shows from the default size up).
+    Badge, "span", "avatar-badge", "cn-avatar-badge"
+);
+part!(
+    /// shadcn `AvatarGroup`: overlapping avatars.
+    Group, "div", "avatar-group", "cn-avatar-group group/avatar-group"
+);
+part!(
+    /// shadcn `AvatarGroupCount`: the "+3" bubble at the end of a group.
+    GroupCount, "div", "avatar-group-count", "cn-avatar-group-count"
+);

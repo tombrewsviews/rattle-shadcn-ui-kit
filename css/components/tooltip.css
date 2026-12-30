@@ -1,0 +1,56 @@
+/* Tooltip: class strings verbatim from shadcn/ui new-york-v4 ui/tooltip.tsx. js/tooltip.js sets the
+   --radix-tooltip-content-* variables, data-side and data-state ("delayed-open" | "instant-open" |
+   "closed", as Radix), so the upstream strings work unchanged. */
+
+.cn-tooltip-provider,
+.cn-tooltip {
+  display: contents;
+}
+
+.cn-tooltip-content {
+  @apply z-50 w-fit origin-(--radix-tooltip-content-transform-origin) animate-in rounded-md bg-foreground px-3 py-1.5 text-xs text-balance text-background fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95;
+  /* Castanet: undo the user-agent [popover] box (inset:0, margin:auto, border, overflow:auto, which
+     would clip the arrow); the JS sets top/left. */
+  margin: 0;
+  inset: auto;
+  border: 0;
+  overflow: visible;
+}
+
+/* TooltipPrimitive.Arrow */
+.cn-tooltip-arrow {
+  @apply z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground;
+  /* Radix renders the arrow SVG with display:block. */
+  display: block;
+}
+
+/* Castanet: Radix positions the arrow's wrapper inline; the per-side placement (edge, rotation)
+   is reproduced here, the offset along the edge (left or top) is set by the JS. */
+.cn-tooltip-arrow-wrapper {
+  position: absolute;
+  line-height: 0;
+}
+.cn-tooltip-content[data-side="top"] > .cn-tooltip-arrow-wrapper {
+  bottom: 0;
+  transform: translateY(100%);
+}
+.cn-tooltip-content[data-side="bottom"] > .cn-tooltip-arrow-wrapper {
+  top: 0;
+  transform-origin: center 0;
+  transform: rotate(180deg);
+}
+.cn-tooltip-content[data-side="right"] > .cn-tooltip-arrow-wrapper {
+  left: 0;
+  transform-origin: 0 0;
+  transform: translateY(50%) rotate(90deg) translateX(-50%);
+}
+.cn-tooltip-content[data-side="left"] > .cn-tooltip-arrow-wrapper {
+  right: 0;
+  transform-origin: 100% 0;
+  transform: translateY(50%) rotate(-90deg) translateX(50%);
+}
+
+/* Castanet: Trigger::span(true) wraps a disabled control; keep it a box around the control. */
+span.cn-tooltip-trigger {
+  display: inline-flex;
+}

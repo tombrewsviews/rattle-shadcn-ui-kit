@@ -1,0 +1,127 @@
+//! Demo page for `castanet::empty`.
+
+use crate::shell::{example, section, Page};
+use castanet::avatar::{self, Avatar, Fallback};
+use castanet::button::{Button, Size, Variant};
+use castanet::empty::{Content, Description, Empty, Header, Media, MediaVariant, Title};
+use castanet::input_group::{self as ig, Addon, Align as AddonAlign, InputGroup};
+use castanet::kbd::Kbd;
+use castanet::layout::Inline;
+use castanet::spinner::Spinner;
+use castanet::{icon, text};
+use castanet::icon::Icon;
+
+
+const DASHED: &str = "border-width:1px";
+
+fn header(media: &str, title: &str, description: &str) -> String {
+    Header::new().render(&format!(
+        "{}{}{}",
+        media,
+        Title::new().render(&text(title)),
+        Description::new().render(&text(description))
+    ))
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn empty-demo.
+    let demo = Empty::new().id("empty-demo").render(&format!(
+        "{}{}{}",
+        header(
+            &Media::new().variant(MediaVariant::Icon).id("empty-demo-media").render(&icon::folder_code().render()),
+            "No Projects Yet",
+            "You haven't created any projects yet. Get started by creating your first project."
+        ),
+        Content::new().render(&Inline::new().gap(castanet::layout::Gap::Sm).render(&[
+            Button::new().render(&text("Create Project")),
+            Button::new().variant(Variant::Outline).render(&text("Import Project")),
+        ].concat())),
+        Button::new()
+            .variant(Variant::Link)
+            .size(Size::Sm)
+            .href("#demo")
+            .attr("style", "color:var(--muted-foreground)")
+            .render(&format!("{}{}", text("Learn More"), icon::arrow_up_right().render()))
+    ));
+    body.push_str(&section("Demo", &example("empty demo", &demo)));
+
+    // shadcn empty-outline: border border-dashed.
+    let outline = Empty::new().id("empty-outline").attr("style", DASHED).render(&format!(
+        "{}{}",
+        header(&Media::new().variant(MediaVariant::Icon).render(&icon::cloud().render()), "Cloud Storage Empty", "Upload files to your cloud storage to access them anywhere."),
+        Content::new().render(&Button::new().variant(Variant::Outline).size(Size::Sm).render(&text("Upload Files")))
+    ));
+    body.push_str(&section("Outline", &example("outline", &outline)));
+
+    // shadcn empty-background: from-muted/50 to-background bg-gradient-to-b.
+    let background = Empty::new()
+        .id("empty-background")
+        .attr("style", "background:linear-gradient(to bottom, color-mix(in oklab, var(--muted) 50%, transparent) 30%, var(--background))")
+        .render(&format!(
+            "{}{}",
+            header(&Media::new().variant(MediaVariant::Icon).render(&icon::bell().render()), "No Notifications", "You're all caught up. New notifications will appear here."),
+            Content::new().render(&Button::new().variant(Variant::Outline).size(Size::Sm).render(&format!("{}{}", icon::refresh_cw().render(), text("Refresh"))))
+        ));
+    body.push_str(&section("Background", &example("background", &background)));
+
+    // shadcn empty-avatar: the default media variant holding an avatar.
+    let av = Empty::new().id("empty-avatar").render(&format!(
+        "{}{}",
+        header(
+            &Media::new().id("empty-media-default").render(&Avatar::new().size(avatar::Size::Lg).attr("style", "width:3rem;height:3rem").render(&Fallback::new().render(&text("LR")))),
+            "User Offline",
+            "This user is currently offline. You can leave a message to notify them or try again later."
+        ),
+        Content::new().render(&Button::new().size(Size::Sm).render(&text("Leave Message")))
+    ));
+    body.push_str(&section("Avatar", &example("avatar", &av)));
+
+    // shadcn empty-avatar-group.
+    let group = Empty::new().render(&format!(
+        "{}{}",
+        header(
+            &Media::new().render(&avatar::Group::new().render(&[
+                Avatar::new().render(&Fallback::new().render(&text("CN"))),
+                Avatar::new().render(&Fallback::new().render(&text("LR"))),
+                Avatar::new().render(&Fallback::new().render(&text("ER"))),
+            ].concat())),
+            "No Team Members",
+            "Invite your team to collaborate on this project."
+        ),
+        Content::new().render(&Button::new().size(Size::Sm).render(&format!("{}{}", icon::plus().render(), text("Invite Members"))))
+    ));
+    body.push_str(&section("Avatar group", &example("avatar group", &group)));
+
+    // shadcn empty-input-group (404).
+    let not_found = Empty::new().id("empty-404").render(&format!(
+        "{}{}",
+        Header::new().render(&format!(
+            "{}{}",
+            Title::new().render(&text("404 - Not Found")),
+            Description::new().render(&text("The page you're looking for doesn't exist. Try searching for what you need below."))
+        )),
+        Content::new().render(&format!(
+            "{}{}",
+            InputGroup::new().class("demo-w-sm").render(&format!(
+                "{}{}{}",
+                ig::Input::new().placeholder("Try searching for pages...").aria("label", "Search pages").render(),
+                Addon::new().render(&icon::search().render()),
+                Addon::new().align(AddonAlign::InlineEnd).render(&Kbd::new().render(&text("/")))
+            )),
+            Description::new().render(&format!("{} <a href=\"#demo\">{}</a>", text("Need help?"), text("Contact support")))
+        ))
+    ));
+    body.push_str(&section("With input", &example("not found", &not_found)));
+
+    // Spinner as media (shadcn empty-spinner).
+    let loading = Empty::new().attr("style", DASHED).render(&header(
+        &Media::new().variant(MediaVariant::Icon).id("empty-spinner-media").render(&Spinner::new().render()),
+        "Processing your request",
+        "Please wait while we process your request. Do not refresh the page."
+    ));
+    body.push_str(&section("Spinner", &example("spinner", &loading)));
+
+    Page::new("Empty", "Use the Empty component to display an empty state.", body)
+}

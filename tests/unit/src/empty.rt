@@ -1,0 +1,18 @@
+//! Unit tests for `castanet::empty`.
+
+use crate::t::T;
+use castanet::empty::{Content, Description, Empty, Header, Media, MediaVariant, Title};
+
+pub fn run(t: &mut T) {
+    t.eq("empty", &Empty::new().render("x"), "<div class=\"cn-empty\" data-slot=\"empty\">x</div>");
+    t.eq("header", &Header::new().render(""), "<div class=\"cn-empty-header\" data-slot=\"empty-header\"></div>");
+    t.eq(
+        "media",
+        &Media::new().render(""),
+        "<div class=\"cn-empty-icon\" data-slot=\"empty-icon\" data-variant=\"default\"></div>",
+    );
+    t.contains("media icon", &Media::new().variant(MediaVariant::Icon).render(""), "data-variant=\"icon\"");
+    t.eq("title", &Title::new().render(""), "<div class=\"cn-empty-title\" data-slot=\"empty-title\"></div>");
+    t.eq("description", &Description::new().render(""), "<div class=\"cn-empty-description\" data-slot=\"empty-description\"></div>");
+    t.eq("content", &Content::new().render(""), "<div class=\"cn-empty-content\" data-slot=\"empty-content\"></div>");
+}

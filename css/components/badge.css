@@ -1,0 +1,27 @@
+/* Badge: class strings verbatim from shadcn/ui new-york-v4 ui/badge.tsx (badgeVariants). */
+/* Variant and size rules use :where() so they weigh what one Tailwind utility weighs, as in shadcn:
+   state variants of the base string (focus-visible:, aria-invalid:) still beat them. */
+
+.cn-badge {
+  @apply inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3;
+}
+
+/* variant */
+.cn-badge:where([data-variant="default"]) {
+  @apply bg-primary text-primary-foreground [a&]:hover:bg-primary/90;
+}
+.cn-badge:where([data-variant="secondary"]) {
+  @apply bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90;
+}
+.cn-badge:where([data-variant="destructive"]) {
+  @apply bg-destructive text-white focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90;
+}
+.cn-badge:where([data-variant="outline"]) {
+  @apply border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground;
+}
+.cn-badge:where([data-variant="ghost"]) {
+  @apply [a&]:hover:bg-accent [a&]:hover:text-accent-foreground;
+}
+.cn-badge:where([data-variant="link"]) {
+  @apply text-primary underline-offset-4 [a&]:hover:underline;
+}

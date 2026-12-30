@@ -1,0 +1,14 @@
+//! Unit tests for `castanet::input`.
+
+use crate::t::T;
+use castanet::input::Input;
+
+pub fn run(t: &mut T) {
+    t.eq("default input", &Input::new().render(), "<input class=\"cn-input\" type=\"text\" data-slot=\"input\">");
+    t.eq(
+        "attributes",
+        &Input::new().kind("email").id("e").name("email").value("a\"b").placeholder("p").invalid(true).required(true).render(),
+        "<input id=\"e\" class=\"cn-input\" type=\"email\" data-slot=\"input\" required=\"\" aria-invalid=\"true\" name=\"email\" value=\"a&quot;b\" placeholder=\"p\">",
+    );
+    t.contains("disabled", &Input::new().disabled(true).render(), "disabled=\"\"");
+}

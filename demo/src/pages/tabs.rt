@@ -1,0 +1,225 @@
+//! Demo page for `castanet::tabs`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::card::{Card, Content as CardContent, Description, Footer, Header, Title};
+use castanet::field::{Field, Group as FieldGroup, Label as FieldLabel};
+use castanet::icon;
+use castanet::input::Input;
+use castanet::tabs::{Content, List, ListVariant, Tabs, Trigger};
+use castanet::{text, Orientation};
+
+/// Lucide `app-window` (ISC).
+/// Lucide `code` (ISC).
+
+fn field(id: &str, label: &str, kind: &str, value: &str) -> String {
+    Field::new().render(
+        &[FieldLabel::new().for_id(id).render(&text(label)), Input::new().id(id).kind(kind).value(value).render()].concat(),
+    )
+}
+
+fn card(title: &str, description: &str, fields: &str, action: &str) -> String {
+    Card::new().render(
+        &[
+            Header::new().render(&[Title::new().render(&text(title)), Description::new().render(&text(description))].concat()),
+            CardContent::new().render(&FieldGroup::new().render(fields)),
+            Footer::new().render(&Button::new().render(&text(action))),
+        ]
+        .concat(),
+    )
+}
+
+fn panel(value: &str, active: bool, body: &str) -> String {
+    Content::new().value(value).active(active).render(&format!("<p class=\"demo-muted\" style=\"margin:0\">{}</p>", text(body)))
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn tabs-demo: Account / Password cards.
+    let demo = Tabs::new().id("tabs-account").default_value("account").attr("style", "max-width:24rem").render(
+        &[
+            List::new().render(
+                &[
+                    Trigger::new().value("account").active(true).id("tab-account").render(&text("Account")),
+                    Trigger::new().value("password").id("tab-password").render(&text("Password")),
+                ]
+                .concat(),
+            ),
+            Content::new().value("account").active(true).id("panel-account").render(&card(
+                "Account",
+                "Make changes to your account here. Click save when you're done.",
+                &[field("tabs-demo-name", "Name", "text", "Pedro Duarte"), field("tabs-demo-username", "Username", "text", "@peduarte")].concat(),
+                "Save changes",
+            )),
+            Content::new().value("password").id("panel-password").render(&card(
+                "Password",
+                "Change your password here. After saving, you'll be logged out.",
+                &[field("tabs-demo-current", "Current password", "password", ""), field("tabs-demo-new", "New password", "password", "")].concat(),
+                "Save password",
+            )),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Tabs", &example("account and password (shadcn tabs-demo)", &demo)));
+
+    // Variants.
+    let mut variants = String::new();
+    for v in ListVariant::ALL.iter() {
+        let id = format!("tabs-variant-{}", v.as_str());
+        variants.push_str(&example(
+            &format!("list variant {}", v.as_str()),
+            &Tabs::new().id(&id).render(
+                &[
+                    List::new().variant(*v).render(
+                        &[
+                            Trigger::new().value("overview").active(true).render(&text("Overview")),
+                            Trigger::new().value("analytics").render(&text("Analytics")),
+                            Trigger::new().value("reports").render(&text("Reports")),
+                            Trigger::new().value("settings").disabled(true).render(&text("Settings")),
+                        ]
+                        .concat(),
+                    ),
+                    panel("overview", true, "Overview: a summary of this month."),
+                    panel("analytics", false, "Analytics: traffic and conversion."),
+                    panel("reports", false, "Reports: exports and schedules."),
+                    panel("settings", false, "Settings."),
+                ]
+                .concat(),
+            ),
+        ));
+    }
+    body.push_str(&section("Variants", &variants));
+
+    // Icons, vertical, manual activation, default value set only on the root.
+    let icons = Tabs::new().id("tabs-icons").render(
+        &[
+            List::new().render(
+                &[
+                    Trigger::new().value("preview").active(true).render(&format!("{}{}", icon::app_window().render(), text("Preview"))),
+                    Trigger::new().value("code").render(&format!("{}{}", icon::code().render(), text("Code"))),
+                ]
+                .concat(),
+            ),
+            panel("preview", true, "The rendered preview."),
+            panel("code", false, "The source code."),
+        ]
+        .concat(),
+    );
+    let vertical = Tabs::new().id("tabs-vertical").orientation(Orientation::Vertical).render(
+        &[
+            List::new().orientation(Orientation::Vertical).render(
+                &[
+                    Trigger::new().value("general").active(true).id("tab-general").render(&text("General")),
+                    Trigger::new().value("security").id("tab-security").render(&text("Security")),
+                    Trigger::new().value("billing").id("tab-billing").render(&text("Billing")),
+                ]
+                .concat(),
+            ),
+            panel("general", true, "General settings."),
+            panel("security", false, "Security settings."),
+            panel("billing", false, "Billing settings."),
+        ]
+        .concat(),
+    );
+    let vertical_line = Tabs::new().id("tabs-vertical-line").orientation(Orientation::Vertical).render(
+        &[
+            List::new().variant(ListVariant::Line).orientation(Orientation::Vertical).render(
+                &[
+                    Trigger::new().value("general").active(true).render(&text("General")),
+                    Trigger::new().value("security").render(&text("Security")),
+                    Trigger::new().value("billing").render(&text("Billing")),
+                ]
+                .concat(),
+            ),
+            panel("general", true, "General settings."),
+            panel("security", false, "Security settings."),
+            panel("billing", false, "Billing settings."),
+        ]
+        .concat(),
+    );
+    let manual = Tabs::new().id("tabs-manual").manual(true).render(
+        &[
+            List::new().render(
+                &[
+                    Trigger::new().value("one").active(true).id("tab-manual-one").render(&text("One")),
+                    Trigger::new().value("two").id("tab-manual-two").render(&text("Two")),
+                    Trigger::new().value("three").render(&text("Three")),
+                ]
+                .concat(),
+            ),
+            panel("one", true, "First panel."),
+            panel("two", false, "Second panel."),
+            panel("three", false, "Third panel."),
+        ]
+        .concat(),
+    );
+    let by_default = Tabs::new().id("tabs-default-value").default_value("beta").render(
+        &[
+            List::new().render(
+                &[
+                    Trigger::new().value("alpha").render(&text("Alpha")),
+                    Trigger::new().value("beta").id("tab-beta").render(&text("Beta")),
+                ]
+                .concat(),
+            ),
+            panel("alpha", false, "Alpha panel."),
+            Content::new().value("beta").id("panel-beta").render(&format!("<p class=\"demo-muted\" style=\"margin:0\">{}</p>", text("Beta panel."))),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Options",
+        &[
+            example("with icons", &icons),
+            example("vertical", &vertical),
+            example("vertical line", &vertical_line),
+            example("manual activation (arrows move focus, Enter activates)", &manual),
+            example("default value on the root only (activated by the script)", &by_default),
+        ]
+        .concat(),
+    ));
+
+    // Composition: a settings page header with line tabs.
+    let settings = Tabs::new().id("tabs-settings").render(
+        &[
+            format!(
+                "<div style=\"display:flex;align-items:center;justify-content:space-between;gap:1rem\"><div><div style=\"font-weight:600\">{}</div><div class=\"demo-muted\">{}</div></div>{}</div>",
+                text("Project settings"),
+                text("Manage how your project is built and deployed."),
+                Button::new().variant(Variant::Outline).render(&format!("{}{}", icon::plus().render(), text("New"))),
+            ),
+            List::new().variant(ListVariant::Line).render(
+                &[
+                    Trigger::new().value("general").active(true).render(&text("General")),
+                    Trigger::new().value("domains").render(&text("Domains")),
+                    Trigger::new().value("env").render(&text("Environment")),
+                ]
+                .concat(),
+            ),
+            panel("general", true, "Name, framework and root directory."),
+            panel("domains", false, "Production and preview domains."),
+            panel("env", false, "Environment variables."),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Composition", &example("settings header with line tabs", &settings)));
+
+    // Link tabs: each tab is its own URL (shadcn TabsTrigger asChild + Link).
+    let links = Tabs::new().nav(true).id("tabs-links").aria("label", "Views").render(
+        &List::new()
+            .links(true)
+            .render(
+                &[
+                    Trigger::new().href("#overview").active(true).id("link-overview").render(&text("Overview")),
+                    Trigger::new().href("#activity").id("link-activity").render(&text("Activity")),
+                    Trigger::new().href("#settings").id("link-settings").render(&text("Settings")),
+                    Trigger::new().href("#billing").disabled(true).id("link-billing").render(&text("Billing")),
+                ]
+                .concat(),
+            ),
+    );
+    body.push_str(&section("Link tabs", &example("each tab is a URL (navigation)", &links)));
+
+    Page::new("Tabs", "A set of layered sections of content—known as tab panels—that are displayed one at a time.", body)
+}

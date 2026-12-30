@@ -1,0 +1,249 @@
+//! Resizable: port of shadcn/ui `resizable` (new-york-v4), which wraps
+//! react-resizable-panels. Port path C: panels are flex items sized with
+//! `flex-grow` = their percentage (as react-resizable-panels does);
+//! `js/resizable.js` resizes them by pointer drag and keyboard on the handle
+//! (WAI-ARIA window splitter: `role="separator"`, `aria-valuenow`, arrows,
+//! Home, End, Enter to collapse).
+//!
+//! shadcn → Castanet: `ResizablePanelGroup` → `resizable::PanelGroup`,
+//! `ResizablePanel` → `Panel`, `ResizableHandle` → `Handle`.
+//!
+//! ```ignore
+//! use castanet::{resizable as rz, Orientation, text};
+//! rz::PanelGroup::new().orientation(Orientation::Horizontal).render(&[
+//!     rz::Panel::new().default_size(50.0).min_size(20.0).render(&text("One")),
+//!     rz::Handle::new().with_handle(true).render(),   // or group.handle() for vertical groups
+//!     rz::Panel::new().default_size(50.0).render(&text("Two")),
+//! ].concat());
+//! ```
+//!
+//! Sizes are percentages of the group. A panel without `default_size` shares
+//! what the others leave (the JS evens them out). Event (bubbling, on the
+//! group): `castanet:value-change` with `detail.layout` (array of sizes).
+
+use crate::core::{element, Attrs, Orientation};
+use crate::icon;
+
+/// Formats a percentage without trailing zeros (`50`, `33.3333`).
+fn pct(v: f64) -> String {
+    let clamped = if v.is_finite() { v.clamp(0.0, 100.0) } else { 0.0 };
+    let s = format!("{:.4}", clamped);
+    let s = s.trim_end_matches('0').trim_end_matches('.').to_string();
+    if s.is_empty() {
+        "0".to_string()
+    } else {
+        s
+    }
+}
+
+/// shadcn `ResizablePanelGroup`: `<div data-slot="resizable-panel-group">`.
+#[derive(Default, Clone, Debug)]
+pub struct PanelGroup {
+    attrs: Attrs,
+    orientation: Orientation,
+}
+
+impl PanelGroup {
+    pub fn new() -> Self {
+        PanelGroup::default()
+    }
+
+    crate::common_builders!();
+
+    /// `horizontal` (default: panels side by side) or `vertical` (stacked).
+    /// react-resizable-panels' `direction` / `orientation`.
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// A `Handle` for this group (its `aria-orientation` is the opposite of
+    /// the group's: a vertical bar between side-by-side panels).
+    pub fn handle(&self) -> Handle {
+        Handle::new().group_orientation(self.orientation)
+    }
+
+    /// `children`: `Panel`s with a `Handle` between each pair.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-resizable-panel-group",
+            &[
+                ("data-slot", "resizable-panel-group"),
+                ("data-panel-group", ""),
+                ("data-orientation", self.orientation.as_str()),
+                ("aria-orientation", self.orientation.as_str()),
+            ],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `ResizablePanel`: `<div data-slot="resizable-panel">`.
+#[derive(Clone, Debug)]
+pub struct Panel {
+    attrs: Attrs,
+    default_size: Option<f64>,
+    min_size: f64,
+    max_size: f64,
+    collapsible: bool,
+    collapsed_size: f64,
+}
+
+impl Default for Panel {
+    fn default() -> Self {
+        Panel { attrs: Attrs::default(), default_size: None, min_size: 0.0, max_size: 100.0, collapsible: false, collapsed_size: 0.0 }
+    }
+}
+
+impl Panel {
+    pub fn new() -> Self {
+        Panel::default()
+    }
+
+    crate::common_builders!();
+
+    /// Initial size in percent of the group.
+    pub fn default_size(mut self, percent: f64) -> Self {
+        self.default_size = Some(percent);
+        self
+    }
+
+    /// Smallest size in percent (default 0).
+    pub fn min_size(mut self, percent: f64) -> Self {
+        self.min_size = percent;
+        self
+    }
+
+    /// Largest size in percent (default 100).
+    pub fn max_size(mut self, percent: f64) -> Self {
+        self.max_size = percent;
+        self
+    }
+
+    /// Dragging below half the min size snaps the panel to its collapsed size;
+    /// Enter on the handle collapses / restores it.
+    pub fn collapsible(mut self, collapsible: bool) -> Self {
+        self.collapsible = collapsible;
+        self
+    }
+
+    /// Size when collapsed, in percent (default 0).
+    pub fn collapsed_size(mut self, percent: f64) -> Self {
+        self.collapsed_size = percent;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let min = pct(self.min_size);
+        let max = pct(self.max_size);
+        let collapsed = pct(self.collapsed_size);
+        let size = match self.default_size {
+            Some(v) => pct(v),
+            None => String::new(),
+        };
+        let grow = if size.is_empty() { "1".to_string() } else { size.clone() };
+        let style = format!("flex: {} 1 0px; overflow: hidden;", grow);
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "resizable-panel"),
+            ("data-panel", ""),
+            ("data-min-size", min.as_str()),
+            ("data-max-size", max.as_str()),
+            ("style", style.as_str()),
+        ];
+        if !size.is_empty() {
+            d.push(("data-default-size", size.as_str()));
+        }
+        if self.collapsible {
+            d.push(("data-collapsible", ""));
+            d.push(("data-collapsed-size", collapsed.as_str()));
+        }
+        element("div", "cn-resizable-panel", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `ResizableHandle`: `<div role="separator" tabindex="0">`; with
+/// `.with_handle(true)` the grip in the middle.
+#[derive(Clone, Debug)]
+pub struct Handle {
+    attrs: Attrs,
+    orientation: Orientation,
+    with_handle: bool,
+    disabled: bool,
+    label: Option<String>,
+}
+
+impl Default for Handle {
+    fn default() -> Self {
+        Handle { attrs: Attrs::default(), orientation: Orientation::Vertical, with_handle: false, disabled: false, label: None }
+    }
+}
+
+impl Handle {
+    /// A handle for a horizontal group; see `PanelGroup::handle()`.
+    pub fn new() -> Self {
+        Handle::default()
+    }
+
+    crate::common_builders!();
+
+    /// The orientation of the group this handle sits in (default horizontal).
+    pub fn group_orientation(mut self, group: Orientation) -> Self {
+        self.orientation = match group {
+            Orientation::Horizontal => Orientation::Vertical,
+            Orientation::Vertical => Orientation::Horizontal,
+        };
+        self
+    }
+
+    /// Show the grip (shadcn `withHandle`).
+    pub fn with_handle(mut self, with_handle: bool) -> Self {
+        self.with_handle = with_handle;
+        self
+    }
+
+    /// No dragging, no keyboard resizing, not focusable.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Accessible name (`aria-label`), e.g. "Resize sidebar".
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let label = match &self.label {
+            Some(l) => l.clone(),
+            None => String::new(),
+        };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "separator"),
+            ("data-slot", "resizable-handle"),
+            ("aria-orientation", self.orientation.as_str()),
+            ("data-panel-resize-handle", ""),
+            ("data-resize-handle-state", "inactive"),
+            ("aria-valuemin", "0"),
+            ("aria-valuemax", "100"),
+        ];
+        if self.disabled {
+            d.push(("aria-disabled", "true"));
+            d.push(("data-disabled", ""));
+        } else {
+            d.push(("tabindex", "0"));
+        }
+        if self.label.is_some() {
+            d.push(("aria-label", label.as_str()));
+        }
+        let inner = if self.with_handle {
+            let grip = icon::grip_vertical().class("cn-resizable-handle-grip-icon").render();
+            format!("<div class=\"cn-resizable-handle-grip\">{}</div>", grip)
+        } else {
+            String::new()
+        };
+        element("div", "cn-resizable-handle", &d, &self.attrs, &inner)
+    }
+}

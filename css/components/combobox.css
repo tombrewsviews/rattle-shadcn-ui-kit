@@ -1,0 +1,137 @@
+/* Combobox: class strings verbatim from shadcn/ui new-york-v4 ui/combobox.tsx (Base UI Combobox).
+   ComboboxInput is shadcn's InputGroup + InputGroupInput + InputGroupAddon + InputGroupButton, so
+   those parts' strings (ui/input-group.tsx) are copied here under combobox classes, keeping this
+   component independent of the input_group module. js/combobox.js sets data-open / data-closed,
+   data-side, data-empty, data-highlighted, data-selected and the Base UI positioner variables
+   (--anchor-width, --available-width, --available-height, --transform-origin). */
+
+.cn-combobox {
+  display: contents;
+}
+
+/* <InputGroup className="w-auto"> */
+.cn-combobox-input {
+  @apply relative flex w-full items-center rounded-md border border-input shadow-xs transition-[color,box-shadow] outline-none dark:bg-input/30;
+  @apply h-9 min-w-0 has-[>textarea]:h-auto;
+  @apply has-[>[data-align=inline-start]]:[&>input]:pl-2;
+  @apply has-[>[data-align=inline-end]]:[&>input]:pr-2;
+  @apply has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-start]]:[&>input]:pb-3;
+  @apply has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3;
+  @apply has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-[3px] has-[[data-slot=input-group-control]:focus-visible]:ring-ring/50;
+  @apply has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-destructive/20 dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40;
+  @apply w-auto;
+}
+
+/* InputGroupInput: <Input data-slot="input-group-control" className="flex-1 rounded-none ..."> */
+.cn-input.cn-combobox-control {
+  @apply flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent;
+}
+
+/* <InputGroupAddon align="inline-end"> */
+.cn-combobox-addon {
+  @apply flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4;
+  @apply order-last pr-3 has-[>button]:mr-[-0.45rem] has-[>kbd]:mr-[-0.35rem];
+}
+
+/* <InputGroupButton size="icon-xs" variant="ghost"> (the trigger and ComboboxClear). */
+.cn-button.cn-combobox-input-button {
+  @apply flex items-center gap-2 text-sm shadow-none;
+  @apply size-6 rounded-[calc(var(--radius)-5px)] p-0 has-[>svg]:p-0;
+}
+.cn-button.cn-combobox-input-trigger {
+  @apply group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent;
+  @apply [&_svg:not([class*='size-'])]:size-4;
+}
+/* <XIcon className="pointer-events-none" /> */
+.cn-combobox-clear-icon {
+  @apply pointer-events-none;
+}
+/* Castanet: the clear button is hidden while there is nothing to clear (the script toggles it). */
+.cn-button.cn-combobox-clear[hidden] {
+  display: none;
+}
+
+/* ComboboxTrigger */
+.cn-combobox-trigger {
+  @apply [&_svg:not([class*='size-'])]:size-4;
+}
+/* <ChevronDownIcon data-slot="combobox-trigger-icon" className="pointer-events-none size-4 text-muted-foreground" /> */
+.cn-combobox-trigger-icon {
+  @apply pointer-events-none size-4 text-muted-foreground;
+}
+
+/* ComboboxContent (Popup); the Positioner's "isolate z-50" goes here too. */
+.cn-combobox-content {
+  @apply isolate z-50;
+  @apply relative max-h-96 w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/30 *:data-[slot=input-group]:shadow-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
+}
+/* Castanet: undo the user-agent [popover] box (the script sets top/left). And because this element
+   is positioned itself (Base UI moves a separate Positioner), `duration-100` must not turn into a
+   100ms transition of top/left: only the keyframe animations use it. */
+.cn-combobox-content {
+  margin: 0;
+  inset: auto;
+  border: 0;
+  padding: 0;
+  transition-property: none;
+}
+
+.cn-combobox-list {
+  @apply max-h-[min(calc(--spacing(96)---spacing(9)),calc(var(--available-height)---spacing(9)))] scroll-py-1 overflow-y-auto p-1 data-empty:p-0;
+}
+
+.cn-combobox-item {
+  @apply relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+}
+/* ComboboxItemIndicator: <span className="pointer-events-none absolute right-2 flex size-4 ..."> */
+.cn-combobox-item-indicator {
+  @apply pointer-events-none absolute right-2 flex size-4 items-center justify-center;
+}
+/* The indicator renders only for selected items. */
+.cn-combobox-item:not([data-selected]) > .cn-combobox-item-indicator {
+  visibility: hidden;
+}
+/* <CheckIcon className="pointer-events-none size-4 pointer-coarse:size-5" /> */
+.cn-combobox-item svg.cn-combobox-item-check {
+  @apply pointer-events-none size-4 pointer-coarse:size-5;
+}
+
+.cn-combobox-label {
+  @apply px-2 py-1.5 text-xs text-muted-foreground pointer-coarse:px-3 pointer-coarse:py-2 pointer-coarse:text-sm;
+}
+
+.cn-combobox-collection {
+  display: contents;
+}
+
+.cn-combobox-empty {
+  @apply hidden w-full justify-center py-2 text-center text-sm text-muted-foreground group-data-empty/combobox-content:flex;
+}
+
+.cn-combobox-separator {
+  @apply -mx-1 my-1 h-px bg-border;
+}
+
+.cn-combobox-chips {
+  @apply flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent bg-clip-padding px-2.5 py-1.5 text-sm shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-aria-invalid:border-destructive has-aria-invalid:ring-[3px] has-aria-invalid:ring-destructive/20 has-data-[slot=combobox-chip]:px-1.5 dark:bg-input/30 dark:has-aria-invalid:border-destructive/50 dark:has-aria-invalid:ring-destructive/40;
+}
+
+.cn-combobox-chip {
+  @apply flex h-[calc(--spacing(5.5))] w-fit items-center justify-center gap-1 rounded-sm bg-muted px-1.5 text-xs font-medium whitespace-nowrap text-foreground has-disabled:pointer-events-none has-disabled:cursor-not-allowed has-disabled:opacity-50 has-data-[slot=combobox-chip-remove]:pr-0;
+}
+/* <ComboboxPrimitive.ChipRemove render={<Button variant="ghost" size="icon-xs" />} className="-ml-1 opacity-50 hover:opacity-100"> */
+.cn-button.cn-combobox-chip-remove {
+  @apply -ml-1 opacity-50 hover:opacity-100;
+}
+.cn-combobox-chip-remove-icon {
+  @apply pointer-events-none;
+}
+
+.cn-combobox-chip-input {
+  @apply min-w-16 flex-1 outline-none;
+}
+
+/* Castanet: hidden-attribute items, groups and separators (filtered out by the script). */
+.cn-combobox-content [hidden] {
+  display: none;
+}

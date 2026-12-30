@@ -1,0 +1,39 @@
+//! Unit tests for `castanet::tooltip`.
+
+use crate::t::T;
+use castanet::button::Button;
+use castanet::tooltip::{Content, Provider, Tooltip, Trigger};
+use castanet::{Align, Side};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "provider defaults (shadcn)",
+        &Provider::new().render(""),
+        "<div class=\"cn-tooltip-provider\" data-slot=\"tooltip-provider\" data-delay-duration=\"0\" data-skip-delay-duration=\"300\"></div>",
+    );
+    t.contains("provider delays", &Provider::new().delay_duration(500).skip_delay_duration(100).render(""), "data-delay-duration=\"500\" data-skip-delay-duration=\"100\"");
+    t.eq("root", &Tooltip::new().render(""), "<div class=\"cn-tooltip\" data-slot=\"tooltip\"></div>");
+    t.contains("root options", &Tooltip::new().delay_duration(200).disable_hoverable_content(true).render(""), "data-delay-duration=\"200\" data-disable-hoverable-content=\"true\"");
+    t.eq(
+        "plain trigger",
+        &Trigger::new().render("x"),
+        "<button class=\"cn-tooltip-trigger\" type=\"button\" data-slot=\"tooltip-trigger\" data-state=\"closed\" data-castanet-trigger=\"tooltip\">x</button>",
+    );
+    t.eq(
+        "span trigger",
+        &Trigger::new().span(true).render("x"),
+        "<span class=\"cn-tooltip-trigger\" tabindex=\"0\" data-slot=\"tooltip-trigger\" data-state=\"closed\" data-castanet-trigger=\"tooltip\">x</span>",
+    );
+    let b = Trigger::new().id("t1").apply(Button::new()).render("x");
+    t.contains("apply keeps the button", &b, "data-slot=\"button\"");
+    t.contains("apply adds behaviour", &b, "data-castanet-trigger=\"tooltip\"");
+    let c = Content::new().render("Tip");
+    t.contains(
+        "content defaults (Radix side top, shadcn offset 0)",
+        &c,
+        "<div class=\"cn-tooltip-content\" popover=\"manual\" role=\"tooltip\" data-slot=\"tooltip-content\" data-state=\"closed\" data-side=\"top\" data-align=\"center\" data-side-offset=\"0\" data-align-offset=\"0\">Tip<span class=\"cn-tooltip-arrow-wrapper\" aria-hidden=\"true\"><svg class=\"cn-tooltip-arrow\"",
+    );
+    t.contains("placement", &Content::new().side(Side::Bottom).align(Align::End).side_offset(4).render(""), "data-side=\"bottom\" data-align=\"end\" data-side-offset=\"4\"");
+    t.contains("hidden", &Content::new().hidden(true).render(""), " hidden=\"\"");
+    t.lacks("not hidden by default", &c, " hidden=");
+}

@@ -1,0 +1,28 @@
+//! Unit tests for `castanet::button_group`.
+
+use crate::t::T;
+use castanet::button_group::{ButtonGroup, Separator, Text};
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "root",
+        &ButtonGroup::new().render("x"),
+        "<div class=\"cn-button-group\" role=\"group\" data-slot=\"button-group\" data-orientation=\"horizontal\">x</div>",
+    );
+    t.contains("vertical", &ButtonGroup::new().orientation(Orientation::Vertical).render(""), "data-orientation=\"vertical\"");
+    t.contains("aria-label", &ButtonGroup::new().aria("label", "Actions").render(""), "aria-label=\"Actions\"");
+    t.eq("text", &Text::new().render("Hi"), "<div class=\"cn-button-group-text\" data-slot=\"button-group-text\">Hi</div>");
+    t.eq(
+        "text as label",
+        &Text::new().html_for("url").render("https://"),
+        "<label class=\"cn-button-group-text\" data-slot=\"button-group-text\" for=\"url\">https://</label>",
+    );
+    t.eq(
+        "separator",
+        &Separator::new().render(),
+        "<div class=\"cn-button-group-separator\" data-slot=\"button-group-separator\" data-orientation=\"vertical\" role=\"none\"></div>",
+    );
+    t.contains("separator horizontal", &Separator::new().orientation(Orientation::Horizontal).render(), "data-orientation=\"horizontal\"");
+    t.contains("escapes html_for", &Text::new().html_for("\"><x").render(""), "for=\"&quot;&gt;&lt;x\"");
+}

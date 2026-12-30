@@ -1,0 +1,115 @@
+//! Message: port of shadcn/ui `message` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! One chat message: an avatar beside a column of content (bubbles, attachments), with an
+//! optional header (name, time) and footer (status, actions).
+//! shadcn `MessageGroup`, `Message`, `MessageAvatar`, `MessageContent`, `MessageHeader`,
+//! `MessageFooter` → `message::{Group, Message, Avatar, Content, Header, Footer}`, all `<div>`s.
+//! `.align(Align::End)` puts the avatar on the right and the content flush right (the sender).
+//!
+//! ```ignore
+//! use castanet::bubble::{self, Bubble};
+//! use castanet::message::{Align, Avatar, Content, Header, Message};
+//! use castanet::text;
+//! let body = format!("{}{}",
+//!     Header::new().render(&text("Alex")),
+//!     Bubble::new().render(&bubble::Content::new().render(&text("Hi!"))));
+//! Message::new().align(Align::End).render(&format!("{}{}",
+//!     Avatar::new().render(&text("AL")), Content::new().render(&body)));
+//! ```
+
+use crate::core::{element, Attrs};
+
+/// shadcn `Message` `align` prop (`data-align`): `start` (others) or `end` (you).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Align {
+    #[default]
+    Start,
+    End,
+}
+
+impl Align {
+    pub const ALL: [Align; 2] = [Align::Start, Align::End];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Align::Start => "start",
+            Align::End => "end",
+        }
+    }
+}
+
+macro_rules! div_part {
+    ($(#[$doc:meta])* $name:ident, $slot:expr, $class:expr) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            /// Renders the part; `children` is trusted HTML.
+            pub fn render(&self, children: &str) -> String {
+                element("div", $class, &[("data-slot", $slot)], &self.attrs, children)
+            }
+        }
+    };
+}
+
+div_part!(
+    /// shadcn `MessageGroup`: a column of consecutive messages.
+    Group, "message-group", "cn-message-group"
+);
+div_part!(
+    /// shadcn `MessageAvatar`: a round slot at the bottom of the row (put an avatar, an image or
+    /// initials inside). It lifts above a `Footer` when the message has one.
+    Avatar, "message-avatar", "cn-message-avatar"
+);
+div_part!(
+    /// shadcn `MessageContent`: the column of bubbles, attachments, header and footer.
+    Content, "message-content", "cn-message-content"
+);
+div_part!(
+    /// shadcn `MessageHeader`: small muted line above the content (sender, time).
+    Header, "message-header", "cn-message-header"
+);
+div_part!(
+    /// shadcn `MessageFooter`: small muted line below the content (status, actions).
+    Footer, "message-footer", "cn-message-footer"
+);
+
+/// shadcn `Message`: `<div data-slot="message" data-align>`.
+#[derive(Default, Clone, Debug)]
+pub struct Message {
+    attrs: Attrs,
+    align: Align,
+}
+
+impl Message {
+    pub fn new() -> Self {
+        Message::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// `children` is trusted HTML: an optional `Avatar` and a `Content`.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-message group/message",
+            &[("data-slot", "message"), ("data-align", self.align.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}

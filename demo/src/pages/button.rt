@@ -1,0 +1,98 @@
+//! Demo page for `castanet::button`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size, Variant};
+use castanet::layout::Inline;
+use castanet::{icon, text};
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let mut variants = String::new();
+    for v in Variant::ALL.iter() {
+        variants.push_str(&Button::new().variant(*v).render(&text(&title(v.as_str()))));
+    }
+    body.push_str(&section(
+        "Variants",
+        &example("variant", &Inline::new().render(&variants)),
+    ));
+
+    let mut sizes = String::new();
+    for s in [Size::Xs, Size::Sm, Size::Default, Size::Lg].iter() {
+        sizes.push_str(&Button::new().variant(Variant::Outline).size(*s).render(&text(&format!("Size {}", s.as_str()))));
+    }
+    let mut icon_sizes = String::new();
+    for s in [Size::IconXs, Size::IconSm, Size::Icon, Size::IconLg].iter() {
+        icon_sizes.push_str(
+            &Button::new()
+                .variant(Variant::Outline)
+                .size(*s)
+                .aria("label", format!("Add ({})", s.as_str()))
+                .render(&icon::plus().render()),
+        );
+    }
+    body.push_str(&section(
+        "Sizes",
+        &[
+            example("text sizes", &Inline::new().attr("data-castanet-align", "off").render(&sizes)),
+            example("icon sizes", &Inline::new().attr("data-castanet-align", "off").render(&icon_sizes)),
+        ]
+        .concat(),
+    ));
+
+    let mut with_icon = String::new();
+    with_icon.push_str(&Button::new().render(&format!("{}{}", icon::plus().render(), text("New branch"))));
+    with_icon.push_str(&Button::new().variant(Variant::Outline).size(Size::Sm).render(&format!("{}{}", text("Next"), icon::arrow_right().render())));
+    with_icon.push_str(&Button::new().variant(Variant::Secondary).size(Size::Xs).render(&format!("{}{}", icon::check().render(), text("Done"))));
+    with_icon.push_str(
+        &Button::new()
+            .variant(Variant::Ghost)
+            .size(Size::Icon)
+            .aria("label", "More")
+            .render(&icon::more_horizontal().render()),
+    );
+    body.push_str(&section("With icon", &example("icon and text", &Inline::new().attr("data-castanet-align", "off").render(&with_icon))));
+
+    let links = [
+        Button::new().href("#variants").render(&text("Link as button")),
+        Button::new().variant(Variant::Outline).href("#sizes").render(&text("Outline link")),
+        Button::new().variant(Variant::Link).href("#with-icon").render(&text("Link variant")),
+        Button::new().variant(Variant::Outline).href("#").disabled(true).render(&text("Disabled link")),
+    ]
+    .concat();
+    body.push_str(&section("As link (asChild)", &example("href", &Inline::new().render(&links))));
+
+    let mut disabled = String::new();
+    for v in Variant::ALL.iter() {
+        disabled.push_str(&Button::new().variant(*v).disabled(true).render(&text(&title(v.as_str()))));
+    }
+    body.push_str(&section("Disabled", &example("disabled", &Inline::new().render(&disabled))));
+
+    let states = [
+        Button::new().variant(Variant::Outline).aria("invalid", "true").render(&text("Invalid")),
+        Button::new().size(Size::Sm).disabled(true).render(&format!(
+            "{}{}",
+            icon::loader_circle().class("demo-spin").render(),
+            text("Please wait")
+        )),
+        Button::new().submit().render(&text("Submit")),
+    ]
+    .concat();
+    body.push_str(&section("States", &example("aria-invalid, loading, submit", &Inline::new().attr("data-castanet-align", "off").render(&states))));
+
+    Page::new("Button", "Displays a button or a component that looks like a button.", body)
+}
+
+fn title(s: &str) -> String {
+    let mut out = String::new();
+    let mut first = true;
+    for c in s.chars() {
+        if first {
+            out.push(c.to_ascii_uppercase());
+            first = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}

@@ -1,0 +1,115 @@
+//! Empty: port of shadcn/ui `empty` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Empty`, `EmptyHeader`, `EmptyMedia`, `EmptyTitle`,
+//! `EmptyDescription`, `EmptyContent` → `empty::{Empty, Header, Media, Title,
+//! Description, Content}`. All `<div>`s. As upstream, `Media`'s `data-slot` is
+//! `empty-icon` (class `cn-empty-icon`).
+//!
+//! ```ignore
+//! use castanet::empty::{Content, Description, Empty, Header, Media, MediaVariant, Title};
+//! use castanet::{icon, text};
+//! Empty::new().render(&format!("{}{}",
+//!     Header::new().render(&format!("{}{}{}",
+//!         Media::new().variant(MediaVariant::Icon).render(&icon::search().render()),
+//!         Title::new().render(&text("No results")),
+//!         Description::new().render(&text("Try another search.")))),
+//!     Content::new().render("…buttons…")));
+//! ```
+
+use crate::core::{element, Attrs};
+
+/// shadcn `emptyMediaVariants` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum MediaVariant {
+    #[default]
+    Default,
+    Icon,
+}
+
+impl MediaVariant {
+    pub const ALL: [MediaVariant; 2] = [MediaVariant::Default, MediaVariant::Icon];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MediaVariant::Default => "default",
+            MediaVariant::Icon => "icon",
+        }
+    }
+}
+
+macro_rules! div_part {
+    ($(#[$doc:meta])* $name:ident, $slot:expr, $class:expr) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            /// Renders the part; `children` is trusted HTML.
+            pub fn render(&self, children: &str) -> String {
+                element("div", $class, &[("data-slot", $slot)], &self.attrs, children)
+            }
+        }
+    };
+}
+
+div_part!(
+    /// shadcn `Empty`: the centred container. Its border style is dashed but
+    /// its width 0, as upstream: shadcn's examples add `className="border"`;
+    /// here add a border width with app CSS or `.attr("style", "border-width:1px")`.
+    Empty, "empty", "cn-empty"
+);
+div_part!(
+    /// shadcn `EmptyHeader`: media, title and description.
+    Header, "empty-header", "cn-empty-header"
+);
+div_part!(
+    /// shadcn `EmptyTitle`.
+    Title, "empty-title", "cn-empty-title"
+);
+div_part!(
+    /// shadcn `EmptyDescription` (a `<div>`, as upstream). Links inside are underlined.
+    Description, "empty-description", "cn-empty-description"
+);
+div_part!(
+    /// shadcn `EmptyContent`: actions under the header.
+    Content, "empty-content", "cn-empty-content"
+);
+
+/// shadcn `EmptyMedia`: `<div data-slot="empty-icon" data-variant>`.
+#[derive(Default, Clone, Debug)]
+pub struct Media {
+    attrs: Attrs,
+    variant: MediaVariant,
+}
+
+impl Media {
+    pub fn new() -> Self {
+        Media::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: MediaVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// `children` is trusted HTML: an icon, an avatar or an image.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-empty-icon",
+            &[("data-slot", "empty-icon"), ("data-variant", self.variant.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}

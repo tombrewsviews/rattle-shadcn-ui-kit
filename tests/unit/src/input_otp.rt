@@ -1,0 +1,35 @@
+//! Unit tests for `castanet::input_otp`.
+
+use crate::t::T;
+use castanet::input_otp::{Group, InputOtp, Separator, Slot, REGEXP_ONLY_DIGITS};
+
+pub fn run(t: &mut T) {
+    let o = InputOtp::new().id("otp").name("code").render("S");
+    t.eq(
+        "container and input",
+        &o,
+        "<div class=\"cn-input-otp-container\" data-input-otp-container=\"\">S<div class=\"cn-input-otp-input-wrapper\"><input id=\"otp\" class=\"cn-input-otp\" data-slot=\"input-otp\" data-input-otp=\"\" autocomplete=\"one-time-code\" inputmode=\"numeric\" spellcheck=\"false\" maxlength=\"6\" name=\"code\"></div></div>",
+    );
+    let p = InputOtp::new().max_length(4).pattern(REGEXP_ONLY_DIGITS).value("12").disabled(true).container_class("x").render("");
+    t.contains("maxlength", &p, "maxlength=\"4\"");
+    t.contains("pattern", &p, "pattern=\"^\\d+$\"");
+    t.contains("value", &p, "value=\"12\"");
+    t.contains("disabled", &p, " disabled=\"\"");
+    t.contains("container class", &p, "class=\"cn-input-otp-container x\"");
+    t.contains("inputmode override", &InputOtp::new().attr("inputmode", "text").render(""), "inputmode=\"text\"");
+    t.eq("group", &Group::new().render("x"), "<div class=\"cn-input-otp-group\" data-slot=\"input-otp-group\">x</div>");
+    t.eq(
+        "slot",
+        &Slot::new().index(3).render(),
+        "<div class=\"cn-input-otp-slot\" data-slot=\"input-otp-slot\" data-active=\"false\" data-index=\"3\"></div>",
+    );
+    t.contains("invalid slot", &Slot::new().invalid(true).render(), " aria-invalid=\"true\"");
+    let sep = Separator::new().render();
+    t.contains("separator", &sep, "<div class=\"cn-input-otp-separator\" data-slot=\"input-otp-separator\" role=\"separator\"><svg");
+    t.contains("minus icon", &sep, "lucide-minus");
+    let esc = InputOtp::new().value("1\"><x").pattern("^[<]$").container_class("a\"b").render("");
+    t.contains("escapes value", &esc, "value=\"1&quot;&gt;&lt;x\"");
+    t.contains("escapes pattern", &esc, "pattern=\"^[&lt;]$\"");
+    t.contains("escapes container class", &esc, "a&quot;b");
+    t.lacks("no raw quote break-out", &esc, "\"><x");
+}

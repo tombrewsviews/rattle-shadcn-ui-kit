@@ -1,0 +1,1306 @@
+//! Chart: port of shadcn/ui `chart` (new-york-v4). Port path D (substitute), with a small
+//! script (`js/chart.js`) for the tooltip.
+//!
+//! shadcn's chart is a thin layer over recharts, a React library. Castanet keeps that layer's
+//! contract and replaces recharts with server-rendered SVG:
+//!
+//! | shadcn | Castanet |
+//! |---|---|
+//! | `ChartConfig` | `chart::Config` (label, colour or light/dark theme colours, icon per key) |
+//! | `ChartContainer` | `chart::ChartContainer` (`<div data-slot="chart" data-chart>`, emits `ChartStyle`) |
+//! | `ChartStyle` | `chart::ChartStyle` (`<style>` with `--color-<key>` for light and dark) |
+//! | `ChartTooltip` + `ChartTooltipContent` | `chart::TooltipContent` (same markup); charts render one per data point, shown by the script on hover / arrow keys |
+//! | `ChartLegend` + `ChartLegendContent` | `chart::LegendContent` (same markup) |
+//! | recharts `BarChart`, `LineChart`, `AreaChart` | `chart::BarChart`, `chart::LineChart`, `chart::AreaChart` (Castanet extras): SVG with recharts' class names, so shadcn's container styles apply |
+//!
+//! ```ignore
+//! use castanet::chart::{BarChart, ChartContainer, Config};
+//! let config = Config::new().color("desktop", "Desktop", "var(--chart-1)")
+//!     .color("mobile", "Mobile", "var(--chart-2)");
+//! let bars = BarChart::new(&["January", "February", "March"])
+//!     .series("desktop", &[186.0, 305.0, 237.0])
+//!     .series("mobile", &[80.0, 200.0, 120.0])
+//!     .x_tick_chars(3)
+//!     .label("Visitors per month")
+//!     .render(&config);
+//! ChartContainer::new("visitors", &config).class("min-h-[200px]").render(&bars);
+//! ```
+//!
+//! Geometry is in percentages of the plot area (bars, dots, grid lines, tick labels) and lines /
+//! areas are drawn in a stretched inner SVG with non-scaling strokes, so a chart fills whatever
+//! box its container has and the text stays at its real size, without measuring in JS.
+
+use crate::core::{element, esc, Attrs};
+use std::fmt::Write;
+
+// ------------------------------------------------------------------------------------ config
+
+/// One `ChartConfig` entry.
+#[derive(Clone, Debug, Default)]
+pub struct ConfigItem {
+    pub key: String,
+    pub label: String,
+    pub light: Option<String>,
+    pub dark: Option<String>,
+    pub icon: Option<String>,
+}
+
+/// shadcn's `ChartConfig`: per data key a label and a colour (or a light and a dark colour).
+#[derive(Clone, Debug, Default)]
+pub struct Config {
+    items: Vec<ConfigItem>,
+}
+
+/// Keeps `[A-Za-z0-9_-]` (keys end up in CSS custom-property names and selectors).
+fn clean_key(key: &str) -> String {
+    key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect()
+}
+
+/// A colour value safe inside `<style>` and SVG attributes: drops `<>{};"'\` and newlines.
+fn clean_color(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| !matches!(c, '<' | '>' | '{' | '}' | ';' | '"' | '\'' | '\\' | '\n' | '\r'))
+        .collect()
+}
+
+impl Config {
+    pub fn new() -> Self {
+        Config::default()
+    }
+
+    fn put(mut self, item: ConfigItem) -> Self {
+        for it in self.items.iter_mut() {
+            if it.key == item.key {
+                *it = item;
+                return self;
+            }
+        }
+        self.items.push(item);
+        self
+    }
+
+    /// `{ label, color }`. `color` is any CSS colour, e.g. `var(--chart-1)` or `#2563eb`.
+    pub fn color(self, key: &str, label: &str, color: &str) -> Self {
+        let item = ConfigItem {
+            key: clean_key(key),
+            label: label.to_string(),
+            light: Some(clean_color(color)),
+            dark: None,
+            icon: None,
+        };
+        self.put(item)
+    }
+
+    /// `{ label, theme: { light, dark } }`.
+    pub fn theme(self, key: &str, label: &str, light: &str, dark: &str) -> Self {
+        let item = ConfigItem {
+            key: clean_key(key),
+            label: label.to_string(),
+            light: Some(clean_color(light)),
+            dark: Some(clean_color(dark)),
+            icon: None,
+        };
+        self.put(item)
+    }
+
+    /// `{ label }` only (a key with no colour, e.g. the total of a series).
+    pub fn label(self, key: &str, label: &str) -> Self {
+        let item = ConfigItem { key: clean_key(key), label: label.to_string(), ..ConfigItem::default() };
+        self.put(item)
+    }
+
+    /// `icon`: trusted SVG/HTML shown instead of the colour swatch in the legend and tooltip.
+    pub fn icon(mut self, key: &str, icon_html: &str) -> Self {
+        let k = clean_key(key);
+        for it in self.items.iter_mut() {
+            if it.key == k {
+                it.icon = Some(icon_html.to_string());
+            }
+        }
+        self
+    }
+
+    pub fn items(&self) -> &[ConfigItem] {
+        &self.items
+    }
+
+    pub fn get(&self, key: &str) -> Option<&ConfigItem> {
+        self.items.iter().find(|it| it.key == key)
+    }
+
+    /// The label for `key`, or the key itself.
+    pub fn label_of(&self, key: &str) -> String {
+        match self.get(key) {
+            Some(it) if !it.label.is_empty() => it.label.clone(),
+            _ => key.to_string(),
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ style
+
+/// shadcn `ChartStyle`: a `<style>` that sets `--color-<key>` on `[data-chart=<id>]`, for light
+/// and dark (`.dark`, or the system preference when `<html>` has neither `.dark` nor `.light`).
+/// It also maps every swatch (`[data-chart-key=<key>]`) to its colour, so the legend and tooltip
+/// need no inline styles. Under a CSP, pass the page's nonce with `.nonce()`.
+#[derive(Clone, Debug)]
+pub struct ChartStyle {
+    chart_id: String,
+    config: Config,
+    nonce: Option<String>,
+}
+
+impl ChartStyle {
+    /// `chart_id` is the full `data-chart` value (`chart-<id>`).
+    pub fn new(chart_id: &str, config: &Config) -> Self {
+        ChartStyle { chart_id: clean_key(chart_id), config: config.clone(), nonce: None }
+    }
+
+    pub fn nonce(mut self, nonce: impl Into<String>) -> Self {
+        self.nonce = Some(nonce.into());
+        self
+    }
+
+    /// The CSS text (without the `<style>` tag).
+    pub fn css(&self) -> String {
+        let id = &self.chart_id;
+        let colored: Vec<&ConfigItem> = self.config.items.iter().filter(|it| it.light.is_some() || it.dark.is_some()).collect();
+        if colored.is_empty() {
+            return String::new();
+        }
+        let vars = |dark: bool| {
+            let mut out = String::new();
+            for it in colored.iter() {
+                let c = if dark { it.dark.clone().or(it.light.clone()) } else { it.light.clone().or(it.dark.clone()) };
+                if let Some(c) = c {
+                    let _ = write!(out, "  --color-{}: {};\n", it.key, c);
+                }
+            }
+            out
+        };
+        let mut css = String::new();
+        let _ = write!(css, "\n [data-chart={}] {{\n{}}}\n", id, vars(false));
+        let _ = write!(css, "\n.dark [data-chart={}] {{\n{}}}\n", id, vars(true));
+        let _ = write!(
+            css,
+            "\n@media (prefers-color-scheme: dark) {{\n:root:not(.light):not(.dark) [data-chart={}] {{\n{}}}\n}}\n",
+            id,
+            vars(true)
+        );
+        for it in self.config.items.iter() {
+            let _ = write!(
+                css,
+                "[data-chart={id}] [data-chart-key=\"{k}\"] {{ --color-bg: var(--color-{k}); --color-border: var(--color-{k}); }}\n",
+                id = id,
+                k = it.key
+            );
+        }
+        css
+    }
+
+    pub fn render(&self) -> String {
+        let css = self.css();
+        if css.is_empty() {
+            return String::new();
+        }
+        match &self.nonce {
+            Some(n) => format!("<style nonce=\"{}\">{}</style>", esc(n), css),
+            None => format!("<style>{}</style>", css),
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ container
+
+/// shadcn `ChartContainer`: `<div data-slot="chart" data-chart="chart-<id>">` + its `ChartStyle`.
+/// Upstream invents an id with `useId()` when none is given; here the caller passes one (unique
+/// on the page).
+#[derive(Clone, Debug)]
+pub struct ChartContainer {
+    attrs: Attrs,
+    chart_id: String,
+    config: Config,
+    nonce: Option<String>,
+}
+
+impl ChartContainer {
+    pub fn new(id: &str, config: &Config) -> Self {
+        ChartContainer {
+            attrs: Attrs::default(),
+            chart_id: format!("chart-{}", clean_key(id)),
+            config: config.clone(),
+            nonce: None,
+        }
+    }
+
+    crate::common_builders!();
+
+    /// CSP nonce for the generated `<style>`.
+    pub fn nonce(mut self, nonce: impl Into<String>) -> Self {
+        self.nonce = Some(nonce.into());
+        self
+    }
+
+    /// The `data-chart` value (`chart-<id>`).
+    pub fn chart_id(&self) -> &str {
+        &self.chart_id
+    }
+
+    /// `children` is trusted HTML: a `BarChart` / `LineChart` / `AreaChart`, or your own SVG.
+    pub fn render(&self, children: &str) -> String {
+        let mut style = ChartStyle::new(&self.chart_id, &self.config);
+        if let Some(n) = &self.nonce {
+            style = style.nonce(n.clone());
+        }
+        element(
+            "div",
+            "cn-chart",
+            &[("data-slot", "chart"), ("data-chart", self.chart_id.as_str())],
+            &self.attrs,
+            &format!("{}{}", style.render(), children),
+        )
+    }
+}
+
+// ------------------------------------------------------------------------------------ tooltip
+
+/// `ChartTooltipContent`'s `indicator`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Indicator {
+    #[default]
+    Dot,
+    Line,
+    Dashed,
+}
+
+impl Indicator {
+    pub const ALL: [Indicator; 3] = [Indicator::Dot, Indicator::Line, Indicator::Dashed];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Indicator::Dot => "dot",
+            Indicator::Line => "line",
+            Indicator::Dashed => "dashed",
+        }
+    }
+}
+
+/// One row of a tooltip: the data key (for the colour), its label and the formatted value.
+#[derive(Clone, Debug, Default)]
+pub struct TooltipItem {
+    pub key: String,
+    pub name: String,
+    pub value: String,
+}
+
+/// shadcn `ChartTooltipContent`, rendered server-side: the label, then one row per item with a
+/// colour indicator (`dot`, `line` or `dashed`), the item's label and its value. Text is escaped.
+#[derive(Clone, Debug, Default)]
+pub struct TooltipContent {
+    attrs: Attrs,
+    label: Option<String>,
+    items: Vec<TooltipItem>,
+    indicator: Indicator,
+    hide_label: bool,
+    hide_indicator: bool,
+    icons: Vec<(String, String)>,
+}
+
+impl TooltipContent {
+    pub fn new() -> Self {
+        TooltipContent::default()
+    }
+
+    crate::common_builders!();
+
+    /// The heading (e.g. the category); plain text.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Adds a row: `key` picks the colour, `name` and `value` are plain text.
+    pub fn item(mut self, key: &str, name: &str, value: &str) -> Self {
+        self.items.push(TooltipItem { key: clean_key(key), name: name.to_string(), value: value.to_string() });
+        self
+    }
+
+    pub fn indicator(mut self, indicator: Indicator) -> Self {
+        self.indicator = indicator;
+        self
+    }
+
+    pub fn hide_label(mut self, hide: bool) -> Self {
+        self.hide_label = hide;
+        self
+    }
+
+    pub fn hide_indicator(mut self, hide: bool) -> Self {
+        self.hide_indicator = hide;
+        self
+    }
+
+    /// Icons from a `Config` (shown instead of the indicator, as upstream's `itemConfig.icon`).
+    pub fn config_icons(mut self, config: &Config) -> Self {
+        self.icons = config.items.iter().filter_map(|it| it.icon.clone().map(|i| (it.key.clone(), i))).collect();
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let nest = self.items.len() == 1 && self.indicator != Indicator::Dot;
+        let label_html = match &self.label {
+            Some(l) if !self.hide_label && !l.is_empty() => {
+                format!("<div class=\"cn-chart-tooltip-label\">{}</div>", esc(l))
+            }
+            _ => String::new(),
+        };
+        let mut rows = String::new();
+        for it in self.items.iter() {
+            let icon = self.icons.iter().find(|(k, _)| *k == it.key).map(|(_, i)| i.clone());
+            let mut inner = String::new();
+            match icon {
+                Some(i) => inner.push_str(&i),
+                None => {
+                    if !self.hide_indicator {
+                        let _ = write!(
+                            inner,
+                            "<div class=\"cn-chart-tooltip-indicator\" data-indicator=\"{}\"{} data-chart-key=\"{}\"></div>",
+                            self.indicator.as_str(),
+                            if nest { " data-nest" } else { "" },
+                            esc(&it.key)
+                        );
+                    }
+                }
+            }
+            let _ = write!(
+                inner,
+                "<div class=\"cn-chart-tooltip-row\"{}><div class=\"cn-chart-tooltip-names\">{}<span class=\"cn-chart-tooltip-name\">{}</span></div>{}</div>",
+                if nest { " data-nest" } else { "" },
+                if nest { label_html.as_str() } else { "" },
+                esc(&it.name),
+                if it.value.is_empty() {
+                    String::new()
+                } else {
+                    format!("<span class=\"cn-chart-tooltip-value\">{}</span>", esc(&it.value))
+                }
+            );
+            let _ = write!(rows, "<div class=\"cn-chart-tooltip-item\" data-indicator=\"{}\">{}</div>", self.indicator.as_str(), inner);
+        }
+        let body = format!(
+            "{}<div class=\"cn-chart-tooltip-items\">{}</div>",
+            if nest { "" } else { label_html.as_str() },
+            rows
+        );
+        element("div", "cn-chart-tooltip", &[], &self.attrs, &body)
+    }
+}
+
+// ------------------------------------------------------------------------------------ legend
+
+/// `ChartLegendContent`'s `verticalAlign`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum VerticalAlign {
+    Top,
+    #[default]
+    Bottom,
+}
+
+impl VerticalAlign {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 2] = [VerticalAlign::Top, VerticalAlign::Bottom];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            VerticalAlign::Top => "top",
+            VerticalAlign::Bottom => "bottom",
+        }
+    }
+}
+
+/// shadcn `ChartLegendContent`: a centred row of swatch + label per key.
+#[derive(Clone, Debug, Default)]
+pub struct LegendContent {
+    attrs: Attrs,
+    keys: Vec<String>,
+    vertical_align: VerticalAlign,
+    hide_icon: bool,
+}
+
+impl LegendContent {
+    pub fn new() -> Self {
+        LegendContent::default()
+    }
+
+    crate::common_builders!();
+
+    /// The keys to list, in order (default: every key of the config that has a colour).
+    pub fn keys(mut self, keys: &[&str]) -> Self {
+        self.keys = keys.iter().map(|k| clean_key(k)).collect();
+        self
+    }
+
+    pub fn vertical_align(mut self, align: VerticalAlign) -> Self {
+        self.vertical_align = align;
+        self
+    }
+
+    pub fn hide_icon(mut self, hide: bool) -> Self {
+        self.hide_icon = hide;
+        self
+    }
+
+    pub fn render(&self, config: &Config) -> String {
+        let keys: Vec<String> = if self.keys.is_empty() {
+            config.items.iter().filter(|it| it.light.is_some() || it.dark.is_some()).map(|it| it.key.clone()).collect()
+        } else {
+            self.keys.clone()
+        };
+        let mut items = String::new();
+        for k in keys.iter() {
+            let item = config.get(k);
+            let icon = match item {
+                Some(it) if !self.hide_icon => it.icon.clone(),
+                _ => None,
+            };
+            let swatch = match icon {
+                Some(i) => i,
+                None => format!("<div class=\"cn-chart-legend-swatch\" data-chart-key=\"{}\"></div>", esc(k)),
+            };
+            let label = match item {
+                Some(it) => esc(&it.label),
+                None => String::new(),
+            };
+            let _ = write!(items, "<div class=\"cn-chart-legend-item\">{}{}</div>", swatch, label);
+        }
+        element(
+            "div",
+            "cn-chart-legend",
+            &[("data-vertical-align", self.vertical_align.as_str())],
+            &self.attrs,
+            &items,
+        )
+    }
+}
+
+// ------------------------------------------------------------------------------------ numbers
+
+/// `toLocaleString()` for en-US: thousands separators, at most 3 decimals, no trailing zeros.
+pub fn format_number(v: f64) -> String {
+    if !v.is_finite() {
+        return String::new();
+    }
+    let neg = v < 0.0;
+    let s = format!("{:.3}", if neg { -v } else { v });
+    let (int_part, frac_part) = match s.split_once('.') {
+        Some((a, b)) => (a.to_string(), b.trim_end_matches('0').to_string()),
+        None => (s.clone(), String::new()),
+    };
+    let digits: Vec<char> = int_part.chars().collect();
+    let mut grouped = String::new();
+    let n = digits.len();
+    for (i, c) in digits.iter().enumerate() {
+        if i > 0 && (n - i) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(*c);
+    }
+    let mut out = String::new();
+    if neg && (grouped != "0" || !frac_part.is_empty()) {
+        out.push('-');
+    }
+    out.push_str(&grouped);
+    if !frac_part.is_empty() {
+        out.push('.');
+        out.push_str(&frac_part);
+    }
+    out
+}
+
+fn pct(v: f64) -> String {
+    let s = format!("{:.3}", v);
+    let t = s.trim_end_matches('0').trim_end_matches('.');
+    format!("{}%", if t.is_empty() || t == "-" { "0" } else { t })
+}
+
+fn num(v: f64) -> String {
+    let s = format!("{:.2}", v);
+    let t = s.trim_end_matches('0').trim_end_matches('.');
+    if t.is_empty() || t == "-" || t == "-0" {
+        "0".to_string()
+    } else {
+        t.to_string()
+    }
+}
+
+/// Nice ticks from 0 to at least `max` (about `count` of them), like recharts' default domain.
+fn nice_ticks(max: f64, count: usize) -> Vec<f64> {
+    let max = if max > 0.0 && max.is_finite() { max } else { 1.0 };
+    let segments = if count > 1 { (count - 1) as f64 } else { 4.0 };
+    let rough = max / segments;
+    let mut mag = 1.0;
+    while mag * 10.0 <= rough {
+        mag *= 10.0;
+    }
+    while mag > rough && mag > 1e-9 {
+        mag /= 10.0;
+    }
+    let mut step = mag * 10.0;
+    for m in [1.0, 2.0, 2.5, 5.0, 10.0].iter() {
+        if mag * m >= rough {
+            step = mag * m;
+            break;
+        }
+    }
+    let mut ticks = Vec::new();
+    let mut t = 0.0;
+    let mut guard = 0;
+    while guard < 50 {
+        ticks.push(t);
+        if t >= max - 1e-9 {
+            break;
+        }
+        t += step;
+        guard += 1;
+    }
+    ticks
+}
+
+fn at(v: &[f64], i: usize) -> f64 {
+    v.get(i).copied().unwrap_or(0.0)
+}
+
+fn put(v: &mut [f64], i: usize, x: f64) {
+    if let Some(slot) = v.get_mut(i) {
+        *slot = x;
+    }
+}
+
+// ------------------------------------------------------------------------------------ curves
+
+/// recharts' `type` on `<Line>` / `<Area>` (d3 curves).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Curve {
+    Linear,
+    /// d3 `curveMonotoneX` (recharts `monotone`).
+    Monotone,
+    /// d3 `curveNatural`, what shadcn's examples use.
+    #[default]
+    Natural,
+    /// d3 `curveStep`.
+    Step,
+}
+
+impl Curve {
+    pub const ALL: [Curve; 4] = [Curve::Linear, Curve::Monotone, Curve::Natural, Curve::Step];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Curve::Linear => "linear",
+            Curve::Monotone => "monotone",
+            Curve::Natural => "natural",
+            Curve::Step => "step",
+        }
+    }
+}
+
+/// d3's natural cubic spline control points for one coordinate.
+fn natural_controls(x: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    let n = x.len().saturating_sub(1);
+    let mut a = vec![0.0; n];
+    let mut b = vec![0.0; n];
+    let mut r = vec![0.0; n];
+    if n == 0 {
+        return (a, b);
+    }
+    put(&mut a, 0, 0.0);
+    put(&mut b, 0, 2.0);
+    put(&mut r, 0, at(x, 0) + 2.0 * at(x, 1));
+    let mut i = 1;
+    while i + 1 < n {
+        put(&mut a, i, 1.0);
+        put(&mut b, i, 4.0);
+        put(&mut r, i, 4.0 * at(x, i) + 2.0 * at(x, i + 1));
+        i += 1;
+    }
+    put(&mut a, n - 1, 2.0);
+    put(&mut b, n - 1, 7.0);
+    put(&mut r, n - 1, 8.0 * at(x, n - 1) + at(x, n));
+    let mut i = 1;
+    while i < n {
+        let bp = at(&b, i - 1);
+        let m = if bp != 0.0 { at(&a, i) / bp } else { 0.0 };
+        let bi = at(&b, i) - m;
+        put(&mut b, i, bi);
+        let ri = at(&r, i) - m * at(&r, i - 1);
+        put(&mut r, i, ri);
+        i += 1;
+    }
+    let bl = at(&b, n - 1);
+    put(&mut a, n - 1, if bl != 0.0 { at(&r, n - 1) / bl } else { 0.0 });
+    let mut i = n as i64 - 2;
+    while i >= 0 {
+        let k = i as usize;
+        let bk = at(&b, k);
+        let ak = if bk != 0.0 { (at(&r, k) - at(&a, k + 1)) / bk } else { 0.0 };
+        put(&mut a, k, ak);
+        i -= 1;
+    }
+    put(&mut b, n - 1, (at(x, n) + at(&a, n - 1)) / 2.0);
+    let mut i = 0;
+    while i + 1 < n {
+        put(&mut b, i, 2.0 * at(x, i + 1) - at(&a, i + 1));
+        i += 1;
+    }
+    (a, b)
+}
+
+fn sign(v: f64) -> f64 {
+    if v < 0.0 {
+        -1.0
+    } else {
+        1.0
+    }
+}
+
+/// d3 curveMonotoneX tangents.
+fn monotone_tangents(xs: &[f64], ys: &[f64]) -> Vec<f64> {
+    let n = xs.len();
+    let mut t = vec![0.0; n];
+    if n < 2 {
+        return t;
+    }
+    let slope = |i: usize| {
+        let h = at(xs, i + 1) - at(xs, i);
+        if h != 0.0 {
+            (at(ys, i + 1) - at(ys, i)) / h
+        } else {
+            0.0
+        }
+    };
+    let mut i = 1;
+    while i + 1 < n {
+        let h0 = at(xs, i) - at(xs, i - 1);
+        let h1 = at(xs, i + 1) - at(xs, i);
+        let s0 = slope(i - 1);
+        let s1 = slope(i);
+        let p = if h0 + h1 != 0.0 { (s0 * h1 + s1 * h0) / (h0 + h1) } else { 0.0 };
+        let m = (sign(s0) + sign(s1)) * s0.abs().min(s1.abs()).min(0.5 * p.abs());
+        put(&mut t, i, if m.is_finite() { m } else { 0.0 });
+        i += 1;
+    }
+    // Ends: d3's slope2 (one-sided, from the neighbouring tangent).
+    if n == 2 {
+        let s = slope(0);
+        put(&mut t, 0, s);
+        put(&mut t, 1, s);
+    } else {
+        let t1 = at(&t, 1);
+        put(&mut t, 0, (3.0 * slope(0) - t1) / 2.0);
+        let tl = at(&t, n - 2);
+        put(&mut t, n - 1, (3.0 * slope(n - 2) - tl) / 2.0);
+    }
+    t
+}
+
+/// SVG path data through the points (x, y) with the given curve.
+fn curve_path(xs: &[f64], ys: &[f64], curve: Curve) -> String {
+    let n = xs.len().min(ys.len());
+    let mut d = String::new();
+    if n == 0 {
+        return d;
+    }
+    let _ = write!(d, "M{},{}", num(at(xs, 0)), num(at(ys, 0)));
+    if n == 1 {
+        return d;
+    }
+    match curve {
+        Curve::Linear => {
+            for i in 1..n {
+                let _ = write!(d, "L{},{}", num(at(xs, i)), num(at(ys, i)));
+            }
+        }
+        Curve::Step => {
+            for i in 1..n {
+                let mid = (at(xs, i - 1) + at(xs, i)) / 2.0;
+                let _ = write!(d, "H{}V{}H{}", num(mid), num(at(ys, i)), num(at(xs, i)));
+            }
+        }
+        Curve::Monotone => {
+            let t = monotone_tangents(xs, ys);
+            for i in 0..n - 1 {
+                let x0 = at(xs, i);
+                let x1 = at(xs, i + 1);
+                let dx = (x1 - x0) / 3.0;
+                let _ = write!(
+                    d,
+                    "C{},{},{},{},{},{}",
+                    num(x0 + dx),
+                    num(at(ys, i) + dx * at(&t, i)),
+                    num(x1 - dx),
+                    num(at(ys, i + 1) - dx * at(&t, i + 1)),
+                    num(x1),
+                    num(at(ys, i + 1))
+                );
+            }
+        }
+        Curve::Natural => {
+            if n == 2 {
+                let _ = write!(d, "L{},{}", num(at(xs, 1)), num(at(ys, 1)));
+                return d;
+            }
+            let (ax, bx) = natural_controls(xs);
+            let (ay, by) = natural_controls(ys);
+            for i in 0..n - 1 {
+                let _ = write!(
+                    d,
+                    "C{},{},{},{},{},{}",
+                    num(at(&ax, i)),
+                    num(at(&ay, i)),
+                    num(at(&bx, i)),
+                    num(at(&by, i)),
+                    num(at(xs, i + 1)),
+                    num(at(ys, i + 1))
+                );
+            }
+        }
+    }
+    d
+}
+
+// ------------------------------------------------------------------------------------ charts
+
+#[derive(Clone, Debug)]
+struct Series {
+    key: String,
+    values: Vec<f64>,
+}
+
+/// What every chart shares: categories, series, axes, grid, tooltip and legend options.
+#[derive(Clone, Debug)]
+struct Common {
+    attrs: Attrs,
+    categories: Vec<String>,
+    series: Vec<Series>,
+    grid: bool,
+    x_axis: bool,
+    y_axis: bool,
+    y_width: u32,
+    x_chars: Option<usize>,
+    tooltip: bool,
+    indicator: Indicator,
+    hide_tooltip_label: bool,
+    legend: bool,
+    stacked: bool,
+    label: String,
+}
+
+impl Common {
+    fn new(categories: &[&str]) -> Self {
+        Common {
+            attrs: Attrs::default(),
+            categories: categories.iter().map(|c| c.to_string()).collect(),
+            series: Vec::new(),
+            grid: true,
+            x_axis: true,
+            y_axis: false,
+            y_width: 40,
+            x_chars: None,
+            tooltip: true,
+            indicator: Indicator::Dot,
+            hide_tooltip_label: false,
+            legend: false,
+            stacked: false,
+            label: String::new(),
+        }
+    }
+
+    fn value(&self, s: &Series, i: usize) -> f64 {
+        let v = s.values.get(i).copied().unwrap_or(0.0);
+        if v.is_finite() && v > 0.0 {
+            v
+        } else {
+            0.0
+        }
+    }
+
+    fn max(&self) -> f64 {
+        let mut m: f64 = 0.0;
+        for i in 0..self.categories.len() {
+            if self.stacked {
+                let total: f64 = self.series.iter().map(|s| self.value(s, i)).sum();
+                m = m.max(total);
+            } else {
+                for s in self.series.iter() {
+                    m = m.max(self.value(s, i));
+                }
+            }
+        }
+        m
+    }
+
+    fn tick_text(&self, c: &str) -> String {
+        match self.x_chars {
+            Some(n) => c.chars().take(n).collect(),
+            None => c.to_string(),
+        }
+    }
+
+    /// `point` scale (lines, areas): x of category i in % (0..100); `band` (bars): its centre.
+    fn x_of(&self, i: usize, band: bool) -> f64 {
+        let n = self.categories.len().max(1) as f64;
+        if band {
+            (i as f64 + 0.5) * 100.0 / n
+        } else if self.categories.len() <= 1 {
+            50.0
+        } else {
+            i as f64 * 100.0 / (n - 1.0)
+        }
+    }
+
+    fn y_axis_svg(&self, ticks: &[f64], top: f64) -> String {
+        if !self.y_axis {
+            return String::new();
+        }
+        let mut s = format!(
+            "<svg class=\"recharts-surface cn-chart-y\" width=\"{w}\" height=\"100%\" aria-hidden=\"true\"><g class=\"recharts-layer recharts-cartesian-axis recharts-yAxis yAxis\">",
+            w = self.y_width
+        );
+        for t in ticks.iter() {
+            let y = 100.0 - t / top * 100.0;
+            let _ = write!(
+                s,
+                "<g class=\"recharts-layer recharts-cartesian-axis-tick\"><text x=\"{}\" y=\"{}\" dy=\"0.355em\" text-anchor=\"end\" fill=\"#666\" class=\"recharts-text recharts-cartesian-axis-tick-value\">{}</text></g>",
+                self.y_width.saturating_sub(8),
+                pct(y),
+                esc(&format_number(*t))
+            );
+        }
+        s.push_str("</g></svg>");
+        s
+    }
+
+    fn x_axis_svg(&self, band: bool) -> String {
+        if !self.x_axis {
+            return String::new();
+        }
+        let mut s = String::from(
+            "<svg class=\"recharts-surface cn-chart-x\" width=\"100%\" height=\"30\" aria-hidden=\"true\"><g class=\"recharts-layer recharts-cartesian-axis recharts-xAxis xAxis\">",
+        );
+        for (i, c) in self.categories.iter().enumerate() {
+            let _ = write!(
+                s,
+                "<g class=\"recharts-layer recharts-cartesian-axis-tick\"><text x=\"{}\" y=\"10\" dy=\"0.71em\" text-anchor=\"middle\" fill=\"#666\" class=\"recharts-text recharts-cartesian-axis-tick-value\">{}</text></g>",
+                pct(self.x_of(i, band)),
+                esc(&self.tick_text(c))
+            );
+        }
+        s.push_str("</g></svg>");
+        s
+    }
+
+    fn grid_svg(&self, ticks: &[f64], top: f64) -> String {
+        if !self.grid {
+            return String::new();
+        }
+        let mut s = String::from("<g class=\"recharts-cartesian-grid\"><g class=\"recharts-cartesian-grid-horizontal\">");
+        for t in ticks.iter() {
+            let y = pct(100.0 - t / top * 100.0);
+            let _ = write!(s, "<line stroke=\"#ccc\" fill=\"none\" x1=\"0\" x2=\"100%\" y1=\"{y}\" y2=\"{y}\"/>", y = y);
+        }
+        s.push_str("</g></g>");
+        s
+    }
+
+    fn tooltips(&self, config: &Config) -> String {
+        if !self.tooltip {
+            return String::new();
+        }
+        let mut s = String::new();
+        for (i, c) in self.categories.iter().enumerate() {
+            let mut tip = TooltipContent::new()
+                .label(c.clone())
+                .indicator(self.indicator)
+                .hide_label(self.hide_tooltip_label)
+                .config_icons(config);
+            for se in self.series.iter() {
+                let v = se.values.get(i).copied().unwrap_or(0.0);
+                tip = tip.item(&se.key, &config.label_of(&se.key), &format_number(v));
+            }
+            let _ = write!(s, "<template data-chart-tooltip=\"{}\">{}</template>", i, tip.render());
+        }
+        s
+    }
+
+    /// A visually hidden data table: the chart's accessible equivalent.
+    fn table(&self, config: &Config) -> String {
+        let mut s = String::from("<table class=\"sr-only\"><thead><tr><th scope=\"col\"></th>");
+        for se in self.series.iter() {
+            let _ = write!(s, "<th scope=\"col\">{}</th>", esc(&config.label_of(&se.key)));
+        }
+        s.push_str("</tr></thead><tbody>");
+        for (i, c) in self.categories.iter().enumerate() {
+            let _ = write!(s, "<tr><th scope=\"row\">{}</th>", esc(c));
+            for se in self.series.iter() {
+                let _ = write!(s, "<td>{}</td>", esc(&format_number(se.values.get(i).copied().unwrap_or(0.0))));
+            }
+            s.push_str("</tr>");
+        }
+        s.push_str("</tbody></table>");
+        s
+    }
+
+    fn frame(&self, kind: &str, scale: &str, plot: &str, ticks: &[f64], top: f64, band: bool, config: &Config) -> String {
+        let legend = if self.legend {
+            let keys: Vec<&str> = self.series.iter().map(|s| s.key.as_str()).collect();
+            LegendContent::new().keys(&keys).render(config)
+        } else {
+            String::new()
+        };
+        let count = self.categories.len().to_string();
+        let label = if self.label.is_empty() { "Chart".to_string() } else { self.label.clone() };
+        let body = format!(
+            "{y}<svg class=\"recharts-surface cn-chart-plot\" width=\"100%\" height=\"100%\" aria-hidden=\"true\">{grid}{plot}</svg><div class=\"cn-chart-x-row\">{x}</div>{legend}<div class=\"recharts-tooltip-wrapper cn-chart-tooltip-wrapper\" aria-hidden=\"true\" hidden></div>{tips}{table}",
+            y = self.y_axis_svg(ticks, top),
+            grid = self.grid_svg(ticks, top),
+            plot = plot,
+            x = self.x_axis_svg(band),
+            legend = legend,
+            tips = self.tooltips(config),
+            table = self.table(config)
+        );
+        let wrapper = element(
+            "div",
+            "recharts-wrapper cn-chart-wrapper",
+            &[
+                ("data-castanet-chart", kind),
+                ("data-scale", scale),
+                ("data-count", count.as_str()),
+                ("data-y-axis", if self.y_axis { "true" } else { "false" }),
+                ("role", "group"),
+                ("aria-label", label.as_str()),
+                ("tabindex", if self.tooltip { "0" } else { "-1" }),
+            ],
+            &self.attrs,
+            &body,
+        );
+        format!("<div class=\"recharts-responsive-container cn-chart-responsive\">{}</div>", wrapper)
+    }
+}
+
+macro_rules! common_chart_builders {
+    () => {
+        crate::common_builders!();
+
+        /// Adds a series: `key` names it in the `Config` (colour `var(--color-<key>)`), one value
+        /// per category (missing values count as 0).
+        pub fn series(mut self, key: &str, values: &[f64]) -> Self {
+            self.c.series.push(Series { key: clean_key(key), values: values.to_vec() });
+            self
+        }
+
+        /// Horizontal grid lines (shadcn's `<CartesianGrid vertical={false} />`), default on.
+        pub fn grid(mut self, on: bool) -> Self {
+            self.c.grid = on;
+            self
+        }
+
+        /// Category labels under the chart, default on.
+        pub fn x_axis(mut self, on: bool) -> Self {
+            self.c.x_axis = on;
+            self
+        }
+
+        /// Value labels on the left, default off (as shadcn's examples).
+        pub fn y_axis(mut self, on: bool) -> Self {
+            self.c.y_axis = on;
+            self
+        }
+
+        /// Width of the value axis in px (default 40).
+        pub fn y_axis_width(mut self, px: u32) -> Self {
+            self.c.y_width = px;
+            self
+        }
+
+        /// Shortens category labels to `n` characters (shadcn's `tickFormatter={(v) => v.slice(0, 3)}`).
+        pub fn x_tick_chars(mut self, n: usize) -> Self {
+            self.c.x_chars = Some(n);
+            self
+        }
+
+        /// The hover / keyboard tooltip, default on.
+        pub fn tooltip(mut self, on: bool) -> Self {
+            self.c.tooltip = on;
+            self
+        }
+
+        /// The tooltip's indicator (default `Dot`).
+        pub fn indicator(mut self, indicator: Indicator) -> Self {
+            self.c.indicator = indicator;
+            self
+        }
+
+        /// Hides the tooltip's label (`hideLabel`).
+        pub fn hide_tooltip_label(mut self, hide: bool) -> Self {
+            self.c.hide_tooltip_label = hide;
+            self
+        }
+
+        /// A `LegendContent` under the chart.
+        pub fn legend(mut self, on: bool) -> Self {
+            self.c.legend = on;
+            self
+        }
+
+        /// Stacks the series (recharts' `stackId`).
+        pub fn stacked(mut self, on: bool) -> Self {
+            self.c.stacked = on;
+            self
+        }
+
+        /// The accessible name of the chart (plain text).
+        pub fn label(mut self, label: impl Into<String>) -> Self {
+            self.c.label = label.into();
+            self
+        }
+    };
+}
+
+/// A bar chart (recharts `<BarChart>` + one `<Bar>` per series), vertical bars.
+#[derive(Clone, Debug)]
+pub struct BarChart {
+    c: Common,
+    attrs: Attrs,
+    radius: u32,
+}
+
+impl BarChart {
+    pub fn new(categories: &[&str]) -> Self {
+        BarChart { c: Common::new(categories), attrs: Attrs::default(), radius: 4 }
+    }
+
+    common_chart_builders!();
+
+    /// Corner radius of the bars in px (shadcn's `radius={4}`; stacked bars get none).
+    pub fn radius(mut self, px: u32) -> Self {
+        self.radius = px;
+        self
+    }
+
+    pub fn render(&self, config: &Config) -> String {
+        let mut c = self.c.clone();
+        c.attrs = self.attrs.clone();
+        let ticks = nice_ticks(c.max(), 5);
+        let top = ticks.last().copied().unwrap_or(1.0).max(1e-9);
+        let n = c.categories.len().max(1) as f64;
+        let band = 100.0 / n;
+        let k = if c.stacked { 1 } else { c.series.len().max(1) };
+        let inner = band * 0.8;
+        let gap = if k > 1 { band * 0.04 } else { 0.0 };
+        let bar_w = ((inner - gap * (k as f64 - 1.0)) / k as f64).max(0.1);
+        let mut plot = String::new();
+        // Tooltip cursors, under the bars.
+        for i in 0..c.categories.len() {
+            let _ = write!(
+                plot,
+                "<rect class=\"recharts-rectangle recharts-tooltip-cursor\" data-index=\"{}\" x=\"{}\" y=\"0\" width=\"{}\" height=\"100%\" fill=\"#ccc\" visibility=\"hidden\"/>",
+                i,
+                pct(i as f64 * band),
+                pct(band)
+            );
+        }
+        for (si, s) in c.series.iter().enumerate() {
+            let _ = write!(plot, "<g class=\"recharts-layer recharts-bar\" data-key=\"{}\"><g class=\"recharts-layer recharts-bar-rectangles\">", esc(&s.key));
+            for i in 0..c.categories.len() {
+                let v = c.value(s, i);
+                let base: f64 = if c.stacked { c.series.iter().take(si).map(|o| c.value(o, i)).sum() } else { 0.0 };
+                let h = v / top * 100.0;
+                let y = 100.0 - (base + v) / top * 100.0;
+                let x = if c.stacked {
+                    i as f64 * band + (band - inner) / 2.0
+                } else {
+                    i as f64 * band + (band - inner) / 2.0 + si as f64 * (bar_w + gap)
+                };
+                let r = if c.stacked { 0 } else { self.radius };
+                let _ = write!(
+                    plot,
+                    "<rect class=\"recharts-rectangle\" data-index=\"{}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"var(--color-{})\"/>",
+                    i,
+                    pct(x),
+                    pct(y),
+                    pct(if c.stacked { inner } else { bar_w }),
+                    pct(h),
+                    r,
+                    s.key
+                );
+            }
+            plot.push_str("</g></g>");
+        }
+        c.frame("bar", "band", &plot, &ticks, top, true, config)
+    }
+}
+
+/// A line chart (recharts `<LineChart>` + one `<Line>` per series).
+#[derive(Clone, Debug)]
+pub struct LineChart {
+    c: Common,
+    attrs: Attrs,
+    curve: Curve,
+    dots: bool,
+    stroke_width: u32,
+}
+
+impl LineChart {
+    pub fn new(categories: &[&str]) -> Self {
+        LineChart { c: Common::new(categories), attrs: Attrs::default(), curve: Curve::Natural, dots: false, stroke_width: 2 }
+    }
+
+    common_chart_builders!();
+
+    /// Interpolation (default `Natural`, as shadcn's examples).
+    pub fn curve(mut self, curve: Curve) -> Self {
+        self.curve = curve;
+        self
+    }
+
+    /// A dot on every point (shadcn's `dot={{ fill: … }}`), default off (`dot={false}`).
+    pub fn dots(mut self, on: bool) -> Self {
+        self.dots = on;
+        self
+    }
+
+    pub fn stroke_width(mut self, px: u32) -> Self {
+        self.stroke_width = px;
+        self
+    }
+
+    pub fn render(&self, config: &Config) -> String {
+        let mut c = self.c.clone();
+        c.attrs = self.attrs.clone();
+        c.stacked = false;
+        let ticks = nice_ticks(c.max(), 5);
+        let top = ticks.last().copied().unwrap_or(1.0).max(1e-9);
+        let plot = lines(&c, top, self.curve, false, self.dots, self.stroke_width);
+        c.frame("line", "point", &plot, &ticks, top, false, config)
+    }
+}
+
+/// An area chart (recharts `<AreaChart>` + one `<Area>` per series, `fillOpacity={0.4}`).
+#[derive(Clone, Debug)]
+pub struct AreaChart {
+    c: Common,
+    attrs: Attrs,
+    curve: Curve,
+}
+
+impl AreaChart {
+    pub fn new(categories: &[&str]) -> Self {
+        AreaChart { c: Common::new(categories), attrs: Attrs::default(), curve: Curve::Natural }
+    }
+
+    common_chart_builders!();
+
+    /// Interpolation (default `Natural`).
+    pub fn curve(mut self, curve: Curve) -> Self {
+        self.curve = curve;
+        self
+    }
+
+    pub fn render(&self, config: &Config) -> String {
+        let mut c = self.c.clone();
+        c.attrs = self.attrs.clone();
+        let ticks = nice_ticks(c.max(), 5);
+        let top = ticks.last().copied().unwrap_or(1.0).max(1e-9);
+        let plot = lines(&c, top, self.curve, true, false, 2);
+        c.frame("area", "point", &plot, &ticks, top, false, config)
+    }
+}
+
+/// Lines or areas in a stretched 1000x1000 inner SVG (non-scaling strokes), plus dots, the
+/// cursor line and the active dots in % coordinates.
+fn lines(c: &Common, top: f64, curve: Curve, area: bool, dots: bool, stroke: u32) -> String {
+    let n = c.categories.len();
+    let xs: Vec<f64> = (0..n).map(|i| c.x_of(i, false) * 10.0).collect();
+    let mut plot = String::new();
+    for i in 0..n {
+        let x = pct(c.x_of(i, false));
+        let _ = write!(
+            plot,
+            "<line class=\"recharts-curve recharts-tooltip-cursor\" data-index=\"{}\" x1=\"{x}\" x2=\"{x}\" y1=\"0\" y2=\"100%\" stroke=\"#ccc\" stroke-width=\"1\" visibility=\"hidden\"/>",
+            i,
+            x = x
+        );
+    }
+    plot.push_str("<svg class=\"cn-chart-curves\" viewBox=\"0 0 1000 1000\" preserveAspectRatio=\"none\" width=\"100%\" height=\"100%\" overflow=\"visible\">");
+    // Areas paint first-to-last; stacked areas sit on the ones before.
+    let mut base = vec![0.0; n];
+    let mut tops: Vec<Vec<f64>> = Vec::new();
+    for s in c.series.iter() {
+        let mut ys = Vec::with_capacity(n);
+        let mut lows = Vec::with_capacity(n);
+        for i in 0..n {
+            let b = if area && c.stacked { at(&base, i) } else { 0.0 };
+            let v = c.value(s, i) + b;
+            ys.push(1000.0 - v / top * 1000.0);
+            lows.push(1000.0 - b / top * 1000.0);
+            if area && c.stacked {
+                put(&mut base, i, v);
+            }
+        }
+        let line = curve_path(&xs, &ys, curve);
+        if area {
+            // Close along the base (reversed), with the same curve.
+            let rx: Vec<f64> = xs.iter().rev().copied().collect();
+            let rl: Vec<f64> = lows.iter().rev().copied().collect();
+            let back = curve_path(&rx, &rl, curve);
+            let back_tail = match back.split_once(',') {
+                Some((head, tail)) => format!("L{},{}", head.trim_start_matches('M'), tail),
+                None => String::new(),
+            };
+            let _ = write!(
+                plot,
+                "<g class=\"recharts-layer recharts-area\" data-key=\"{k}\"><path class=\"recharts-area-area\" d=\"{d}{b}Z\" fill=\"var(--color-{k})\" fill-opacity=\"0.4\" stroke=\"none\"/><path class=\"recharts-curve recharts-area-curve\" d=\"{d}\" fill=\"none\" stroke=\"var(--color-{k})\" stroke-width=\"2\" vector-effect=\"non-scaling-stroke\"/></g>",
+                k = s.key,
+                d = line,
+                b = back_tail
+            );
+        } else {
+            let _ = write!(
+                plot,
+                "<g class=\"recharts-layer recharts-line\" data-key=\"{k}\"><path class=\"recharts-curve recharts-line-curve\" d=\"{d}\" fill=\"none\" stroke=\"var(--color-{k})\" stroke-width=\"{w}\" vector-effect=\"non-scaling-stroke\"/></g>",
+                k = s.key,
+                d = line,
+                w = stroke
+            );
+        }
+        tops.push(ys);
+    }
+    plot.push_str("</svg>");
+    for (s, ys) in c.series.iter().zip(tops.iter()) {
+        if dots {
+            let _ = write!(plot, "<g class=\"recharts-layer recharts-line-dots\" data-key=\"{}\">", s.key);
+            for i in 0..n {
+                let _ = write!(
+                    plot,
+                    "<circle class=\"recharts-dot recharts-line-dot\" r=\"3\" cx=\"{}\" cy=\"{}\" fill=\"var(--color-{k})\" stroke=\"var(--color-{k})\" stroke-width=\"2\"/>",
+                    pct(c.x_of(i, false)),
+                    pct(at(ys, i) / 10.0),
+                    k = s.key
+                );
+            }
+            plot.push_str("</g>");
+        }
+        for i in 0..n {
+            let _ = write!(
+                plot,
+                "<circle class=\"recharts-dot recharts-active-dot\" data-index=\"{}\" r=\"4\" cx=\"{}\" cy=\"{}\" fill=\"var(--color-{k})\" stroke=\"#fff\" stroke-width=\"2\" visibility=\"hidden\"/>",
+                i,
+                pct(c.x_of(i, false)),
+                pct(at(ys, i) / 10.0),
+                k = s.key
+            );
+        }
+    }
+    plot
+}

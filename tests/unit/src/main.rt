@@ -1,0 +1,146 @@
+#![dialect(Rust)]
+//! Rust unit tests for the castanet crate: `scripts/rattle check` compiles the library through
+//! this program and runs it. One module per component (pre-declared; fill in your own).
+
+mod t;
+mod core_test;
+mod icon;
+mod layout;
+mod accordion;
+mod alert;
+mod alert_dialog;
+mod aspect_ratio;
+mod attachment;
+mod avatar;
+mod badge;
+mod breadcrumb;
+mod bubble;
+mod button;
+mod button_group;
+mod calendar;
+mod card;
+mod carousel;
+mod chart;
+mod checkbox;
+mod collapsible;
+mod combobox;
+mod command;
+mod context_menu;
+mod dialog;
+mod drawer;
+mod dropdown_menu;
+mod empty;
+mod field;
+mod hover_card;
+mod input;
+mod input_group;
+mod input_otp;
+mod item;
+mod kbd;
+mod label;
+mod marker;
+mod menubar;
+mod message;
+mod message_scroller;
+mod native_select;
+mod navigation_menu;
+mod pagination;
+mod popover;
+mod progress;
+mod radio_group;
+mod resizable;
+mod scroll_area;
+mod select;
+mod separator;
+mod sheet;
+mod sidebar;
+mod skeleton;
+mod slider;
+mod sonner;
+mod spinner;
+mod switch;
+mod table;
+mod tabs;
+mod textarea;
+mod toggle;
+mod toggle_group;
+mod tooltip;
+
+macro_rules! run_all {
+    ($t:expr, $($name:ident),* $(,)?) => {
+        $( $t.module = stringify!($name).to_string(); $name::run(&mut $t); )*
+    };
+}
+
+fn main() {
+    let mut t = t::T::new();
+    run_all!(
+        t,
+        core_test,
+        icon,
+        layout,
+        accordion,
+        alert,
+        alert_dialog,
+        aspect_ratio,
+        attachment,
+        avatar,
+        badge,
+        breadcrumb,
+        bubble,
+        button,
+        button_group,
+        calendar,
+        card,
+        carousel,
+        chart,
+        checkbox,
+        collapsible,
+        combobox,
+        command,
+        context_menu,
+        dialog,
+        drawer,
+        dropdown_menu,
+        empty,
+        field,
+        hover_card,
+        input,
+        input_group,
+        input_otp,
+        item,
+        kbd,
+        label,
+        marker,
+        menubar,
+        message,
+        message_scroller,
+        native_select,
+        navigation_menu,
+        pagination,
+        popover,
+        progress,
+        radio_group,
+        resizable,
+        scroll_area,
+        select,
+        separator,
+        sheet,
+        sidebar,
+        skeleton,
+        slider,
+        sonner,
+        spinner,
+        switch,
+        table,
+        tabs,
+        textarea,
+        toggle,
+        toggle_group,
+        tooltip,
+    );
+    println!("unit: {} passed, {} failed", t.passed, t.failed);
+    if t.failed > 0 {
+        std::process::exit(1);
+    }
+}

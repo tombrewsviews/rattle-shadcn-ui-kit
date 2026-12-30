@@ -1,0 +1,70 @@
+//! Unit tests for `castanet::slider`.
+
+use crate::t::T;
+use castanet::slider::Slider;
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    let nan = Slider::new().min(f64::NAN).max(f64::INFINITY).step(f64::NAN).values(&[f64::NAN]).render();
+    t.ok("non-finite numbers never render as NaN/inf", !nan.contains("NaN") && !nan.contains("inf"), &nan);
+    t.contains("non-finite min/max fall back to 0/100", &nan, "aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"");
+    t.contains("non-finite step falls back to 1", &nan, "data-step=\"1\"");
+    let s = Slider::new().value(50.0).thumb_labels(&["Volume"]).render();
+    t.contains(
+        "root",
+        &s,
+        "<span class=\"cn-slider\" data-slot=\"slider\" data-orientation=\"horizontal\" data-min=\"0\" data-max=\"100\" data-step=\"1\">",
+    );
+    t.contains(
+        "track and range",
+        &s,
+        "<span class=\"cn-slider-track\" data-orientation=\"horizontal\" data-slot=\"slider-track\"><span class=\"cn-slider-range\" data-orientation=\"horizontal\" data-slot=\"slider-range\" style=\"left: 0%; right: 50%\"></span></span>",
+    );
+    t.contains(
+        "thumb wrapper",
+        &s,
+        "<span class=\"cn-slider-thumb-wrapper\" data-orientation=\"horizontal\" style=\"transform: translateX(-50%); left: calc(50% + 0px)\">",
+    );
+    t.contains(
+        "thumb",
+        &s,
+        "<span class=\"cn-slider-thumb\" role=\"slider\" data-slot=\"slider-thumb\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"50\" aria-orientation=\"horizontal\" data-orientation=\"horizontal\" aria-label=\"Volume\" tabindex=\"0\"></span>",
+    );
+    t.lacks("no hidden input without a name", &s, "type=\"hidden\"");
+
+    let r = Slider::new().values(&[25.0, 75.0]).name("price").render();
+    t.contains("range between thumbs", &r, "style=\"left: 25%; right: 25%\"");
+    t.contains("first thumb in bounds offset", &r, "left: calc(25% + 4px)");
+    t.contains("second thumb in bounds offset", &r, "left: calc(75% + -4px)");
+    t.contains("radix labels", &r, "aria-label=\"Minimum\"");
+    t.contains("radix labels max", &r, "aria-label=\"Maximum\"");
+    t.contains("name[] for several thumbs", &r, "<input type=\"hidden\" name=\"price[]\" value=\"25\">");
+
+    let three = Slider::new().values(&[10.0, 20.0, 30.0]).render();
+    t.contains("value n of m", &three, "aria-label=\"Value 2 of 3\"");
+
+    let def = Slider::new().render();
+    t.contains("default value is min", &def, "aria-valuenow=\"0\"");
+    t.contains("min thumb offset", &def, "left: calc(0% + 8px)");
+
+    let v = Slider::new().orientation(Orientation::Vertical).value(40.0).min(0.0).max(200.0).step(0.5).name("v").render();
+    t.contains("vertical range", &v, "style=\"bottom: 0%; top: 80%\"");
+    t.contains("vertical thumb", &v, "transform: translateY(50%); bottom: calc(20% + 4.8px)");
+    t.contains("step attr", &v, "data-step=\"0.5\"");
+    t.contains("single name", &v, "name=\"v\" value=\"40\"");
+
+    let inv = Slider::new().inverted(true).value(30.0).render();
+    t.contains("inverted range", &inv, "style=\"right: 0%; left: 70%\"");
+    t.contains("inverted flag", &inv, " data-inverted=\"\"");
+
+    let clamp = Slider::new().value(150.0).render();
+    t.contains("clamped to max", &clamp, "aria-valuenow=\"100\"");
+
+    let dis = Slider::new().disabled(true).value(10.0).render();
+    t.contains("disabled root", &dis, " data-disabled=\"\" aria-disabled=\"true\"");
+    t.lacks("disabled thumb not focusable", &dis, "tabindex");
+    t.contains("escapes labels", &Slider::new().thumb_labels(&["<a>"]).render(), "aria-label=\"&lt;a&gt;\"");
+    let lb = Slider::new().values(&[1.0, 2.0]).thumb_labelledby("lbl\"x").render();
+    t.contains("labelledby on thumbs (escaped)", &lb, "aria-label=\"Minimum\" aria-labelledby=\"lbl&quot;x\" tabindex=\"0\"");
+    t.contains("labelledby on second thumb", &lb, "aria-label=\"Maximum\" aria-labelledby=\"lbl&quot;x\"");
+}

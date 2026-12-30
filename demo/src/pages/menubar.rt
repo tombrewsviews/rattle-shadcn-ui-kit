@@ -1,0 +1,148 @@
+//! Demo page for `castanet::menubar`.
+
+use crate::shell::{example, section, Page};
+use castanet::menubar::{
+    CheckboxItem, Content, Group, Item, ItemVariant, Label, Menu, Menubar, RadioGroup, RadioItem, Separator, Shortcut, Sub,
+    SubContent, SubTrigger, Trigger,
+};
+use castanet::text;
+
+fn item(label: &str, shortcut: &str) -> String {
+    let mut inner = text(label);
+    if !shortcut.is_empty() {
+        inner.push_str(&Shortcut::new().render(&text(shortcut)));
+    }
+    Item::new().render(&inner)
+}
+
+fn menu(id: &str, label: &str, content: Content, items: &str) -> String {
+    Menu::new().render(&[Trigger::new().id(format!("trigger-{}", id)).render(&text(label)), content.id(format!("menu-{}", id)).render(items)].concat())
+}
+
+fn sub(id: &str, label: &str, items: &str) -> String {
+    Sub::new().render(&[SubTrigger::new().id(format!("sub-{}", id)).render(&text(label)), SubContent::new().id(format!("menu-sub-{}", id)).render(items)].concat())
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn menubar-demo.
+    let file = menu(
+        "file",
+        "File",
+        Content::new(),
+        &[
+            item("New Tab", "⌘T"),
+            item("New Window", "⌘N"),
+            Item::new().disabled(true).render(&text("New Incognito Window")),
+            Separator::new().render(),
+            sub("share", "Share", &[item("Email link", ""), item("Messages", ""), item("Notes", "")].concat()),
+            Separator::new().render(),
+            item("Print...", "⌘P"),
+        ]
+        .concat(),
+    );
+    let edit = menu(
+        "edit",
+        "Edit",
+        Content::new(),
+        &[
+            item("Undo", "⌘Z"),
+            item("Redo", "⇧⌘Z"),
+            Separator::new().render(),
+            sub(
+                "find",
+                "Find",
+                &[item("Search the web", ""), Separator::new().render(), item("Find...", ""), item("Find Next", ""), item("Find Previous", "")].concat(),
+            ),
+            Separator::new().render(),
+            item("Cut", ""),
+            item("Copy", ""),
+            item("Paste", ""),
+        ]
+        .concat(),
+    );
+    let view = menu(
+        "view",
+        "View",
+        Content::new(),
+        &[
+            CheckboxItem::new().id("check-bookmarks-bar").render(&text("Always Show Bookmarks Bar")),
+            CheckboxItem::new().checked(true).id("check-full-urls").render(&text("Always Show Full URLs")),
+            Separator::new().render(),
+            Item::new().inset(true).render(&format!("{}{}", text("Reload"), Shortcut::new().render(&text("⌘R")))),
+            Item::new().inset(true).disabled(true).render(&format!("{}{}", text("Force Reload"), Shortcut::new().render(&text("⇧⌘R")))),
+            Separator::new().render(),
+            Item::new().inset(true).render(&text("Toggle Fullscreen")),
+            Separator::new().render(),
+            Item::new().inset(true).render(&text("Hide Sidebar")),
+        ]
+        .concat(),
+    );
+    let profiles = menu(
+        "profiles",
+        "Profiles",
+        Content::new(),
+        &[
+            RadioGroup::new().render(
+                &[
+                    RadioItem::new().value("andy").id("radio-andy").render(&text("Andy")),
+                    RadioItem::new().value("benoit").checked(true).id("radio-benoit").render(&text("Benoit")),
+                    RadioItem::new().value("luis").id("radio-luis").render(&text("Luis")),
+                ]
+                .concat(),
+            ),
+            Separator::new().render(),
+            Item::new().inset(true).render(&text("Edit...")),
+            Separator::new().render(),
+            Item::new().inset(true).render(&text("Add Profile...")),
+        ]
+        .concat(),
+    );
+    let demo = Menubar::new().id("menubar-demo").render(&[file, edit, view, profiles].concat());
+    body.push_str(&section("Menubar", &example("file, edit, view, profiles (shadcn menubar-demo)", &demo)));
+
+    // Labels, groups, destructive, disabled trigger, placement.
+    let account = menu(
+        "account",
+        "Account",
+        Content::new(),
+        &[
+            Label::new().render(&text("Signed in as Ada")),
+            Separator::new().render(),
+            Group::new().render(&[item("Profile", "⇧⌘P"), item("Billing", "⌘B")].concat()),
+            Separator::new().render(),
+            Item::new().variant(ItemVariant::Destructive).id("item-sign-out").render(&format!("{}{}", text("Sign out"), Shortcut::new().render(&text("⇧⌘Q")))),
+        ]
+        .concat(),
+    );
+    let help = menu("help", "Help", Content::new().align(castanet::Align::End).align_offset(0), &[item("Documentation", ""), item("Keyboard shortcuts", "⌘/")].concat());
+    let disabled = Menu::new().render(&[Trigger::new().disabled(true).id("trigger-disabled").render(&text("Disabled")), Content::new().render(&item("Never", ""))].concat());
+    let more = Menubar::new().id("menubar-more").render(&[account, disabled, help].concat());
+    body.push_str(&section("Variants", &example("label, group, destructive item, disabled trigger, align end", &more)));
+
+    // Composition: an editor window header.
+    let window = format!(
+        "<div style=\"border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;max-width:40rem\"><div style=\"display:flex;align-items:center;gap:0.75rem;padding:0.5rem;border-bottom:1px solid var(--border);background:var(--muted)\">{}<span class=\"demo-muted\" style=\"margin-left:auto\">{}</span></div><div style=\"height:8rem;padding:1rem\" class=\"demo-muted\">{}</div></div>",
+        Menubar::new()
+            .id("menubar-app")
+            .attr("style", "border:0;box-shadow:none;background:transparent")
+            .render(
+                &[
+                    menu("app-file", "File", Content::new(), &[item("Open...", "⌘O"), item("Save", "⌘S"), Separator::new().render(), item("Close", "⌘W")].concat()),
+                    menu("app-edit", "Edit", Content::new(), &[item("Undo", "⌘Z"), item("Redo", "⇧⌘Z")].concat()),
+                    menu("app-view", "View", Content::new(), &[CheckboxItem::new().checked(true).render(&text("Word wrap")), CheckboxItem::new().render(&text("Minimap"))].concat()),
+                ]
+                .concat(),
+            ),
+        text("untitled.md — saved"),
+        text("Document body…")
+    );
+    body.push_str(&section("Composition", &example("editor window with a menubar", &window)));
+
+    Page::new(
+        "Menubar",
+        "A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.",
+        body,
+    )
+}

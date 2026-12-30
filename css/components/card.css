@@ -1,0 +1,23 @@
+/* Card: class strings verbatim from shadcn/ui new-york-v4 ui/card.tsx. */
+
+.cn-card {
+  @apply flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm;
+}
+.cn-card-header {
+  @apply @container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-2 px-6 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-6;
+}
+.cn-card-title {
+  @apply leading-none font-semibold;
+}
+.cn-card-description {
+  @apply text-sm text-muted-foreground;
+}
+.cn-card-action {
+  @apply col-start-2 row-span-2 row-start-1 self-start justify-self-end;
+}
+.cn-card-content {
+  @apply px-6;
+}
+.cn-card-footer {
+  @apply flex items-center px-6 [.border-t]:pt-6;
+}

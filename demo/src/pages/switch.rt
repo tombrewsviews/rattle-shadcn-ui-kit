@@ -1,0 +1,99 @@
+//! Demo page for `castanet::switch`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::Button;
+use castanet::field::{Content, Description, Field, Group, Label as FieldLabel, Legend, Orientation, Set, Title};
+use castanet::label::Label;
+use castanet::layout::{Gap, Inline, Stack};
+use castanet::switch::{Size, Switch};
+use castanet::text;
+
+fn row(sw: String, id: &str, label: &str) -> String {
+    Inline::new().gap(Gap::Sm).render(&[sw, Label::new().for_id(id).render(&text(label))].concat())
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    body.push_str(&section(
+        "Switch",
+        &[
+            example("default", &row(Switch::new().id("airplane-mode").render(), "airplane-mode", "Airplane Mode")),
+            example("checked", &row(Switch::new().id("sw-checked").checked(true).render(), "sw-checked", "Wi-Fi")),
+            example("disabled", &row(Switch::new().id("sw-disabled").disabled(true).render(), "sw-disabled", "Disabled")),
+            example("disabled checked", &row(Switch::new().id("sw-disabled-on").disabled(true).checked(true).render(), "sw-disabled-on", "Disabled and on")),
+            // Upstream's switch has no aria-invalid style: an invalid Field colours the label instead.
+            example(
+                "invalid (in an invalid field: upstream styles the label, not the switch)",
+                &Field::new().orientation(Orientation::Horizontal).invalid(true).render(
+                    &[Switch::new().id("sw-invalid").invalid(true).render(), FieldLabel::new().for_id("sw-invalid").render(&text("Required setting"))].concat(),
+                ),
+            ),
+        ]
+        .concat(),
+    ));
+
+    let mut sizes = String::new();
+    for s in Size::ALL.iter() {
+        let id = format!("sw-size-{}", s.as_str());
+        sizes.push_str(&row(Switch::new().id(id.as_str()).size(*s).checked(true).render(), &id, &format!("Size {}", s.as_str())));
+        sizes.push_str(&row(Switch::new().id(format!("{}-off", id)).size(*s).render(), &format!("{}-off", id), &format!("Size {} (off)", s.as_str())));
+    }
+    body.push_str(&section("Sizes", &example("sizes", &Stack::new().gap(Gap::Md).render(&sizes))));
+
+    // shadcn switch-form: email notifications, a choice card per setting.
+    let setting = |id: &str, title: &str, desc: &str, checked: bool, disabled: bool| -> String {
+        FieldLabel::new().for_id(id).render(&Field::new().in_label(true).orientation(Orientation::Horizontal).disabled(disabled).render(
+            &[
+                Content::new().render(&[Title::new().render(&text(title)), Description::new().render(&text(desc))].concat()),
+                Switch::new().id(id).name(id).checked(checked).disabled(disabled).render(),
+            ]
+            .concat(),
+        ))
+    };
+    let form = format!(
+        "<form id=\"sw-form\" class=\"demo-w-md\">{}</form>",
+        Stack::new().gap(Gap::Xl).render(
+            &[
+                Set::new().render(
+                    &[
+                        Legend::new().render(&text("Email Notifications")),
+                        Group::new().render(
+                            &[
+                                setting("marketing_emails", "Marketing emails", "Receive emails about new products, features, and more.", false, false),
+                                setting("security_emails", "Security emails", "Receive emails about your account security.", true, true),
+                            ]
+                            .concat(),
+                        ),
+                    ]
+                    .concat(),
+                ),
+                Inline::new().render(&Button::new().submit().render(&text("Submit"))),
+            ]
+            .concat(),
+        )
+    );
+    let settings_row = Field::new().orientation(Orientation::Horizontal).render(
+        &[
+            Content::new().render(
+                &[
+                    FieldLabel::new().for_id("sw-2fa").render(&text("Two-factor authentication")),
+                    Description::new().render(&text("Verify your identity with a code when you sign in.")),
+                ]
+                .concat(),
+            ),
+            Switch::new().id("sw-2fa").checked(true).render(),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Composition",
+        &[
+            example("settings form with choice cards", &form),
+            example("setting row", &format!("<div class=\"demo-w-md\">{}</div>", settings_row)),
+        ]
+        .concat(),
+    ));
+
+    Page::new("Switch", "A control that allows the user to toggle between checked and not checked.", body)
+}

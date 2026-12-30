@@ -1,0 +1,214 @@
+//! Drawer: port of shadcn/ui `drawer` (new-york-v4, built on vaul). Port
+//! path B: a native modal `<dialog>` attached to one edge (bottom by
+//! default), driven by the shared modal controller in `js/00-core.js`. No
+//! drawer-specific JS: there is no drag-to-dismiss (docs/DESIGN.md); Esc, a
+//! backdrop click and any `Close` dismiss it.
+//!
+//! shadcn → Castanet: `Drawer` → `drawer::Drawer`, `DrawerTrigger` →
+//! `Trigger`, `DrawerClose` → `Close`, `DrawerContent` → `Content` (a
+//! `<dialog>` with vaul's `data-vaul-drawer-direction` and the bottom-sheet
+//! handle), `DrawerHeader` / `Footer` / `Title` / `Description` → same
+//! names. `DrawerPortal` and `DrawerOverlay` have no part: the top layer is
+//! the portal and `::backdrop` is the overlay. vaul's `direction` prop (on
+//! the root in shadcn) is `Content::direction`.
+//!
+//! ```ignore
+//! use castanet::{button::{Button, Variant}, drawer, text};
+//! drawer::Drawer::new().render(&[
+//!     drawer::Trigger::new().apply(Button::new().variant(Variant::Outline)).render(&text("Open Drawer")),
+//!     drawer::Content::new().render(&[
+//!         drawer::Header::new().render(&[
+//!             drawer::Title::new().render(&text("Move Goal")),
+//!             drawer::Description::new().render(&text("Set your daily activity goal.")),
+//!         ].concat()),
+//!         drawer::Footer::new().render(&[
+//!             Button::new().render(&text("Submit")),
+//!             drawer::Close::new().apply(Button::new().variant(Variant::Outline)).render(&text("Cancel")),
+//!         ].concat()),
+//!     ].concat()),
+//! ].concat());
+//! ```
+
+use crate::button::Button;
+use crate::core::{element, Attrs};
+
+/// vaul's `direction`: the edge the drawer is attached to (default bottom).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Direction {
+    Top,
+    #[default]
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Direction {
+    pub const ALL: [Direction; 4] = [Direction::Top, Direction::Bottom, Direction::Left, Direction::Right];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Direction::Top => "top",
+            Direction::Bottom => "bottom",
+            Direction::Left => "left",
+            Direction::Right => "right",
+        }
+    }
+}
+
+/// shadcn `Drawer` (vaul Root). Renders `<div data-slot="drawer">` with
+/// `display: contents`, so a `Trigger` inside finds its `Content`.
+#[derive(Default, Clone, Debug)]
+pub struct Drawer {
+    attrs: Attrs,
+}
+
+impl Drawer {
+    pub fn new() -> Self {
+        Drawer::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-drawer", &[("data-slot", "drawer"), ("data-castanet-root", "")], &self.attrs, children)
+    }
+}
+
+crate::modal_trigger! {
+    /// shadcn `DrawerTrigger`.
+    "drawer-trigger", "cn-drawer-trigger"
+}
+
+crate::modal_close! {
+    /// shadcn `DrawerClose`: closes the enclosing drawer.
+    "drawer-close", "cn-drawer-close"
+}
+
+/// shadcn `DrawerContent`: `<dialog data-slot="drawer-content"
+/// data-vaul-drawer-direction>`, starting with the drag handle (shown for
+/// the bottom direction only, as in shadcn).
+#[derive(Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    direction: Direction,
+    close_on_outside_click: bool,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content { attrs: Attrs::default(), direction: Direction::Bottom, close_on_outside_click: true }
+    }
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// The edge the drawer is attached to (default bottom).
+    pub fn direction(mut self, direction: Direction) -> Self {
+        self.direction = direction;
+        self
+    }
+
+    /// Default `true`: a click on the backdrop closes the drawer (vaul's
+    /// `dismissible`).
+    pub fn close_on_outside_click(mut self, close: bool) -> Self {
+        self.close_on_outside_click = close;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut inner = String::from("<div class=\"cn-drawer-handle\" aria-hidden=\"true\"></div>");
+        inner.push_str(children);
+        let outside = if self.close_on_outside_click { "true" } else { "false" };
+        element(
+            "dialog",
+            "cn-drawer-content group/drawer-content",
+            &[
+                ("data-slot", "drawer-content"),
+                ("data-vaul-drawer", ""),
+                ("data-vaul-drawer-direction", self.direction.as_str()),
+                ("data-state", "closed"),
+                ("data-castanet-modal", ""),
+                ("data-castanet-outside-close", outside),
+            ],
+            &self.attrs,
+            &inner,
+        )
+    }
+}
+
+/// shadcn `DrawerHeader` (centred for top/bottom drawers on small screens).
+#[derive(Default, Clone, Debug)]
+pub struct Header {
+    attrs: Attrs,
+}
+
+impl Header {
+    pub fn new() -> Self {
+        Header::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-drawer-header", &[("data-slot", "drawer-header")], &self.attrs, children)
+    }
+}
+
+/// shadcn `DrawerFooter` (pushed to the bottom with `mt-auto`).
+#[derive(Default, Clone, Debug)]
+pub struct Footer {
+    attrs: Attrs,
+}
+
+impl Footer {
+    pub fn new() -> Self {
+        Footer::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-drawer-footer", &[("data-slot", "drawer-footer")], &self.attrs, children)
+    }
+}
+
+/// shadcn `DrawerTitle`: `<h2>`, the drawer's `aria-labelledby`.
+#[derive(Default, Clone, Debug)]
+pub struct Title {
+    attrs: Attrs,
+}
+
+impl Title {
+    pub fn new() -> Self {
+        Title::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("h2", "cn-drawer-title", &[("data-slot", "drawer-title")], &self.attrs, children)
+    }
+}
+
+/// shadcn `DrawerDescription`: `<p>`, the drawer's `aria-describedby`.
+#[derive(Default, Clone, Debug)]
+pub struct Description {
+    attrs: Attrs,
+}
+
+impl Description {
+    pub fn new() -> Self {
+        Description::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("p", "cn-drawer-description", &[("data-slot", "drawer-description")], &self.attrs, children)
+    }
+}

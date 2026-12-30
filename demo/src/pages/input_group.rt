@@ -1,0 +1,234 @@
+//! Demo page for `castanet::input_group`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{self, Variant};
+use castanet::field::{Description, Error, Field, Label};
+use castanet::icon;
+use castanet::input_group::{Addon, Align, Button, Input, InputGroup, Size, Text, Textarea};
+use castanet::layout::{Gap, Stack, Toolbar};
+use castanet::native_select::{NativeSelect, OptionItem};
+use castanet::text;
+
+// Lucide icons not bundled in castanet::icon (ISC). Proposed for icon.rt.
+
+fn w(html: &str) -> String {
+    format!("<div class=\"demo-w-sm\">{}</div>", html)
+}
+
+const ROUND: &str = "border-radius:9999px";
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn input-group-demo.
+    let search = InputGroup::new().id("ig-search").render(
+        &[
+            Input::new().id("ig-search-input").placeholder("Search...").aria("label", "Search").render(),
+            Addon::new().id("ig-search-icon").render(&icon::search().render()),
+            Addon::new().align(Align::InlineEnd).render(&text("12 results")),
+        ]
+        .concat(),
+    );
+    let url = InputGroup::new().render(
+        &[
+            Input::new().id("ig-url").placeholder("example.com").aria("label", "Website").attr("style", "padding-left:0.25rem").render(),
+            Addon::new().render(&Text::new().render(&text("https://"))),
+            Addon::new().align(Align::InlineEnd).render(
+                &Button::new().size(Size::IconXs).attr("style", ROUND).aria("label", "Info").attr("title", "This is content in a tooltip.").render(&icon::info().render()),
+            ),
+        ]
+        .concat(),
+    );
+    let chat = InputGroup::new().id("ig-chat").render(
+        &[
+            Textarea::new().id("ig-chat-input").placeholder("Ask, Search or Chat...").aria("label", "Message").render(),
+            Addon::new().align(Align::BlockEnd).render(
+                &[
+                    Button::new().variant(Variant::Outline).size(Size::IconXs).attr("style", ROUND).aria("label", "Add").render(&icon::plus().render()),
+                    Button::new().render(&text("Auto")),
+                    Text::new().attr("style", "margin-left:auto").render(&text("52% used")),
+                    "<span role=\"separator\" aria-orientation=\"vertical\" style=\"width:1px;height:1rem;background:var(--border)\"></span>".to_string(),
+                    Button::new()
+                        .variant(Variant::Default)
+                        .size(Size::IconXs)
+                        .attr("style", ROUND)
+                        .disabled(true)
+                        .render(&[icon::arrow_up().render(), "<span class=\"sr-only\">Send</span>".to_string()].concat()),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let username = InputGroup::new().render(
+        &[
+            Input::new().placeholder("@shadcn").aria("label", "Username").render(),
+            Addon::new().align(Align::InlineEnd).render(&format!(
+                "<div style=\"display:flex;width:1rem;height:1rem;align-items:center;justify-content:center;border-radius:9999px;background:var(--primary);color:var(--primary-foreground)\">{}</div>",
+                icon::check().size(12).render()
+            )),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Input Group",
+        &example("demo", &w(&Stack::new().gap(Gap::Xl).render(&[search, url, chat, username].concat()))),
+    ));
+
+    // Addon alignment.
+    let inline_start = InputGroup::new().render(&[Input::new().placeholder("Email").aria("label", "Email").render(), Addon::new().render(&icon::mail().render())].concat());
+    let inline_end = InputGroup::new().render(&[Input::new().placeholder("Amount").aria("label", "Amount").render(), Addon::new().align(Align::InlineEnd).render(&Text::new().render(&text("USD")))].concat());
+    let block_start = InputGroup::new().id("ig-block-start").render(
+        &[
+            Input::new().id("ig-full-name").placeholder("Jordan Lee").render(),
+            Addon::new().align(Align::BlockStart).render(&format!(
+                "<label for=\"ig-full-name\" class=\"cn-label\" data-slot=\"label\">{}</label>{}",
+                text("Full Name"),
+                Button::new().size(Size::IconXs).attr("style", "margin-left:auto;border-radius:9999px").aria("label", "Help").render(&icon::info().render())
+            )),
+        ]
+        .concat(),
+    );
+    let block_end = InputGroup::new().render(
+        &[
+            Input::new().placeholder("Enter amount").aria("label", "Amount").render(),
+            Addon::new().align(Align::BlockEnd).render(&[Text::new().render(&text("USD")), Button::new().variant(Variant::Default).size(Size::Sm).attr("style", "margin-left:auto").render(&text("Convert"))].concat()),
+        ]
+        .concat(),
+    );
+    let code = InputGroup::new().render(
+        &[
+            Textarea::new().placeholder("console.log('Hello, world!');").aria("label", "Code").attr("style", "min-height:120px;font-family:var(--font-mono)").render(),
+            Addon::new().align(Align::BlockStart).class("border-b").render(
+                &[
+                    Text::new().attr("style", "font-family:var(--font-mono);font-weight:500").render(&text("script.js")),
+                    Button::new().size(Size::IconXs).attr("style", "margin-left:auto").aria("label", "Copy").render(&icon::copy().render()),
+                ]
+                .concat(),
+            ),
+            Addon::new().align(Align::BlockEnd).class("border-t").render(&[Text::new().render(&text("Line 1, Column 1")), Button::new().size(Size::Sm).variant(Variant::Default).attr("style", "margin-left:auto").render(&[text("Run"), icon::arrow_up().render()].concat())].concat()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Align",
+        &[
+            example("inline-start", &w(&inline_start)),
+            example("inline-end", &w(&inline_end)),
+            example("block-start (label)", &w(&block_start)),
+            example("block-end", &w(&block_end)),
+            example("block-start and block-end with borders (code editor)", &w(&code)),
+        ]
+        .concat(),
+    ));
+
+    // Buttons: every size.
+    let mut sizes = String::new();
+    for s in Size::ALL.iter() {
+        let content = match s {
+            Size::Xs | Size::Sm => text("Copy"),
+            _ => icon::copy().render(),
+        };
+        let b = Button::new().size(*s).id(format!("ig-btn-{}", s.as_str())).aria("label", format!("Copy ({})", s.as_str())).render(&content);
+        sizes.push_str(&InputGroup::new().render(&[Input::new().value("https://x.com/shadcn").readonly(true).aria("label", "Link").render(), Addon::new().align(Align::InlineEnd).render(&b)].concat()));
+    }
+    let variants = InputGroup::new().render(
+        &[
+            Input::new().placeholder("Search the docs...").aria("label", "Search the docs").render(),
+            Addon::new().render(&icon::search().render()),
+            Addon::new().align(Align::InlineEnd).render(&Button::new().variant(Variant::Secondary).size(Size::Sm).render(&text("Search"))),
+        ]
+        .concat(),
+    );
+    let kbd = InputGroup::new().render(
+        &[
+            Input::new().placeholder("Search...").aria("label", "Search").render(),
+            Addon::new().render(&icon::search().render()),
+            Addon::new().align(Align::InlineEnd).render("<kbd style=\"display:inline-flex;height:1.25rem;min-width:1.25rem;align-items:center;justify-content:center;padding:0 0.25rem;font-family:var(--font-sans);font-size:0.75rem;font-weight:500;background:var(--muted);color:var(--muted-foreground)\">⌘K</kbd>"),
+        ]
+        .concat(),
+    );
+    let spinner = InputGroup::new().render(
+        &[
+            Input::new().placeholder("Saving changes...").aria("label", "Status").disabled(true).render(),
+            Addon::new().align(Align::InlineEnd).render(&[Text::new().render(&text("Saving...")), icon::loader_circle().class("demo-spin").render()].concat()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Buttons, text and kbd",
+        &[
+            example("button sizes", &w(&Stack::new().gap(Gap::Md).render(&sizes))),
+            example("secondary button", &w(&variants)),
+            example("kbd", &w(&kbd)),
+            example("spinner", &w(&spinner)),
+        ]
+        .concat(),
+    ));
+
+    // States.
+    let invalid = Field::new().invalid(true).render(
+        &[
+            Label::new().for_id("ig-invalid").render(&text("Email")),
+            InputGroup::new().id("ig-invalid-group").render(
+                &[
+                    Input::new().id("ig-invalid").value("not-an-email").invalid(true).aria("describedby", "ig-invalid-err").render(),
+                    Addon::new().render(&icon::mail().render()),
+                ]
+                .concat(),
+            ),
+            Error::new().id("ig-invalid-err").render(&text("Enter a valid email address.")),
+        ]
+        .concat(),
+    );
+    let disabled = InputGroup::new().disabled(true).id("ig-disabled").render(
+        &[
+            Input::new().placeholder("Disabled").aria("label", "Disabled").disabled(true).render(),
+            Addon::new().render(&icon::search().render()),
+            Addon::new().align(Align::InlineEnd).render(&Button::new().disabled(true).render(&text("Go"))),
+        ]
+        .concat(),
+    );
+    let field = Field::new().render(
+        &[
+            Label::new().for_id("ig-price").render(&text("Price")),
+            InputGroup::new().render(
+                &[
+                    Input::new().id("ig-price").kind("number").placeholder("0.00").aria("describedby", "ig-price-desc").render(),
+                    Addon::new().render(&Text::new().render(&text("$"))),
+                    Addon::new().align(Align::InlineEnd).render(&Text::new().render(&text("USD"))),
+                ]
+                .concat(),
+            ),
+            Description::new().id("ig-price-desc").render(&text("Charged monthly.")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "States",
+        &[
+            example("invalid (in a field)", &w(&invalid)),
+            example("disabled", &w(&disabled)),
+            example("in a field", &w(&field)),
+        ]
+        .concat(),
+    ));
+
+    // A data-table toolbar: an input group next to a select and a button.
+    let toolbar = Toolbar::new().render(
+        &[
+            InputGroup::new().render(&[Input::new().placeholder("Filter emails...").aria("label", "Filter emails").render(), Addon::new().render(&icon::search().render())].concat()),
+            NativeSelect::new().aria("label", "Status").render(
+                &[("", "All statuses"), ("success", "Success"), ("failed", "Failed")]
+                    .iter()
+                    .map(|(v, l)| OptionItem::new().value(*v).render(&text(l)))
+                    .collect::<String>(),
+            ),
+            button::Button::new().variant(Variant::Outline).render(&[icon::plus().render(), text("Add")].concat()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Composition", &example("table toolbar", &toolbar)));
+
+    Page::new("Input Group", "Display additional information or actions to an input or textarea.", body)
+}

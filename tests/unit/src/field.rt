@@ -1,0 +1,46 @@
+//! Unit tests for `castanet::field`.
+
+use crate::t::T;
+use castanet::field::{Content, Description, Error, Field, Group, Label, Legend, LegendVariant, Orientation, Separator, Set, Title};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "field",
+        &Field::new().render("x"),
+        "<div class=\"cn-field group/field\" role=\"group\" data-slot=\"field\" data-orientation=\"vertical\">x</div>",
+    );
+    t.eq(
+        "field in a label has no role=group",
+        &Field::new().in_label(true).render("x"),
+        "<div class=\"cn-field group/field\" data-slot=\"field\" data-orientation=\"vertical\">x</div>",
+    );
+    let f = Field::new().orientation(Orientation::Horizontal).invalid(true).disabled(true).render("");
+    t.contains("orientation", &f, "data-orientation=\"horizontal\"");
+    t.contains("invalid", &f, "data-invalid=\"true\"");
+    t.contains("disabled", &f, "data-disabled=\"true\"");
+    t.eq(
+        "label",
+        &Label::new().for_id("e").render("Email"),
+        "<label class=\"cn-label cn-field-label group/field-label peer/field-label\" data-slot=\"field-label\" for=\"e\">Email</label>",
+    );
+    t.contains("title uses the field-label slot", &Title::new().render(""), "data-slot=\"field-label\"");
+    t.contains("description is a p", &Description::new().render(""), "<p class=\"cn-field-description\"");
+    t.eq("error renders nothing when empty", &Error::new().render(""), "");
+    t.eq(
+        "one error is escaped text",
+        &Error::new().errors(&["a < b"]).render(""),
+        "<div class=\"cn-field-error\" role=\"alert\" data-slot=\"field-error\">a &lt; b</div>",
+    );
+    t.eq(
+        "several errors: a de-duplicated list",
+        &Error::new().errors(&["x", "y", "x", " "]).render(""),
+        "<div class=\"cn-field-error\" role=\"alert\" data-slot=\"field-error\"><ul class=\"cn-field-error-list\"><li>x</li><li>y</li></ul></div>",
+    );
+    t.contains("children win over errors", &Error::new().errors(&["x"]).render("<b>c</b>"), "<b>c</b></div>");
+    t.contains("group", &Group::new().render(""), "class=\"cn-field-group group/field-group\"");
+    t.contains("set is a fieldset", &Set::new().disabled(true).render(""), "<fieldset class=\"cn-field-set\" data-slot=\"field-set\" disabled=\"\">");
+    t.contains("legend variant", &Legend::new().variant(LegendVariant::Label).render(""), "data-variant=\"label\"");
+    t.contains("separator without content", &Separator::new().render(""), "data-content=\"false\"");
+    t.contains("separator with content", &Separator::new().render("Or"), "<span class=\"cn-field-separator-content\" data-slot=\"field-separator-content\">Or</span>");
+    t.contains("content", &Content::new().render(""), "class=\"cn-field-content group/field-content\"");
+}

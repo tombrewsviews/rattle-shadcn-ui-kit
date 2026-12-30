@@ -1,0 +1,21 @@
+//! Unit tests for `castanet::badge`.
+
+use crate::t::T;
+use castanet::badge::{Badge, Variant};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "default badge",
+        &Badge::new().render("New"),
+        "<span class=\"cn-badge\" data-slot=\"badge\" data-variant=\"default\">New</span>",
+    );
+    t.eq(
+        "link badge",
+        &Badge::new().variant(Variant::Outline).href("/a?b=1&c=2").render("x"),
+        "<a class=\"cn-badge\" data-slot=\"badge\" data-variant=\"outline\" href=\"/a?b=1&amp;c=2\">x</a>",
+    );
+    t.contains("unsafe href", &Badge::new().href("javascript:alert(1)").render(""), "href=\"#\"");
+    t.contains("aria-invalid", &Badge::new().aria("invalid", "true").render(""), "aria-invalid=\"true\"");
+    let all: Vec<&str> = Variant::ALL.iter().map(|v| v.as_str()).collect();
+    t.ok("variants", all == vec!["default", "secondary", "destructive", "outline", "ghost", "link"], "");
+}

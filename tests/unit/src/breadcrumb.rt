@@ -1,0 +1,48 @@
+//! Unit tests for `castanet::breadcrumb`.
+
+use crate::t::T;
+use castanet::breadcrumb::{Breadcrumb, Ellipsis, Item, Link, List, Page, Separator};
+use castanet::button::Button;
+
+pub fn run(t: &mut T) {
+    t.eq("root", &Breadcrumb::new().render("x"), "<nav class=\"cn-breadcrumb\" aria-label=\"breadcrumb\" data-slot=\"breadcrumb\">x</nav>");
+    t.eq("list", &List::new().render(""), "<ol class=\"cn-breadcrumb-list\" data-slot=\"breadcrumb-list\"></ol>");
+    t.eq("item", &Item::new().render(""), "<li class=\"cn-breadcrumb-item\" data-slot=\"breadcrumb-item\"></li>");
+    t.eq("link", &Link::new().href("/a?b&c").render("Home"), "<a class=\"cn-breadcrumb-link\" data-slot=\"breadcrumb-link\" href=\"/a?b&amp;c\">Home</a>");
+    t.contains("link unsafe url", &Link::new().href("javascript:alert(1)").render(""), "href=\"#\"");
+    let applied = Link::new().id("bl").apply(Button::new()).render("x");
+    t.contains("link apply slot", &applied, "data-slot=\"breadcrumb-link\"");
+    t.contains("link apply class", &applied, "class=\"cn-button cn-breadcrumb-link\"");
+    t.contains("link apply id", &applied, "id=\"bl\"");
+    t.eq(
+        "page",
+        &Page::new().render("Now"),
+        "<span class=\"cn-breadcrumb-page\" data-slot=\"breadcrumb-page\" role=\"link\" aria-disabled=\"true\" aria-current=\"page\">Now</span>",
+    );
+    let sep = Separator::new().render("");
+    t.contains("separator", &sep, "<li class=\"cn-breadcrumb-separator\" data-slot=\"breadcrumb-separator\" role=\"presentation\" aria-hidden=\"true\"><svg");
+    t.contains("separator default chevron", &sep, "lucide-chevron-right");
+    t.eq("separator custom", &Separator::new().render("/"), "<li class=\"cn-breadcrumb-separator\" data-slot=\"breadcrumb-separator\" role=\"presentation\" aria-hidden=\"true\">/</li>");
+    let el = Ellipsis::new().render();
+    t.contains("ellipsis", &el, "data-slot=\"breadcrumb-ellipsis\" role=\"presentation\" aria-hidden=\"true\"");
+    t.contains("ellipsis sr text", &el, "<span class=\"sr-only\">More</span>");
+    t.contains("ellipsis label escaped", &Ellipsis::new().label("<more>").render(), "&lt;more&gt;");
+
+    // docs/components/breadcrumb.md example, verbatim.
+    {
+        use castanet::breadcrumb as bc;
+        use castanet::text;
+        let html = bc::Breadcrumb::new().render(&bc::List::new().render(&[
+            bc::Item::new().render(&bc::Link::new().href("/").render(&text("Home"))),
+            bc::Separator::new().render(""),
+            bc::Item::new().render(&bc::Ellipsis::new().render()),
+            bc::Separator::new().render(""),
+            bc::Item::new().render(&bc::Link::new().href("/docs/components").render(&text("Components"))),
+            bc::Separator::new().render(""),
+            bc::Item::new().render(&bc::Page::new().render(&text("Breadcrumb"))),
+        ].concat()));
+        t.contains("docs example", &html, "<span class=\"cn-breadcrumb-page\" data-slot=\"breadcrumb-page\" role=\"link\" aria-disabled=\"true\" aria-current=\"page\">Breadcrumb</span>");
+        let b = bc::Link::new().apply(Button::new().variant(castanet::button::Variant::Link).href("/")).render(&text("Home"));
+        t.contains("docs asChild", &b, "data-slot=\"breadcrumb-link\"");
+    }
+}

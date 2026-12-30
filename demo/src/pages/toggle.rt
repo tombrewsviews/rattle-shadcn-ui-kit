@@ -1,0 +1,98 @@
+//! Demo page for `castanet::toggle`.
+
+use crate::shell::{example, section, Page};
+use castanet::icon;
+use castanet::layout::Inline;
+use castanet::text;
+use castanet::toggle::{Size, Toggle, Variant};
+
+
+fn bold() -> String {
+    icon::bold().render()
+}
+fn italic() -> String {
+    icon::italic().render()
+}
+fn underline() -> String {
+    icon::underline().render()
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn toggle-demo: a bookmark toggle with text.
+    let demo = Toggle::new()
+        .id("toggle-bookmark")
+        .variant(Variant::Outline)
+        .size(Size::Sm)
+        .aria("label", "Toggle bookmark")
+        .render(&format!("{}{}", icon::bookmark().render(), text("Bookmark")));
+    body.push_str(&section("Demo", &example("bookmark", &demo)));
+
+    let default = Toggle::new().id("toggle-bold").aria("label", "Toggle bold").render(&bold());
+    let outline = Toggle::new().id("toggle-italic").variant(Variant::Outline).aria("label", "Toggle italic").render(&italic());
+    let with_text = Toggle::new().id("toggle-text").aria("label", "Toggle italic").render(&format!("{}{}", italic(), text("Italic")));
+    body.push_str(&section(
+        "Variants",
+        &[
+            example("default", &default),
+            example("outline", &outline),
+            example("with text", &with_text),
+        ]
+        .concat(),
+    ));
+
+    // Every variant x size, pressed and not.
+    let mut grid = String::new();
+    for v in Variant::ALL.iter() {
+        let mut row = String::new();
+        for s in Size::ALL.iter() {
+            for pressed in [false, true] {
+                row.push_str(
+                    &Toggle::new()
+                        .variant(*v)
+                        .size(*s)
+                        .pressed(pressed)
+                        .data("demo-size", s.as_str())
+                        .aria("label", &format!("Toggle underline ({} {})", v.as_str(), s.as_str()))
+                        .render(&underline()),
+                );
+            }
+        }
+        grid.push_str(&Inline::new().attr("data-castanet-align", "off").attr("data-demo-variant", v.as_str()).render(&row));
+    }
+    let sizes = Inline::new().attr("data-castanet-align", "off").render(
+        &[
+            Toggle::new().id("toggle-sm").size(Size::Sm).aria("label", "Small").render(&italic()),
+            Toggle::new().id("toggle-default").aria("label", "Default").render(&italic()),
+            Toggle::new().id("toggle-lg").size(Size::Lg).aria("label", "Large").render(&italic()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Sizes", &[example("sizes", &sizes), example("every variant and size", &grid)].concat()));
+
+    let states = Inline::new().render(
+        &[
+            Toggle::new().id("toggle-pressed").pressed(true).aria("label", "Pressed").render(&bold()),
+            Toggle::new().id("toggle-disabled").disabled(true).aria("label", "Toggle italic").render(&italic()),
+            Toggle::new().id("toggle-disabled-on").disabled(true).pressed(true).variant(Variant::Outline).aria("label", "Pressed and disabled").render(&underline()),
+            Toggle::new().id("toggle-invalid").variant(Variant::Outline).aria("invalid", "true").aria("label", "Invalid").render(&bold()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("States", &example("pressed disabled invalid", &states)));
+
+    let form = format!(
+        "<form id=\"toggle-form\">{}</form>",
+        Inline::new().render(
+            &[
+                Toggle::new().id("toggle-form-bold").name("bold").pressed(true).aria("label", "Bold").render(&bold()),
+                Toggle::new().id("toggle-form-italic").name("italic").value("yes").aria("label", "Italic").render(&italic()),
+            ]
+            .concat()
+        )
+    );
+    body.push_str(&section("In a form", &example("form", &form)));
+
+    Page::new("Toggle", "A two-state button that can be either on or off.", body)
+}

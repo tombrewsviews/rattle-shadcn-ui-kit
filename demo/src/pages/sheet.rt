@@ -1,0 +1,185 @@
+//! Demo page for `castanet::sheet`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size as ButtonSize, Variant};
+use castanet::field::{Field, Group, Label};
+use castanet::input::Input;
+use castanet::layout::Inline;
+use castanet::sheet::{Close, Content, Description, Footer, Header, Sheet, Side, Title, Trigger};
+use castanet::{icon, text};
+
+fn profile_fields(prefix: &str) -> String {
+    Group::new().attr("style", "padding:0 1rem").render(
+        &[
+            Field::new().render(
+                &[
+                    Label::new().for_id(format!("{}-name", prefix)).render(&text("Name")),
+                    Input::new().id(format!("{}-name", prefix)).name("name").value("Pedro Duarte").render(),
+                ]
+                .concat(),
+            ),
+            Field::new().render(
+                &[
+                    Label::new().for_id(format!("{}-username", prefix)).render(&text("Username")),
+                    Input::new().id(format!("{}-username", prefix)).name("username").value("@peduarte").render(),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn sheet-demo.
+    let demo = Sheet::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Outline).id("open-sheet")).render(&text("Open")),
+            Content::new().id("sheet-demo").render(&format!(
+                "<form method=\"dialog\" class=\"demo-contents\">{}</form>",
+                [
+                    Header::new().render(
+                        &[
+                            Title::new().render(&text("Edit profile")),
+                            Description::new().render(&text("Make changes to your profile here. Click save when you're done.")),
+                        ]
+                        .concat(),
+                    ),
+                    profile_fields("sheet"),
+                    Footer::new().render(
+                        &[
+                            Button::new().submit().id("sheet-save").render(&text("Save changes")),
+                            Close::new().apply(Button::new().variant(Variant::Outline).id("sheet-close")).render(&text("Close")),
+                        ]
+                        .concat(),
+                    ),
+                ]
+                .concat()
+            )),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Sheet", &example("edit profile (side right, the default)", &demo)));
+
+    // shadcn sheet-side: one sheet per side.
+    let mut sides = String::new();
+    for side in Side::ALL.iter() {
+        let s = side.as_str();
+        sides.push_str(&Sheet::new().render(
+            &[
+                Trigger::new().apply(Button::new().variant(Variant::Outline).id(format!("open-{}", s))).render(&text(s)),
+                Content::new().id(format!("sheet-{}", s)).side(*side).render(
+                    &[
+                        Header::new().render(
+                            &[
+                                Title::new().render(&text("Edit profile")),
+                                Description::new().render(&text("Make changes to your profile here. Click save when you're done.")),
+                            ]
+                            .concat(),
+                        ),
+                        profile_fields(&format!("sheet-{}", s)),
+                        Footer::new().render(
+                            &[
+                                Close::new().apply(Button::new().submit()).render(&text("Save changes")),
+                                Close::new().apply(Button::new().variant(Variant::Outline)).render(&text("Close")),
+                            ]
+                            .concat(),
+                        ),
+                    ]
+                    .concat(),
+                ),
+            ]
+            .concat(),
+        ));
+    }
+    body.push_str(&section("Side", &example("top, right, bottom, left", &Inline::new().render(&sides))));
+
+    // No X button, no backdrop close, plain trigger by id, long content.
+    let plain = Content::new().id("sheet-plain").show_close_button(false).close_on_outside_click(false).render(
+        &[
+            Header::new().render(
+                &[
+                    Title::new().render(&text("Unsaved changes")),
+                    Description::new().render(&text("No X button and a backdrop click doesn't close it: use Esc or the buttons.")),
+                ]
+                .concat(),
+            ),
+            Footer::new().render(&Close::new().apply(Button::new().variant(Variant::Outline).id("sheet-plain-close")).render(&text("Done"))),
+        ]
+        .concat(),
+    );
+    let mut long = String::new();
+    for i in 1..=40 {
+        long.push_str(&format!("<p class=\"demo-muted\" style=\"margin:0\">{}</p>", text(&format!("Notification {} of a long list that scrolls inside the sheet.", i))));
+    }
+    let scroll = Sheet::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Secondary).id("open-long")).render(&text("Long content")),
+            Content::new().id("sheet-long").render(
+                &[
+                    Header::new().render(&[Title::new().render(&text("Notifications")), Description::new().render(&text("You have 40 unread messages."))].concat()),
+                    format!("<div style=\"display:flex;flex-direction:column;gap:0.75rem;padding:0 1rem\">{}</div>", long),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Options",
+        &example(
+            "no close button, no outside close, trigger by id; long content scrolls",
+            &Inline::new().render(
+                &[
+                    Trigger::new().target("sheet-plain").apply(Button::new().variant(Variant::Ghost).id("open-plain")).render(&text("No X button")),
+                    plain,
+                    scroll,
+                ]
+                .concat(),
+            ),
+        ),
+    ));
+
+    // Composition: a mobile app header whose menu button opens a navigation sheet.
+    let links = ["Dashboard", "Projects", "Team", "Billing", "Settings"];
+    let mut nav = String::new();
+    for (i, l) in links.iter().enumerate() {
+        let current = if i == 0 { " aria-current=\"page\"" } else { "" };
+        nav.push_str(&format!(
+            "<a href=\"#{}\"{} style=\"display:block;padding:0.5rem 0.75rem;border-radius:calc(var(--radius) * 0.8);color:inherit;text-decoration:none;font-size:0.875rem{}\">{}</a>",
+            text(&l.to_lowercase()),
+            current,
+            if i == 0 { ";background:var(--accent);font-weight:500" } else { "" },
+            text(l)
+        ));
+    }
+    let shell = format!(
+        "<div style=\"display:flex;align-items:center;gap:0.5rem;border:1px solid var(--border);border-radius:var(--radius);padding:0.5rem 0.75rem;max-width:24rem\">{}<span style=\"font-weight:600;font-size:0.875rem\">{}</span></div>",
+        Sheet::new().render(
+            &[
+                Trigger::new()
+                    .apply(Button::new().variant(Variant::Ghost).size(ButtonSize::IconSm).id("open-nav").aria("label", "Open menu"))
+                    .render(&icon::panel_left().render()),
+                Content::new().id("sheet-nav").side(Side::Left).attr("style", "max-width:18rem").render(
+                    &[
+                        Header::new().render(&[Title::new().render(&text("Acme Inc.")), Description::new().attr("class", "sr-only").render(&text("Main navigation"))].concat()),
+                        format!("<nav style=\"display:flex;flex-direction:column;gap:2px;padding:0 0.5rem\">{}</nav>", nav),
+                        Footer::new().render(&Button::new().variant(Variant::Outline).render(&text("Sign out"))),
+                    ]
+                    .concat(),
+                ),
+            ]
+            .concat()
+        ),
+        text("Acme Inc.")
+    );
+    body.push_str(&section("In a page", &example("mobile navigation sheet from the left", &shell)));
+
+    Page::new(
+        "Sheet",
+        "Extends the Dialog component to display content that complements the main content of the screen.",
+        body,
+    )
+}

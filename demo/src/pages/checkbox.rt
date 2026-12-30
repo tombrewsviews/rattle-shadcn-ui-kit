@@ -1,0 +1,120 @@
+//! Demo page for `castanet::checkbox`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::Button;
+use castanet::checkbox::Checkbox;
+use castanet::field::{Content, Description, Field, Group, Label as FieldLabel, Legend, LegendVariant, Orientation, Set, Title};
+use castanet::label::Label;
+use castanet::layout::{Gap, Inline, Stack};
+use castanet::text;
+
+/// shadcn's `<div className="flex items-center gap-3"><Checkbox /><Label /></div>`.
+fn row(cb: String, id: &str, label: &str) -> String {
+    Inline::new().gap(Gap::Md).render(&[cb, Label::new().for_id(id).render(&text(label))].concat())
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    body.push_str(&section(
+        "States",
+        &[
+            example("unchecked", &row(Checkbox::new().id("cb-terms").render(), "cb-terms", "Accept terms and conditions")),
+            example("checked", &row(Checkbox::new().id("cb-checked").checked(true).render(), "cb-checked", "Checked")),
+            example("indeterminate", &row(Checkbox::new().id("cb-mixed").indeterminate(true).render(), "cb-mixed", "Indeterminate")),
+            example("disabled", &row(Checkbox::new().id("cb-disabled").disabled(true).render(), "cb-disabled", "Enable notifications")),
+            example("disabled checked", &row(Checkbox::new().id("cb-disabled-on").disabled(true).checked(true).render(), "cb-disabled-on", "Always on")),
+            example("invalid", &row(Checkbox::new().id("cb-invalid").invalid(true).render(), "cb-invalid", "You must accept the terms")),
+        ]
+        .concat(),
+    ));
+
+    // shadcn checkbox-demo: with a description (Field horizontal + FieldContent) and a card.
+    let described = Field::new().orientation(Orientation::Horizontal).render(
+        &[
+            Checkbox::new().id("cb-desc").checked(true).render(),
+            Content::new().render(
+                &[
+                    FieldLabel::new().for_id("cb-desc").render(&text("Accept terms and conditions")),
+                    Description::new().render(&text("By clicking this checkbox, you agree to the terms and conditions.")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let card = FieldLabel::new().for_id("cb-card").render(&Field::new().in_label(true).orientation(Orientation::Horizontal).render(
+        &[
+            Checkbox::new().id("cb-card").checked(true).render(),
+            Content::new().render(
+                &[
+                    Title::new().render(&text("Enable notifications")),
+                    Description::new().render(&text("You can enable or disable notifications at any time.")),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    ));
+    body.push_str(&section(
+        "Composition",
+        &[
+            example("with description", &format!("<div class=\"demo-w-md\">{}</div>", described)),
+            example("choice card (highlights while checked)", &format!("<div class=\"demo-w-md\">{}</div>", card)),
+        ]
+        .concat(),
+    ));
+
+    // shadcn checkbox-form-multiple: sidebar items.
+    let items = [("recents", "Recents", true), ("home", "Home", true), ("applications", "Applications", false), ("desktop", "Desktop", false), ("downloads", "Downloads", false), ("documents", "Documents", false)];
+    let mut list = String::new();
+    for (value, label, checked) in items.iter() {
+        let id = format!("cb-item-{}", value);
+        list.push_str(&Field::new().orientation(Orientation::Horizontal).render(
+            &[
+                Checkbox::new().id(id.as_str()).name("items").value(*value).checked(*checked).render(),
+                FieldLabel::new().for_id(id.as_str()).attr("style", "font-weight:400").render(&text(label)),
+            ]
+            .concat(),
+        ));
+    }
+    let form = format!(
+        "<form id=\"cb-form\" class=\"demo-w-md\">{}</form>",
+        Stack::new().gap(Gap::Xl).render(
+            &[
+                Set::new().render(
+                    &[
+                        Legend::new().variant(LegendVariant::Label).render(&text("Sidebar")),
+                        Description::new().render(&text("Select the items you want to display in the sidebar.")),
+                        Group::new().data("slot", "checkbox-group").render(&list),
+                    ]
+                    .concat(),
+                ),
+                Inline::new().render(&Button::new().submit().render(&text("Submit"))),
+            ]
+            .concat(),
+        )
+    );
+    body.push_str(&section("Form", &example("checkbox group in a form", &form)));
+
+    // A table with a toolbar: select-all header checkbox (indeterminate) and row checkboxes.
+    let rows = [("INV001", "Paid", "$250.00", true), ("INV002", "Pending", "$150.00", false), ("INV003", "Unpaid", "$350.00", true)];
+    let mut trs = String::new();
+    for (inv, status, amount, checked) in rows.iter() {
+        trs.push_str(&format!(
+            "<tr style=\"border-top:1px solid var(--border)\"><td style=\"padding:0.5rem\">{}</td><td style=\"padding:0.5rem\">{}</td><td style=\"padding:0.5rem\">{}</td><td style=\"padding:0.5rem;text-align:right\">{}</td></tr>",
+            Checkbox::new().aria("label", format!("Select {}", inv)).checked(*checked).data("row", "").render(),
+            text(inv),
+            text(status),
+            text(amount)
+        ));
+    }
+    let table = format!(
+        "<table style=\"width:100%;border-collapse:collapse;font-size:0.875rem\"><thead><tr><th style=\"padding:0.5rem;text-align:left;width:2rem\">{}</th><th style=\"padding:0.5rem;text-align:left\">Invoice</th><th style=\"padding:0.5rem;text-align:left\">Status</th><th style=\"padding:0.5rem;text-align:right\">Amount</th></tr></thead><tbody>{}</tbody></table>",
+        Checkbox::new().id("cb-all").aria("label", "Select all").indeterminate(true).render(),
+        trs
+    );
+    body.push_str(&section("In a table", &example("row selection", &table)));
+
+    Page::new("Checkbox", "A control that allows the user to toggle between checked and not checked.", body)
+}

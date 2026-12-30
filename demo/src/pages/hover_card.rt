@@ -1,0 +1,91 @@
+//! Demo page for `castanet::hover_card`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::hover_card::{Content, HoverCard, Trigger};
+use castanet::layout::Inline;
+use castanet::{icon, text, Side};
+
+/// A round initials tile (stands in for shadcn's Avatar in this demo).
+fn avatar(initials: &str) -> String {
+    format!(
+        "<span aria-hidden=\"true\" style=\"display:inline-flex;flex:none;align-items:center;justify-content:center;width:2.5rem;height:2.5rem;border-radius:9999px;background:var(--muted);font-size:0.875rem;font-weight:500\">{}</span>",
+        text(initials)
+    )
+}
+
+fn profile(initials: &str, handle: &str, bio: &str, joined: &str) -> String {
+    format!(
+        "<div style=\"display:flex;justify-content:space-between;gap:1rem\">{}<div style=\"display:flex;flex-direction:column;gap:0.25rem;flex:1\"><h4 style=\"margin:0;font-size:0.875rem;font-weight:600\">{}</h4><p style=\"margin:0;font-size:0.875rem\">{}</p><div style=\"display:flex;align-items:center;gap:0.25rem;color:var(--muted-foreground);font-size:0.75rem\">{}{}</div></div></div>",
+        avatar(initials),
+        text(handle),
+        text(bio),
+        icon::calendar().size(14).render(),
+        text(joined)
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn hover-card-demo.
+    let demo = HoverCard::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Link).href("#nextjs").id("trigger-nextjs")).render(&text("@nextjs")),
+            Content::new().id("card-nextjs").attr("style", "width:20rem").render(&profile(
+                "N",
+                "@nextjs",
+                "The React Framework – created and maintained by @vercel.",
+                "Joined December 2021",
+            )),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Hover Card", &example("profile card (700ms open delay, 300ms close delay)", &demo)));
+
+    // Sides.
+    let mut sides = String::new();
+    for side in [Side::Top, Side::Right, Side::Bottom, Side::Left].iter() {
+        let s = side.as_str();
+        sides.push_str(&HoverCard::new().open_delay(0).close_delay(0).render(
+            &[
+                Trigger::new().apply(Button::new().variant(Variant::Outline).id(format!("trigger-{}", s))).render(&text(s)),
+                Content::new().id(format!("card-{}", s)).side(*side).render(&format!(
+                    "<p style=\"margin:0;font-size:0.875rem\">{}</p>",
+                    text(&format!("This card opens on the {} side.", s))
+                )),
+            ]
+            .concat(),
+        ));
+    }
+    body.push_str(&section("Side", &example("top, right, bottom, left (no delays)", &Inline::new().render(&sides))));
+
+    // Composition: mentions in running text. A <div> can't go inside a <p>, so the links target
+    // cards rendered after the paragraph; @olivia is mentioned twice and shares one card.
+    let mention = |id: &str, n: u32, name: &str| -> String {
+        Trigger::new()
+            .href(format!("#{}", id))
+            .target(format!("card-{}", id))
+            .id(format!("mention-{}-{}", id, n))
+            .attr("style", "font-weight:500;text-decoration:underline;text-underline-offset:4px;color:inherit")
+            .render(&text(name))
+    };
+    let card = |id: &str, name: &str, initials: &str, bio: &str, joined: &str| -> String {
+        HoverCard::new().open_delay(300).render(&Content::new().id(format!("card-{}", id)).render(&profile(initials, name, bio, joined)))
+    };
+    let paragraph = format!(
+        "<p style=\"margin:0;font-size:0.875rem;line-height:1.75;max-width:36rem\">{}{}{}{}{}{}{}</p>{}{}",
+        text("This release was reviewed by "),
+        mention("olivia", 1, "@olivia"),
+        text(" and shipped by "),
+        mention("jackson", 1, "@jackson"),
+        text(". Thanks to "),
+        mention("olivia", 2, "@olivia"),
+        text(" for the docs. Hover or focus a name to see the profile."),
+        card("olivia", "@olivia", "OM", "Design systems at Acme. Writes about typography.", "Joined March 2022"),
+        card("jackson", "@jackson", "JL", "Platform engineer. Keeps the build green.", "Joined July 2020"),
+    );
+    body.push_str(&section("In a page", &example("mentions in text (link triggers by id, 300ms delay)", &paragraph)));
+
+    Page::new("Hover Card", "For sighted users to preview content available behind a link.", body)
+}

@@ -1,0 +1,79 @@
+//! Demo page for `castanet::sonner`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::layout::Inline;
+use castanet::sonner::{Position, Toast, Toaster, Trigger, Type};
+use castanet::text;
+
+fn outline(id: &str) -> Button {
+    Button::new().variant(Variant::Outline).id(id.to_string())
+}
+
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let demo = Trigger::new("Event has been created")
+        .description("Sunday, December 03, 2023 at 9:00 AM")
+        .action("Undo")
+        .apply(outline("toast-demo"))
+        .render(&text("Show Toast"));
+    body.push_str(&section("Toast", &example("shadcn's sonner demo", &demo)));
+
+    let types = [
+        Trigger::new("Event has been created").apply(outline("toast-default")).render(&text("Default")),
+        Trigger::new("Event has been created").kind(Type::Success).apply(outline("toast-success")).render(&text("Success")),
+        Trigger::new("Be at the area 10 minutes before the event time").kind(Type::Info).apply(outline("toast-info")).render(&text("Info")),
+        Trigger::new("Event start time cannot be earlier than 8am").kind(Type::Warning).apply(outline("toast-warning")).render(&text("Warning")),
+        Trigger::new("Event has not been created").kind(Type::Error).apply(outline("toast-error")).render(&text("Error")),
+        Trigger::new("Uploading…").kind(Type::Loading).toast_id("upload").apply(outline("toast-loading")).render(&text("Loading")),
+        outline("toast-promise").render(&text("Promise")),
+    ]
+    .concat();
+    body.push_str(&section("Types", &example("success, info, warning, error, loading, promise", &Inline::new().wrap(true).render(&types))));
+
+    let options = [
+        Trigger::new("Event has been created")
+            .description("Monday, January 3rd at 6:00pm")
+            .apply(outline("toast-description"))
+            .render(&text("With description")),
+        Trigger::new("Message archived")
+            .action("Undo")
+            .cancel("Cancel")
+            .apply(outline("toast-action-cancel"))
+            .render(&text("Action and cancel")),
+        Trigger::new("New version available")
+            .action("Release notes")
+            .action_href("#release-notes")
+            .apply(outline("toast-action-link"))
+            .render(&text("Action link")),
+        Trigger::new("Saved").description("This one has a close button.").close_button(true).apply(outline("toast-close")).render(&text("Close button")),
+        Trigger::new("Stays until dismissed").persistent().close_button(true).apply(outline("toast-persistent")).render(&text("Persistent")),
+        Trigger::new("Payment failed").kind(Type::Error).important(true).description("Your card was declined.").apply(outline("toast-important")).render(&text("Important")),
+    ]
+    .concat();
+    body.push_str(&section("Options", &example("description, buttons, close button, duration", &Inline::new().wrap(true).render(&options))));
+
+    let positions: String = Position::ALL
+        .iter()
+        .map(|p| outline(&format!("toast-position-{}", p.as_str())).attr("data-demo-position", p.as_str()).render(&text(p.as_str())))
+        .collect();
+    body.push_str(&section("Position", &example("moves the toaster (demo script)", &Inline::new().wrap(true).render(&positions))));
+
+    let flash = Toast::new("Welcome back")
+        .description("This toast was rendered by the server (a flash message).")
+        .kind(Type::Success)
+        .toast_id("flash")
+        .persistent()
+        .close_button(true)
+        .render();
+    body.push_str(&section(
+        "Server-rendered",
+        &example("a flash toast shown on load", &format!("<p class=\"demo-muted\">{}</p>{}", text("Toast::new(…).render() emits a template the script shows when the page loads."), flash)),
+    ));
+
+    body.push_str(&Toaster::new().id("toaster").render());
+
+    Page::new("Sonner", "An opinionated toast component.", body)
+}

@@ -1,0 +1,86 @@
+/* Carousel: class strings verbatim from shadcn/ui new-york-v4 ui/carousel.tsx. The orientation
+   that shadcn picks in JS is a data-orientation attribute here. */
+
+.cn-carousel {
+  @apply relative;
+}
+
+/* CarouselContent's outer viewport. */
+.cn-carousel-content {
+  @apply overflow-hidden;
+  /* Castanet: a native scroll-snap scroller instead of Embla's transform (touch, trackpad and
+     wheel scrolling come from the browser), with the scrollbar hidden. */
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+.cn-carousel-content::-webkit-scrollbar {
+  display: none;
+}
+.cn-carousel-content[data-orientation="horizontal"] {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+}
+.cn-carousel-content[data-orientation="vertical"] {
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scroll-snap-type: y mandatory;
+}
+/* Castanet: while the mouse drags it, the scroller follows the pointer without snapping. */
+.cn-carousel-content[data-dragging] {
+  scroll-snap-type: none;
+  scroll-behavior: auto;
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* CarouselContent's inner track (shadcn's className target). */
+.cn-carousel-track {
+  @apply flex;
+}
+.cn-carousel-track[data-orientation="horizontal"] {
+  @apply -ml-4;
+}
+.cn-carousel-track[data-orientation="vertical"] {
+  @apply -mt-4 flex-col;
+}
+
+.cn-carousel-item {
+  @apply min-w-0 shrink-0 grow-0 basis-full;
+  /* Castanet: snap points. The negative scroll margin cancels the item's spacing padding, so the
+     slide's content (not its padding) lines up with the viewport, as Embla does. */
+  scroll-snap-align: start;
+}
+.cn-carousel-item[data-orientation="horizontal"] {
+  @apply pl-4;
+  scroll-margin-left: -1rem;
+}
+.cn-carousel-item[data-orientation="vertical"] {
+  @apply pt-4;
+  scroll-margin-top: -1rem;
+}
+.cn-carousel[data-align="center"] .cn-carousel-item {
+  scroll-snap-align: center;
+}
+.cn-carousel[data-align="end"] .cn-carousel-item {
+  scroll-snap-align: end;
+}
+
+/* CarouselPrevious / CarouselNext: Buttons, so `.cn-button` is in the selector to outrank the
+   button size rules (shadcn's cn() lets size-8 replace size-9). */
+.cn-button.cn-carousel-previous,
+.cn-button.cn-carousel-next {
+  @apply absolute size-8 rounded-full;
+}
+.cn-button.cn-carousel-previous[data-orientation="horizontal"] {
+  @apply top-1/2 -left-12 -translate-y-1/2;
+}
+.cn-button.cn-carousel-previous[data-orientation="vertical"] {
+  @apply -top-12 left-1/2 -translate-x-1/2 rotate-90;
+}
+.cn-button.cn-carousel-next[data-orientation="horizontal"] {
+  @apply top-1/2 -right-12 -translate-y-1/2;
+}
+.cn-button.cn-carousel-next[data-orientation="vertical"] {
+  @apply -bottom-12 left-1/2 -translate-x-1/2 rotate-90;
+}

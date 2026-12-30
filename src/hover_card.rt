@@ -1,0 +1,216 @@
+//! Hover Card: port of shadcn/ui `hover-card` (new-york-v4). Port path B:
+//! the `popover` attribute puts the card in the top layer; `js/hover_card.js`
+//! opens it after a hover or focus delay, positions it next to the trigger
+//! (side/align/offsets with flip and clamp) and closes it after a delay once
+//! the pointer leaves both trigger and card.
+//!
+//! shadcn → Castanet: `HoverCard` → `hover_card::HoverCard`,
+//! `HoverCardTrigger` → `Trigger`, `HoverCardContent` → `Content`. Radix's
+//! `HoverCard.Portal` has no part (the top layer is the portal).
+//!
+//! ```ignore
+//! use castanet::{button::{Button, Variant}, hover_card as hc, text};
+//! hc::HoverCard::new().render(&[
+//!     hc::Trigger::new().apply(Button::new().variant(Variant::Link).href("/u/nextjs")).render(&text("@nextjs")),
+//!     hc::Content::new().render(&text("The React Framework, created and maintained by @vercel.")),
+//! ].concat());
+//! ```
+//!
+//! Behaviour (JS), as Radix: pointer enter or focus on the trigger opens the
+//! card after `open_delay` (default 700 ms); leaving trigger and card (or
+//! blur) closes it after `close_delay` (default 300 ms). Esc and a pointer
+//! press outside close it at once. Touch input does not open it. As in
+//! Radix, the card is for sighted pointer users: links inside it are taken
+//! out of the tab order, so put anything essential in the page too.
+//! A trigger outside the root (a link in running text) points at its card
+//! with `Trigger::target(id)`. Events on the content: `castanet:open`,
+//! `castanet:close`.
+
+use crate::button::Button;
+use crate::core::{element, safe_url, Align, Attrs, Side};
+
+/// shadcn `HoverCard` (Radix Root): `<div data-slot="hover-card">` with
+/// `display: contents`, pairing its `Trigger` and `Content`.
+#[derive(Clone, Debug)]
+pub struct HoverCard {
+    attrs: Attrs,
+    open_delay: u32,
+    close_delay: u32,
+}
+
+impl Default for HoverCard {
+    fn default() -> Self {
+        HoverCard { attrs: Attrs::default(), open_delay: 700, close_delay: 300 }
+    }
+}
+
+impl HoverCard {
+    pub fn new() -> Self {
+        HoverCard::default()
+    }
+
+    crate::common_builders!();
+
+    /// Milliseconds before the card opens (Radix `openDelay`, default 700).
+    pub fn open_delay(mut self, ms: u32) -> Self {
+        self.open_delay = ms;
+        self
+    }
+
+    /// Milliseconds before the card closes (Radix `closeDelay`, default 300).
+    pub fn close_delay(mut self, ms: u32) -> Self {
+        self.close_delay = ms;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let open = self.open_delay.to_string();
+        let close = self.close_delay.to_string();
+        element(
+            "div",
+            "cn-hover-card",
+            &[("data-slot", "hover-card"), ("data-open-delay", open.as_str()), ("data-close-delay", close.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+const TRIGGER_BEHAVIOUR: [(&str, &str); 2] = [("data-state", "closed"), ("data-castanet-trigger", "hover-card")];
+
+/// shadcn `HoverCardTrigger`: an `<a>` (as Radix), or a `Button` via `apply`.
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    href: Option<String>,
+    target: Option<String>,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// The link target (unsafe schemes become `#`).
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// The `id` of the `Content` to show, for a trigger outside a
+    /// `HoverCard` root (e.g. a link inside a `<p>`, where the root's `<div>`
+    /// can't go). Several triggers may share one card.
+    pub fn target(mut self, id: impl Into<String>) -> Self {
+        self.target = Some(id.into());
+        self
+    }
+
+    fn behaviour(&self) -> Vec<(&'static str, String)> {
+        let mut v: Vec<(&'static str, String)> = Vec::new();
+        for pair in TRIGGER_BEHAVIOUR.iter() {
+            v.push((pair.0, pair.1.to_string()));
+        }
+        if let Some(t) = &self.target {
+            v.push(("data-castanet-hover-card", t.clone()));
+        }
+        v
+    }
+
+    /// `<HoverCardTrigger asChild><Button …/></HoverCardTrigger>`: the button
+    /// (or `Button::href` link) with the trigger behaviour (keeps
+    /// `data-slot="button"`). Builders set on the trigger carry over.
+    pub fn apply(&self, button: Button) -> Button {
+        let mut b = button;
+        for (name, value) in self.behaviour() {
+            b = b.attr(name, value);
+        }
+        for (name, value) in self.attrs.entries() {
+            b = b.attr(name, value);
+        }
+        b
+    }
+
+    /// An unstyled `<a data-slot="hover-card-trigger">`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "hover-card-trigger")];
+        if let Some(url) = &self.href {
+            d.push(("href", url.as_str()));
+        }
+        let behaviour = self.behaviour();
+        for pair in behaviour.iter() {
+            d.push((pair.0, pair.1.as_str()));
+        }
+        element("a", "cn-hover-card-trigger", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `HoverCardContent`: `<div popover>`, `w-64` by default.
+#[derive(Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    side: Side,
+    align: Align,
+    side_offset: i32,
+    align_offset: i32,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content { attrs: Attrs::default(), side: Side::Bottom, align: Align::Center, side_offset: 4, align_offset: 0 }
+    }
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// Preferred side (default bottom); flips when there is no room.
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// Alignment along the trigger (default center, as shadcn).
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Gap to the trigger in px (default 4, as shadcn).
+    pub fn side_offset(mut self, px: i32) -> Self {
+        self.side_offset = px;
+        self
+    }
+
+    /// Shift along the trigger in px (default 0).
+    pub fn align_offset(mut self, px: i32) -> Self {
+        self.align_offset = px;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let so = self.side_offset.to_string();
+        let ao = self.align_offset.to_string();
+        element(
+            "div",
+            "cn-hover-card-content",
+            &[
+                ("popover", "manual"),
+                ("data-slot", "hover-card-content"),
+                ("data-state", "closed"),
+                ("data-side", self.side.as_str()),
+                ("data-align", self.align.as_str()),
+                ("data-side-offset", so.as_str()),
+                ("data-align-offset", ao.as_str()),
+            ],
+            &self.attrs,
+            children,
+        )
+    }
+}

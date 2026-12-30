@@ -1,0 +1,76 @@
+//! Demo page for `castanet::input`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::field::{Description, Error, Field, Label};
+use castanet::input::Input;
+use castanet::layout::Inline;
+use castanet::text;
+
+fn w(html: &str) -> String {
+    format!("<div class=\"demo-w-sm\">{}</div>", html)
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    body.push_str(&section(
+        "Input",
+        &[
+            example("default", &w(&Input::new().kind("email").placeholder("Email").aria("label", "Email").render())),
+            example("disabled", &w(&Input::new().kind("email").placeholder("Email").disabled(true).aria("label", "Email").render())),
+            example("invalid", &w(&Input::new().value("wrong").invalid(true).aria("label", "Invalid").render())),
+            example("read-only", &w(&Input::new().value("Read only").readonly(true).aria("label", "Read only").render())),
+        ]
+        .concat(),
+    ));
+
+    body.push_str(&section(
+        "Types",
+        &[
+            example("password", &w(&Input::new().kind("password").value("secret").aria("label", "Password").render())),
+            example("number", &w(&Input::new().kind("number").value("42").aria("label", "Number").render())),
+            example("date", &w(&Input::new().kind("date").aria("label", "Date").render())),
+            example("file", &w(&Field::new().render(&[
+                Label::new().for_id("i-file").render(&text("Picture")),
+                Input::new().kind("file").id("i-file").render(),
+            ].concat()))),
+        ]
+        .concat(),
+    ));
+
+    let labelled = Field::new().render(
+        &[
+            Label::new().for_id("i-email").render(&text("Email")),
+            Input::new().kind("email").id("i-email").placeholder("Email").render(),
+            Description::new().render(&text("We will never share it.")),
+        ]
+        .concat(),
+    );
+    let invalid = Field::new().invalid(true).render(
+        &[
+            Label::new().for_id("i-user").render(&text("Username")),
+            Input::new().id("i-user").value("a").invalid(true).aria("describedby", "i-user-err").render(),
+            Error::new().id("i-user-err").render(&text("Username must be at least 3 characters.")),
+        ]
+        .concat(),
+    );
+    let with_button = Inline::new().wrap(false).render(
+        &[
+            Input::new().kind("email").placeholder("Email").aria("label", "Email").render(),
+            Button::new().variant(Variant::Outline).submit().render(&text("Subscribe")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Composition",
+        &[
+            example("with label and description", &w(&labelled)),
+            example("with error", &w(&invalid)),
+            example("with button", &w(&with_button)),
+        ]
+        .concat(),
+    ));
+
+    Page::new("Input", "Displays a form input field or a component that looks like an input field.", body)
+}

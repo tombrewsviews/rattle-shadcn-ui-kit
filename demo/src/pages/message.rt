@@ -1,0 +1,119 @@
+//! Demo page for `castanet::message`.
+
+use crate::shell::{example, section, Page};
+use castanet::attachment::{self, Attachment};
+use castanet::bubble::{self, Bubble};
+use castanet::button::{Button, Size, Variant};
+use castanet::icon;
+use castanet::message::{Align, Avatar, Content, Footer, Group, Header, Message};
+use castanet::text;
+
+
+fn avatar(initials: &str) -> String {
+    Avatar::new().render(&format!(
+        "<span style=\"display:flex;width:2rem;height:2rem;align-items:center;justify-content:center;font-size:0.75rem;font-weight:500\">{}</span>",
+        text(initials)
+    ))
+}
+
+fn bubble(variant: bubble::Variant, said: &str) -> String {
+    Bubble::new().variant(variant).render(&bubble::Content::new().render(&text(said)))
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let basic = format!(
+        "<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:1rem\">{}{}</div>",
+        Message::new().id("message-start").render(&format!(
+            "{}{}",
+            avatar("JD"),
+            Content::new().render(&bubble(bubble::Variant::Secondary, "Hi! How is the migration going?"))
+        )),
+        Message::new().align(Align::End).id("message-end").render(&format!(
+            "{}{}",
+            avatar("ME"),
+            Content::new().render(&bubble(bubble::Variant::Default, "Almost done, two tables left."))
+        ))
+    );
+    body.push_str(&section("Align", &example("start and end", &basic)));
+
+    let header_footer = format!(
+        "<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:1.25rem\">{}{}</div>",
+        Message::new().id("message-hf").render(&format!(
+            "{}{}",
+            avatar("JD"),
+            Content::new().render(
+                &[
+                    Header::new().id("message-header").render(&text("Jordan Diaz · 09:41")),
+                    bubble(bubble::Variant::Secondary, "Can you review the pull request before lunch?"),
+                    Footer::new().id("message-footer").render(&text("Seen")),
+                ]
+                .concat()
+            )
+        )),
+        Message::new().align(Align::End).id("message-hf-end").render(&format!(
+            "{}{}",
+            avatar("ME"),
+            Content::new().render(
+                &[
+                    Header::new().render(&text("You · 09:42")),
+                    bubble(bubble::Variant::Default, "On it."),
+                    Footer::new().id("message-footer-end").render(&text("Delivered")),
+                ]
+                .concat()
+            )
+        ))
+    );
+    body.push_str(&section("Header and footer", &example("the avatar lifts above the footer", &header_footer)));
+
+    let actions = Footer::new().render(
+        &[
+            Button::new().variant(Variant::Ghost).size(Size::IconXs).aria("label", "Copy").render(&icon::copy().render()),
+            Button::new().variant(Variant::Ghost).size(Size::IconXs).aria("label", "Retry").render(&icon::rotate_ccw().render()),
+        ]
+        .concat(),
+    );
+    let assistant = Message::new().id("message-ghost").render(
+        &Content::new().render(
+            &[
+                Header::new().id("message-ghost-header").render(&text("Assistant")),
+                Bubble::new().variant(bubble::Variant::Ghost).render(&bubble::Content::new().render(&text(
+                    "Ghost bubbles drop the padding, and so do the header and footer, so the reply lines up with the column like a document. Here are the three steps: export the data, run the migration, and verify the row counts.",
+                ))),
+                actions,
+            ]
+            .concat(),
+        ),
+    );
+    body.push_str(&section("Assistant reply", &example("ghost bubble, header and footer without padding", &format!("<div class=\"demo-w-md\">{}</div>", assistant))));
+
+    let file = Attachment::new().render(&format!(
+        "{}{}",
+        attachment::Media::new().render(&icon::file_text().render()),
+        attachment::Content::new().render(&format!(
+            "{}{}",
+            attachment::Title::new().render(&text("schema-v2.sql")),
+            attachment::Description::new().render(&text("SQL · 12 KB"))
+        ))
+    ));
+    let group = Group::new().id("message-group").render(
+        &[
+            Message::new().render(&format!("{}{}", avatar("JD"), Content::new().render(&bubble(bubble::Variant::Secondary, "Here is the new schema.")))),
+            Message::new().render(&format!("{}{}", avatar("JD"), Content::new().render(&format!("{}{}", file, bubble(bubble::Variant::Secondary, "Let me know what you think."))))),
+            Message::new().align(Align::End).render(&format!(
+                "{}{}",
+                avatar("ME"),
+                Content::new().render(&format!(
+                    "{}{}",
+                    bubble(bubble::Variant::Default, "Looks good."),
+                    bubble(bubble::Variant::Default, "Shipping it after the standup.")
+                ))
+            )),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Group", &example("a group of messages with an attachment", &format!("<div class=\"demo-w-md\">{}</div>", group))));
+
+    Page::new("Message", "A chat message: avatar, content, header and footer, aligned to either side.", body)
+}

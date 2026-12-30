@@ -1,0 +1,53 @@
+//! Unit tests for `castanet::navigation_menu`.
+
+use crate::t::T;
+use castanet::navigation_menu::{trigger_style, Content, Indicator, Item, Link, List, NavigationMenu, Trigger, Viewport};
+
+pub fn run(t: &mut T) {
+    let root = NavigationMenu::new().render("L");
+    t.contains(
+        "root",
+        &root,
+        "<nav class=\"cn-navigation-menu group/navigation-menu\" aria-label=\"Main\" data-slot=\"navigation-menu\" data-viewport=\"true\" data-orientation=\"horizontal\">L<div class=\"cn-navigation-menu-viewport-wrapper\">",
+    );
+    t.contains("root renders the viewport", &root, "data-slot=\"navigation-menu-viewport\" data-state=\"closed\" hidden=\"\"");
+    let no_vp = NavigationMenu::new().viewport(false).render("L");
+    t.contains("viewport false", &no_vp, "data-viewport=\"false\"");
+    t.lacks("viewport false has no viewport", &no_vp, "navigation-menu-viewport");
+    t.contains("aria-label override", &NavigationMenu::new().aria("label", "Docs").render(""), "aria-label=\"Docs\"");
+    t.eq("list", &List::new().render(""), "<ul class=\"cn-navigation-menu-list group\" data-slot=\"navigation-menu-list\" data-orientation=\"horizontal\"></ul>");
+    t.eq("item", &Item::new().value("docs").render(""), "<li class=\"cn-navigation-menu-item\" data-slot=\"navigation-menu-item\" data-value=\"docs\"></li>");
+    let tr = Trigger::new().render("Docs");
+    t.contains("trigger", &tr, "<button class=\"cn-navigation-menu-trigger group\" type=\"button\" data-slot=\"navigation-menu-trigger\" data-state=\"closed\" aria-expanded=\"false\">Docs <svg");
+    t.contains("trigger chevron", &tr, "cn-navigation-menu-trigger-icon");
+    t.contains("trigger disabled", &Trigger::new().disabled(true).render(""), "disabled=\"\" data-disabled=\"\"");
+    t.eq(
+        "content",
+        &Content::new().render("x"),
+        "<div class=\"cn-navigation-menu-content\" data-slot=\"navigation-menu-content\" data-state=\"closed\" hidden=\"\">x</div>",
+    );
+    t.eq("link", &Link::new().href("/d").render("D"), "<a class=\"cn-navigation-menu-link\" data-slot=\"navigation-menu-link\" href=\"/d\">D</a>");
+    t.contains("link active", &Link::new().active(true).render(""), "data-active=\"true\" aria-current=\"page\"");
+    t.contains("link unsafe", &Link::new().href("javascript:x").render(""), "href=\"#\"");
+    t.contains("trigger style", &Link::new().class(trigger_style()).render(""), "class=\"cn-navigation-menu-link cn-navigation-menu-trigger-style\"");
+    t.contains("indicator", &Indicator::new().render(), "data-slot=\"navigation-menu-indicator\" data-state=\"hidden\" aria-hidden=\"true\" hidden=\"\"><div class=\"cn-navigation-menu-indicator-arrow\"></div>");
+    t.contains("viewport class", &Viewport::new().class("x").render(), "class=\"cn-navigation-menu-viewport x\"");
+
+    // docs/components/navigation_menu.md example, verbatim.
+    {
+        use castanet::navigation_menu as nm;
+        use castanet::text;
+        let html = nm::NavigationMenu::new().render(&nm::List::new().render(&[
+            nm::Item::new().value("start").render(&[
+                nm::Trigger::new().render(&text("Getting started")),
+                nm::Content::new().render(&format!("<ul class=\"my-grid\">{}</ul>", [
+                    format!("<li>{}</li>", nm::Link::new().href("/docs").render(&text("Introduction"))),
+                    format!("<li>{}</li>", nm::Link::new().href("/docs/install").render(&text("Installation"))),
+                ].concat())),
+            ].concat()),
+            nm::Item::new().render(&nm::Link::new().href("/docs").active(true).class(nm::trigger_style()).render(&text("Docs"))),
+        ].concat()));
+        t.contains("docs example", &html, "class=\"cn-navigation-menu-link cn-navigation-menu-trigger-style\"");
+        t.contains("docs example viewport", &nm::NavigationMenu::new().viewport(false).render("…"), "data-viewport=\"false\"");
+    }
+}

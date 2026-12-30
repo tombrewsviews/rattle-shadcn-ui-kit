@@ -1,0 +1,274 @@
+//! Carousel: port of shadcn/ui `carousel` (new-york-v4), which wraps Embla.
+//! Port path B/C: the viewport is a native CSS scroll-snap scroller (touch
+//! swipe, trackpad and wheel scrolling come from the browser); hidden
+//! scrollbar. `js/carousel.js` adds the previous/next buttons (disabled at
+//! the ends unless `loop`), ← → keys on the region (as shadcn), mouse drag,
+//! and an API.
+//!
+//! shadcn → Castanet: `Carousel` → `carousel::Carousel`, `CarouselContent`
+//! → `Content`, `CarouselItem` → `Item`, `CarouselPrevious` → `Previous`,
+//! `CarouselNext` → `Next`. `CarouselApi` → `Castanet.carousel(el)` in JS.
+//!
+//! ```ignore
+//! use castanet::{carousel as ca, text};
+//! let c = ca::Carousel::new();
+//! c.render(&[
+//!     c.content().render(&[c.item().render(&text("1")), c.item().render(&text("2"))].concat()),
+//!     c.previous().render(),
+//!     c.next().render(),
+//! ].concat());
+//! ```
+//!
+//! `orientation` is context in shadcn; here `carousel.content()` /
+//! `.item()` / `.previous()` / `.next()` return parts preset with it.
+//! Event (bubbling, on the root): `castanet:value-change` with
+//! `detail.index` and `detail.count` when the selected snap changes.
+
+use crate::button::{Button, Size, Variant};
+use crate::core::{element, esc, Align, Attrs, Orientation};
+use crate::icon;
+
+/// shadcn `Carousel`: `<div role="region" aria-roledescription="carousel">`.
+#[derive(Clone, Debug)]
+pub struct Carousel {
+    attrs: Attrs,
+    orientation: Orientation,
+    align: Align,
+    looping: bool,
+}
+
+impl Default for Carousel {
+    fn default() -> Self {
+        Carousel { attrs: Attrs::default(), orientation: Orientation::Horizontal, align: Align::Start, looping: false }
+    }
+}
+
+impl Carousel {
+    pub fn new() -> Self {
+        Carousel::default()
+    }
+
+    crate::common_builders!();
+
+    /// `horizontal` (default) or `vertical` (Embla `axis`).
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// Where slides snap (Embla `opts.align`): start (default, as Embla's
+    /// shadcn usage), center or end.
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Embla `opts.loop`: next on the last slide goes back to the first (a
+    /// scroll back, not an endless strip); the buttons never disable.
+    pub fn looping(mut self, looping: bool) -> Self {
+        self.looping = looping;
+        self
+    }
+
+    pub fn content(&self) -> Content {
+        Content::new().orientation(self.orientation)
+    }
+
+    pub fn item(&self) -> Item {
+        Item::new().orientation(self.orientation)
+    }
+
+    pub fn previous(&self) -> Previous {
+        Previous::new().orientation(self.orientation)
+    }
+
+    pub fn next(&self) -> Next {
+        Next::new().orientation(self.orientation)
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "region"),
+            ("aria-roledescription", "carousel"),
+            ("data-slot", "carousel"),
+            ("data-orientation", self.orientation.as_str()),
+            ("data-align", self.align.as_str()),
+        ];
+        if self.looping {
+            d.push(("data-loop", ""));
+        }
+        element("div", "cn-carousel", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `CarouselContent`: the scrolling viewport
+/// `<div data-slot="carousel-content">` around the flex track. As in
+/// shadcn, builders apply to the track.
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    orientation: Orientation,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let track = element(
+            "div",
+            "cn-carousel-track",
+            &[("data-orientation", self.orientation.as_str())],
+            &self.attrs,
+            children,
+        );
+        element(
+            "div",
+            "cn-carousel-content",
+            &[("data-slot", "carousel-content"), ("data-orientation", self.orientation.as_str())],
+            &Attrs::default(),
+            &track,
+        )
+    }
+}
+
+/// shadcn `CarouselItem`: `<div role="group" aria-roledescription="slide">`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    orientation: Orientation,
+    basis: Option<(u32, u32)>,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// The slide's share of the viewport, as shadcn's `basis-1/3` etc.:
+    /// `.basis(1, 3)`. Default: the full width (`basis-full`).
+    pub fn basis(mut self, numerator: u32, denominator: u32) -> Self {
+        if denominator > 0 && numerator > 0 && numerator <= denominator {
+            self.basis = Some((numerator, denominator));
+        }
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        // The inline style works without JS; js/carousel.js re-applies `data-basis` through the
+        // CSSOM, so the width survives a CSP that blocks inline style attributes.
+        let basis = match self.basis {
+            Some((n, d)) => format!("{:.4}%", (n as f64) * 100.0 / (d as f64)),
+            None => String::new(),
+        };
+        let style = if basis.is_empty() { String::new() } else { format!("flex-basis: {}", basis) };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "group"),
+            ("aria-roledescription", "slide"),
+            ("data-slot", "carousel-item"),
+            ("data-orientation", self.orientation.as_str()),
+        ];
+        if !style.is_empty() {
+            d.push(("data-basis", basis.as_str()));
+            d.push(("style", style.as_str()));
+        }
+        element("div", "cn-carousel-item", &d, &self.attrs, children)
+    }
+}
+
+fn arrow_button(slot: &str, class: &str, orientation: Orientation, variant: Variant, size: Size, label: &str, attrs: &Attrs, prev: bool) -> String {
+    let mut b = Button::new()
+        .variant(variant)
+        .size(size)
+        .class(class)
+        .attr("data-slot", slot)
+        .attr("data-orientation", orientation.as_str())
+        .attr("data-castanet-carousel", if prev { "prev" } else { "next" })
+        .disabled(true);
+    for (name, value) in attrs.entries() {
+        b = b.attr(name, value);
+    }
+    let arrow = if prev { icon::arrow_left().render() } else { icon::arrow_right().render() };
+    b.render(&format!("{}<span class=\"sr-only\">{}</span>", arrow, esc(label)))
+}
+
+macro_rules! arrow_part {
+    ($name:ident, $slot:expr, $class:expr, $label:expr, $prev:expr, $doc:expr) => {
+        #[doc = $doc]
+        #[derive(Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+            orientation: Orientation,
+            variant: Variant,
+            size: Size,
+            label: String,
+        }
+
+        impl Default for $name {
+            fn default() -> Self {
+                $name {
+                    attrs: Attrs::default(),
+                    orientation: Orientation::Horizontal,
+                    variant: Variant::Outline,
+                    size: Size::Icon,
+                    label: $label.to_string(),
+                }
+            }
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            pub fn orientation(mut self, orientation: Orientation) -> Self {
+                self.orientation = orientation;
+                self
+            }
+
+            /// Button variant (default outline).
+            pub fn variant(mut self, variant: Variant) -> Self {
+                self.variant = variant;
+                self
+            }
+
+            /// Button size (default icon; the carousel CSS makes it `size-8`).
+            pub fn size(mut self, size: Size) -> Self {
+                self.size = size;
+                self
+            }
+
+            /// Screen-reader text (plain text).
+            pub fn label(mut self, label: impl Into<String>) -> Self {
+                self.label = label.into();
+                self
+            }
+
+            /// A `Button` (`data-slot` overridden), disabled until the JS
+            /// knows it can scroll.
+            pub fn render(&self) -> String {
+                arrow_button($slot, $class, self.orientation, self.variant, self.size, &self.label, &self.attrs, $prev)
+            }
+        }
+    };
+}
+
+arrow_part!(Previous, "carousel-previous", "cn-carousel-previous", "Previous slide", true, "shadcn `CarouselPrevious`: an outline icon `Button` with ←.");
+arrow_part!(Next, "carousel-next", "cn-carousel-next", "Next slide", false, "shadcn `CarouselNext`: an outline icon `Button` with →.");

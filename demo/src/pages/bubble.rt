@@ -1,0 +1,100 @@
+//! Demo page for `castanet::bubble`.
+
+use crate::shell::{example, section, Page};
+use castanet::bubble::{Align, Bubble, Content, Group, Reactions, Side, Variant};
+use castanet::text;
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    let variants: String = Variant::ALL
+        .iter()
+        .map(|v| {
+            Bubble::new()
+                .variant(*v)
+                .id(format!("bubble-{}", v.as_str()))
+                .render(&Content::new().render(&text(&format!("A {} bubble.", v.as_str()))))
+        })
+        .collect();
+    body.push_str(&section(
+        "Variants",
+        &example("every variant", &format!("<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:0.75rem\">{}</div>", variants)),
+    ));
+
+    let aligned = [
+        Bubble::new().variant(Variant::Secondary).id("bubble-start").render(&Content::new().render(&text("Aligned to the start (the other person)."))),
+        Bubble::new().align(Align::End).id("bubble-end").render(&Content::new().render(&text("Aligned to the end (you)."))),
+        Bubble::new().align(Align::End).render(&Content::new().render(&text(
+            "A long message wraps at 80% of the column, so a reply never spans the whole width, and very long words like supercalifragilisticexpialidocious break.",
+        ))),
+    ]
+    .concat();
+    body.push_str(&section(
+        "Align",
+        &example("start and end", &format!("<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:0.75rem\">{}</div>", aligned)),
+    ));
+
+    let clickable: String = [Variant::Default, Variant::Secondary, Variant::Muted, Variant::Tinted, Variant::Outline, Variant::Ghost, Variant::Destructive]
+        .iter()
+        .map(|v| {
+            Bubble::new()
+                .variant(*v)
+                .render(&Content::new().button().id(format!("bubble-button-{}", v.as_str())).render(&text(&format!("Clickable {} bubble", v.as_str()))))
+        })
+        .collect();
+    let link = Bubble::new().variant(Variant::Outline).render(&Content::new().href("#bubble-link").id("bubble-link").render(&text("A bubble that is a link")));
+    body.push_str(&section(
+        "Interactive content",
+        &example("button and link bubbles (hover, focus ring)", &format!("<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:0.75rem\">{}{}</div>", clickable, link)),
+    ));
+
+    let mut reactions = String::new();
+    for side in Side::ALL.iter() {
+        for align in Align::ALL.iter() {
+            let id = format!("reactions-{}-{}", side.as_str(), align.as_str());
+            reactions.push_str(&Bubble::new().variant(Variant::Secondary).render(&format!(
+                "{}{}",
+                Content::new().render(&text(&format!("Reactions: side {}, align {}", side.as_str(), align.as_str()))),
+                Reactions::new().side(*side).align(*align).id(id).aria("label", "Reactions: thumbs up, heart").render("👍 ❤️")
+            )));
+        }
+    }
+    let buttons = Bubble::new().align(Align::End).render(&format!(
+        "{}{}",
+        Content::new().render(&text("Reactions holding buttons drop their padding.")),
+        Reactions::new().id("reactions-buttons").render(
+            "<button type=\"button\" aria-label=\"Thumbs up, 3\" style=\"padding:0.125rem 0.375rem;border-radius:9999px\">👍 3</button><button type=\"button\" aria-label=\"Heart, 1\" style=\"padding:0.125rem 0.375rem;border-radius:9999px\">❤️ 1</button>"
+        )
+    ));
+    body.push_str(&section(
+        "Reactions",
+        &example("side and align", &format!("<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:2rem;padding:1rem 0\">{}{}</div>", reactions, buttons)),
+    ));
+
+    let group = format!(
+        "<div class=\"demo-w-md\" style=\"display:flex;flex-direction:column;gap:1rem\">{}{}</div>",
+        Group::new().id("bubble-group").render(
+            &[
+                Bubble::new().variant(Variant::Secondary).render(&Content::new().render(&text("Hey!"))),
+                Bubble::new().variant(Variant::Secondary).render(&Content::new().render(&text("Are we still on for lunch?"))),
+                Bubble::new().variant(Variant::Secondary).render(&Content::new().render(&text("I booked the place on the corner."))),
+            ]
+            .concat()
+        ),
+        Group::new().render(
+            &[
+                Bubble::new().align(Align::End).render(&Content::new().render(&text("Yes, see you at noon."))),
+                Bubble::new().align(Align::End).variant(Variant::Tinted).render(&Content::new().render(&text("Tinted works for a softer look."))),
+            ]
+            .concat()
+        )
+    );
+    body.push_str(&section("Group", &example("consecutive bubbles", &group)));
+
+    let ghost_reply = Bubble::new().variant(Variant::Ghost).render(&Content::new().render(&text(
+        "Ghost bubbles drop the padding, colour and corners: use them for assistant replies that read like a document, spanning the full width of the column.",
+    )));
+    body.push_str(&section("Ghost", &example("full-width ghost reply", &format!("<div class=\"demo-w-md\">{}</div>", ghost_reply))));
+
+    Page::new("Bubble", "A chat bubble with variants, alignment and reactions.", body)
+}

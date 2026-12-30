@@ -1,0 +1,279 @@
+//! Tabs: port of shadcn/ui `tabs` (new-york-v4). Port path C: server-rendered
+//! tabs plus `js/tabs.js` for the WAI-ARIA tabs pattern (roving focus with the
+//! arrow keys, Home/End, automatic or manual activation).
+//!
+//! shadcn → Castanet: `Tabs` → `tabs::Tabs`, `TabsList` → `List` (with
+//! `tabsListVariants` → `ListVariant`), `TabsTrigger` → `Trigger`, `TabsContent`
+//! → `Content`. Triggers and contents are paired by `.value()`.
+//!
+//! The active tab is server-rendered: mark the active trigger and content with
+//! `.active(true)` (no flash before the script runs). Without that, the script
+//! activates `Tabs::default_value` (Radix `defaultValue`), else the first enabled tab.
+//!
+//! ```ignore
+//! use castanet::tabs;
+//! use castanet::text;
+//! tabs::Tabs::new().default_value("account").render(&[
+//!     tabs::List::new().render(&[
+//!         tabs::Trigger::new().value("account").active(true).render(&text("Account")),
+//!         tabs::Trigger::new().value("password").render(&text("Password")),
+//!     ].concat()),
+//!     tabs::Content::new().value("account").active(true).render("…"),
+//!     tabs::Content::new().value("password").render("…"),
+//! ].concat());
+//! ```
+//!
+//! Events (on the `Tabs` root): `castanet:value-change` with `detail.value`.
+//!
+//! **Link tabs** (shadcn's `TabsTrigger asChild` + a router `Link`): when each tab is its own
+//! URL, render the bar as navigation with the same look: `Tabs::nav(true)` (a `<nav>`, give it
+//! an `aria-label`), `List::links(true)` (no `tablist` role) and `Trigger::href(url)` (an `<a>`,
+//! `aria-current="page"` on the active one). Links are ordinary Tab stops; the script leaves them
+//! alone.
+//!
+//! ```ignore
+//! tabs::Tabs::new().nav(true).aria("label", "Views").render(&tabs::List::new().links(true).render(&[
+//!     tabs::Trigger::new().href("/about").active(true).render(&text("About")),
+//!     tabs::Trigger::new().href("/history").render(&text("History")),
+//! ].concat()));
+//! ```
+
+use crate::core::{element, safe_url, Attrs, Orientation};
+
+/// shadcn `Tabs`: `<div data-slot="tabs" data-orientation>`.
+#[derive(Default, Clone, Debug)]
+pub struct Tabs {
+    attrs: Attrs,
+    orientation: Orientation,
+    default_value: Option<String>,
+    manual: bool,
+    nav: bool,
+}
+
+impl Tabs {
+    pub fn new() -> Self {
+        Tabs::default()
+    }
+
+    crate::common_builders!();
+
+    /// `horizontal` (default: the list sits above the content) or `vertical` (beside it).
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// Radix `defaultValue`: the tab the script activates when no part is `.active(true)`.
+    /// The parts are rendered before the root, so this does **not** mark them: until the script
+    /// runs (or if it fails) every panel is `hidden`. Also put `.active(true)` on the matching
+    /// `Trigger` and `Content`.
+    pub fn default_value(mut self, value: impl Into<String>) -> Self {
+        self.default_value = Some(value.into());
+        self
+    }
+
+    /// Radix `activationMode="manual"`: arrow keys only move focus; Enter/Space activate.
+    pub fn manual(mut self, manual: bool) -> Self {
+        self.manual = manual;
+        self
+    }
+
+    /// Link tabs: render the root as `<nav>` (give it `.aria("label", …)`). See the module doc.
+    pub fn nav(mut self, nav: bool) -> Self {
+        self.nav = nav;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "tabs"), ("data-orientation", self.orientation.as_str())];
+        if let Some(v) = &self.default_value {
+            d.push(("data-default-value", v.as_str()));
+        }
+        if self.manual {
+            d.push(("data-activation", "manual"));
+        }
+        element(if self.nav { "nav" } else { "div" }, "cn-tabs group/tabs", &d, &self.attrs, children)
+    }
+}
+
+/// `tabsListVariants` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum ListVariant {
+    #[default]
+    Default,
+    Line,
+}
+
+impl ListVariant {
+    pub const ALL: [ListVariant; 2] = [ListVariant::Default, ListVariant::Line];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ListVariant::Default => "default",
+            ListVariant::Line => "line",
+        }
+    }
+}
+
+/// shadcn `TabsList`: `<div role="tablist">`.
+#[derive(Default, Clone, Debug)]
+pub struct List {
+    attrs: Attrs,
+    variant: ListVariant,
+    orientation: Orientation,
+    links: bool,
+}
+
+impl List {
+    pub fn new() -> Self {
+        List::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: ListVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// `aria-orientation` before the script runs (it copies the root's orientation).
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// Link tabs: a plain list of links, without `role="tablist"` / `aria-orientation`.
+    pub fn links(mut self, links: bool) -> Self {
+        self.links = links;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = Vec::new();
+        if !self.links {
+            d.push(("role", "tablist"));
+            d.push(("aria-orientation", self.orientation.as_str()));
+        }
+        d.push(("data-slot", "tabs-list"));
+        d.push(("data-variant", self.variant.as_str()));
+        element("div", "cn-tabs-list group/tabs-list", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `TabsTrigger`: `<button role="tab">`, or `<a>` with `.href()` (link tabs).
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+    value: String,
+    active: bool,
+    disabled: bool,
+    href: Option<String>,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// Pairs the trigger with the `Content` of the same value (`data-value`).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    /// Server-rendered selected state (`data-state="active"`, `aria-selected="true"`).
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Link tabs: render `<a href>` (unsafe schemes become `#`) with `aria-current="page"` when
+    /// active; disabled drops the `href` and sets `aria-disabled`. See the module doc.
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        if let Some(href) = &self.href {
+            let mut d: Vec<(&str, &str)> = vec![("data-slot", "tabs-trigger"), ("data-state", if self.active { "active" } else { "inactive" })];
+            if !self.value.is_empty() {
+                d.push(("data-value", self.value.as_str()));
+            }
+            if self.disabled {
+                d.push(("aria-disabled", "true"));
+                d.push(("data-disabled", ""));
+            } else {
+                d.push(("href", href.as_str()));
+            }
+            if self.active {
+                d.push(("aria-current", "page"));
+            }
+            return element("a", "cn-tabs-trigger", &d, &self.attrs, children);
+        }
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "button"),
+            ("role", "tab"),
+            ("aria-selected", if self.active { "true" } else { "false" }),
+            ("data-state", if self.active { "active" } else { "inactive" }),
+            ("tabindex", if self.active { "0" } else { "-1" }),
+            ("data-slot", "tabs-trigger"),
+            ("data-value", self.value.as_str()),
+        ];
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        element("button", "cn-tabs-trigger", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `TabsContent`: `<div role="tabpanel">`, `hidden` unless active.
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    value: String,
+    active: bool,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// Pairs the content with the `Trigger` of the same value (`data-value`).
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    /// Server-rendered selected state (shown; otherwise `hidden`).
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "tabpanel"),
+            ("tabindex", "0"),
+            ("data-state", if self.active { "active" } else { "inactive" }),
+            ("data-slot", "tabs-content"),
+            ("data-value", self.value.as_str()),
+        ];
+        if !self.active {
+            d.push(("hidden", ""));
+        }
+        element("div", "cn-tabs-content", &d, &self.attrs, children)
+    }
+}

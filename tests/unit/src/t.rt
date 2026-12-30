@@ -1,0 +1,38 @@
+//! A tiny test harness: the unit tests are plain functions taking `&mut T`.
+
+pub struct T {
+    pub passed: u32,
+    pub failed: u32,
+    pub module: String,
+}
+
+impl T {
+    pub fn new() -> T {
+        T { passed: 0, failed: 0, module: String::new() }
+    }
+
+    /// Records a check; prints only failures.
+    pub fn ok(&mut self, name: &str, cond: bool, detail: &str) {
+        if cond {
+            self.passed += 1;
+        } else {
+            self.failed += 1;
+            println!("FAIL {}: {}\n     {}", self.module, name, detail);
+        }
+    }
+
+    pub fn eq(&mut self, name: &str, got: &str, want: &str) {
+        let detail = format!("got:  {}\n     want: {}", got, want);
+        self.ok(name, got == want, &detail);
+    }
+
+    pub fn contains(&mut self, name: &str, hay: &str, needle: &str) {
+        let detail = format!("{}\n     does not contain: {}", hay, needle);
+        self.ok(name, hay.contains(needle), &detail);
+    }
+
+    pub fn lacks(&mut self, name: &str, hay: &str, needle: &str) {
+        let detail = format!("{}\n     should not contain: {}", hay, needle);
+        self.ok(name, !hay.contains(needle), &detail);
+    }
+}

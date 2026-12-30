@@ -1,0 +1,74 @@
+//! Separator: port of shadcn/ui `separator` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Separator` → `separator::Separator` (`<div data-slot="separator">`).
+//! As Radix: `data-orientation` always; decorative (the default) renders
+//! `role="none"`; `.decorative(false)` renders `role="separator"` plus
+//! `aria-orientation="vertical"` when vertical.
+//!
+//! ```ignore
+//! use castanet::separator::Separator;
+//! use castanet::Orientation;
+//! Separator::new().render();
+//! Separator::new().orientation(Orientation::Vertical).render();
+//! ```
+
+use crate::core::{element, Attrs, Orientation};
+
+/// shadcn `Separator`.
+#[derive(Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+    orientation: Orientation,
+    decorative: bool,
+}
+
+impl Default for Separator {
+    fn default() -> Self {
+        Separator { attrs: Attrs::default(), orientation: Orientation::Horizontal, decorative: true }
+    }
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    /// Shorthand for `.orientation(Orientation::Vertical)`.
+    pub fn vertical(self) -> Self {
+        self.orientation(Orientation::Vertical)
+    }
+
+    /// `true` (default): purely visual, hidden from assistive technology.
+    /// `false`: a semantic `role="separator"`.
+    pub fn decorative(mut self, decorative: bool) -> Self {
+        self.decorative = decorative;
+        self
+    }
+
+    /// Renders `<div ...></div>` (a separator has no children).
+    pub fn render(&self) -> String {
+        render_separator("cn-separator", "separator", self.orientation, self.decorative, &self.attrs)
+    }
+}
+
+/// Renders a Radix separator with another `data-slot` and base class (used by
+/// parts that wrap `Separator` upstream, e.g. `item::Separator`).
+pub fn render_separator(base_class: &str, slot: &str, orientation: Orientation, decorative: bool, attrs: &Attrs) -> String {
+    let mut d: Vec<(&str, &str)> = vec![("data-slot", slot), ("data-orientation", orientation.as_str())];
+    if decorative {
+        d.push(("role", "none"));
+    } else {
+        d.push(("role", "separator"));
+        if orientation == Orientation::Vertical {
+            d.push(("aria-orientation", "vertical"));
+        }
+    }
+    element("div", base_class, &d, attrs, "")
+}

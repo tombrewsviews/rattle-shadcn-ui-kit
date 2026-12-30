@@ -1,0 +1,104 @@
+//! Demo page for `castanet::message_scroller`.
+
+use crate::shell::{example, section, Page};
+use castanet::bubble::{self, Bubble};
+use castanet::button::Button as Btn;
+use castanet::input::Input;
+use castanet::layout::Toolbar;
+use castanet::marker::{self, Marker};
+use castanet::message::{self, Message};
+use castanet::message_scroller::{Button, Content, Direction, Item, MessageScroller, Viewport};
+use castanet::text;
+
+const LINES: [&str; 12] = [
+    "Morning! Did you see the new dashboard?",
+    "Yes, the charts load much faster now.",
+    "The cache layer made the difference.",
+    "Nice. Any issues with the nightly export?",
+    "One timeout on Tuesday, retried fine.",
+    "Let's add an alert for that anyway.",
+    "Agreed. I'll open a ticket.",
+    "Also, can we rename the 'Misc' tab?",
+    "Sure, what about 'Other reports'?",
+    "Perfect.",
+    "Shipping the rename with today's release.",
+    "Thanks! Ping me when it's live.",
+];
+
+fn message(i: usize, said: &str) -> String {
+    let mine = i % 2 == 1;
+    let (align, variant) = if mine {
+        (message::Align::End, bubble::Variant::Default)
+    } else {
+        (message::Align::Start, bubble::Variant::Secondary)
+    };
+    Item::new().render(&Message::new().align(align).render(
+        &message::Content::new().render(&Bubble::new().variant(variant).render(&bubble::Content::new().render(&text(said)))),
+    ))
+}
+
+fn transcript(id: &str, height: &str, with_start: bool) -> String {
+    let mut items = Item::new().render(&Marker::new().variant(marker::Variant::Separator).render(&marker::Content::new().render(&text("Yesterday"))));
+    for (i, line) in LINES.iter().enumerate() {
+        if i == 6 {
+            items.push_str(&Item::new().render(&Marker::new().variant(marker::Variant::Separator).render(&marker::Content::new().render(&text("Today")))));
+        }
+        items.push_str(&message(i, line));
+    }
+    let mut buttons = Button::new().id(format!("{}-end", id)).render();
+    if with_start {
+        buttons.push_str(&Button::new().direction(Direction::Start).id(format!("{}-start", id)).render());
+    }
+    MessageScroller::new().id(id.to_string()).attr("style", format!("height:{}", height)).render(&format!(
+        "{}{}",
+        Viewport::new()
+            .id(format!("{}-viewport", id))
+            .aria("label", "Conversation")
+            .attr("style", "padding:1rem")
+            .render(&Content::new().id(format!("{}-content", id)).render(&items)),
+        buttons
+    ))
+}
+
+fn frame(html: &str) -> String {
+    format!("<div class=\"demo-w-md\" style=\"border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--card)\">{}</div>", html)
+}
+
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    body.push_str(&section(
+        "Transcript",
+        &example(
+            "starts at the newest message; scroll up for the button",
+            &frame(&transcript("scroller-basic", "20rem", false)),
+        ),
+    ));
+
+    body.push_str(&section(
+        "Both directions",
+        &example("scroll-to-start and scroll-to-end buttons", &frame(&transcript("scroller-both", "16rem", true))),
+    ));
+
+    let composer = format!(
+        "<form id=\"chat-composer\" style=\"padding:0.75rem;border-top:1px solid var(--border)\">{}</form>",
+        Toolbar::new().render(
+            &[
+                Input::new().placeholder("Ask about the thread…").aria("label", "Message").class("demo-full").id("chat-input").render(),
+                Btn::new().submit().id("chat-send").render(&text("Send")),
+            ]
+            .concat()
+        )
+    );
+    let chat = transcript("chat", "22rem", false);
+    body.push_str(&section(
+        "Chat",
+        &example(
+            "sending anchors your message at the top; the reply streams below",
+            &frame(&format!("{}{}", chat, composer)),
+        ),
+    ));
+
+    Page::new("Message Scroller", "A chat transcript that sticks to the newest message and offers a jump back to it.", body)
+}

@@ -1,0 +1,87 @@
+/* Drawer: class strings verbatim from shadcn/ui new-york-v4 ui/drawer.tsx, applied to a native modal
+   <dialog>. DrawerOverlay's classes go on ::backdrop. */
+
+.cn-drawer {
+  display: contents;
+}
+
+.cn-drawer-content {
+  @apply fixed z-50 flex h-auto flex-col bg-background;
+  @apply data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-lg data-[vaul-drawer-direction=top]:border-b;
+  @apply data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:rounded-t-lg data-[vaul-drawer-direction=bottom]:border-t;
+  @apply data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=right]:sm:max-w-sm;
+  @apply data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=left]:sm:max-w-sm;
+}
+/* Castanet: undo the user-agent <dialog> box (inset:0, margin:auto, fit-content width, max size,
+   colours). Zero specificity, so the direction rules above set the edges again. Long content
+   scrolls inside. */
+:where(.cn-drawer-content) {
+  inset: auto;
+  margin: 0;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  overflow-y: auto;
+  color: var(--color-foreground);
+}
+/* `flex` above would otherwise override the user agent's `dialog:not([open]) { display: none }`. */
+.cn-drawer-content:not([open]) {
+  display: none;
+}
+
+/* Castanet: vaul's own stylesheet (MIT) slides the drawer in from its edge and fades the overlay,
+   0.5s on its cubic-bezier(0.32, 0.72, 0, 1) curve. Reproduced with data-state so the exit
+   animation plays before the <dialog> closes. */
+.cn-drawer-content,
+.cn-drawer-content::backdrop {
+  animation-duration: 0.5s;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  animation-fill-mode: both;
+}
+.cn-drawer-content[data-state="open"][data-vaul-drawer-direction="bottom"] { animation-name: cn-drawer-from-bottom; }
+.cn-drawer-content[data-state="closed"][data-vaul-drawer-direction="bottom"] { animation-name: cn-drawer-to-bottom; }
+.cn-drawer-content[data-state="open"][data-vaul-drawer-direction="top"] { animation-name: cn-drawer-from-top; }
+.cn-drawer-content[data-state="closed"][data-vaul-drawer-direction="top"] { animation-name: cn-drawer-to-top; }
+.cn-drawer-content[data-state="open"][data-vaul-drawer-direction="left"] { animation-name: cn-drawer-from-left; }
+.cn-drawer-content[data-state="closed"][data-vaul-drawer-direction="left"] { animation-name: cn-drawer-to-left; }
+.cn-drawer-content[data-state="open"][data-vaul-drawer-direction="right"] { animation-name: cn-drawer-from-right; }
+.cn-drawer-content[data-state="closed"][data-vaul-drawer-direction="right"] { animation-name: cn-drawer-to-right; }
+@keyframes cn-drawer-from-bottom { from { transform: translate3d(0, 100%, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes cn-drawer-to-bottom { to { transform: translate3d(0, 100%, 0); } }
+@keyframes cn-drawer-from-top { from { transform: translate3d(0, -100%, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes cn-drawer-to-top { to { transform: translate3d(0, -100%, 0); } }
+@keyframes cn-drawer-from-left { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes cn-drawer-to-left { to { transform: translate3d(-100%, 0, 0); } }
+@keyframes cn-drawer-from-right { from { transform: translate3d(100%, 0, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes cn-drawer-to-right { to { transform: translate3d(100%, 0, 0); } }
+
+/* DrawerOverlay */
+.cn-drawer-content::backdrop {
+  @apply bg-black/50;
+}
+.cn-drawer-content[data-state="open"]::backdrop {
+  animation-name: cn-drawer-fade-in;
+}
+.cn-drawer-content[data-state="closed"]::backdrop {
+  animation-name: cn-drawer-fade-out;
+}
+@keyframes cn-drawer-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cn-drawer-fade-out { to { opacity: 0; } }
+
+/* The handle DrawerContent renders first (no data-slot upstream). */
+.cn-drawer-handle {
+  @apply mx-auto mt-4 hidden h-2 w-[100px] shrink-0 rounded-full bg-muted group-data-[vaul-drawer-direction=bottom]/drawer-content:block;
+}
+
+.cn-drawer-header {
+  @apply flex flex-col gap-0.5 p-4 group-data-[vaul-drawer-direction=bottom]/drawer-content:text-center group-data-[vaul-drawer-direction=top]/drawer-content:text-center md:gap-1.5 md:text-left;
+}
+.cn-drawer-footer {
+  @apply mt-auto flex flex-col gap-2 p-4;
+}
+.cn-drawer-title {
+  @apply font-semibold text-foreground;
+}
+.cn-drawer-description {
+  @apply text-sm text-muted-foreground;
+}

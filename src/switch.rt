@@ -1,0 +1,116 @@
+//! Switch: port of shadcn/ui `switch` (new-york-v4). Port path A: a native
+//! `<input type="checkbox" role="switch">` styled with `appearance: none`.
+//!
+//! shadcn → Castanet: `Switch` (Radix `Switch.Root`, a `<button role="switch">`) →
+//! `switch::Switch`. A native checkbox submits, toggles on a `<label>` click and answers Space
+//! without JS (Radix's Enter toggle is added by `js/switch.js`). `SwitchThumb` has no element:
+//! the input can't hold children, so the thumb is the input's `::before`. It keeps
+//! `data-slot="switch"`, `data-size`, and Radix's `data-state="checked|unchecked"`, which the
+//! script keeps in sync.
+//!
+//! ```ignore
+//! use castanet::switch::{Size, Switch};
+//! Switch::new().id("airplane-mode").name("airplane").checked(true).render();
+//! Switch::new().size(Size::Sm).aria("label", "Notifications").render();
+//! ```
+
+use crate::core::{void_element, Attrs};
+
+/// shadcn `Switch` `size` prop.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    Sm,
+    #[default]
+    Default,
+}
+
+impl Size {
+    pub const ALL: [Size; 2] = [Size::Sm, Size::Default];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Sm => "sm",
+            Size::Default => "default",
+        }
+    }
+}
+
+/// `<input type="checkbox" role="switch" data-slot="switch">`.
+#[derive(Default, Clone, Debug)]
+pub struct Switch {
+    attrs: Attrs,
+    size: Size,
+    checked: bool,
+    disabled: bool,
+    required: bool,
+    invalid: bool,
+}
+
+impl Switch {
+    pub fn new() -> Self {
+        Switch::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.attr("name", name)
+    }
+
+    /// The submitted value (HTML default `on`, as Radix).
+    pub fn value(self, value: impl Into<String>) -> Self {
+        self.attr("value", value)
+    }
+
+    /// Initially on (`checked`, `data-state="checked"`).
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// `aria-invalid="true"` (upstream has no invalid style for the switch; Field's is used).
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let state = if self.checked { "checked" } else { "unchecked" };
+        let mut d: Vec<(&str, &str)> = vec![
+            ("type", "checkbox"),
+            ("role", "switch"),
+            ("data-slot", "switch"),
+            ("data-size", self.size.as_str()),
+            ("data-state", state),
+        ];
+        if self.checked {
+            d.push(("checked", ""));
+        }
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        if self.required {
+            d.push(("required", ""));
+        }
+        if self.invalid {
+            d.push(("aria-invalid", "true"));
+        }
+        void_element("input", "cn-switch peer group/switch", &d, &self.attrs)
+    }
+}

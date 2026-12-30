@@ -1,0 +1,512 @@
+//! Shared plumbing for every Castanet part: escaping, class merging, attribute
+//! lists and the common builders macro.
+//!
+//! Everything here is panic-free: no `unwrap`, no indexing, no slicing.
+
+use std::fmt::Write;
+
+/// Escapes text for an HTML text node or a quoted attribute value:
+/// `&`, `<`, `>`, `"` and `'`.
+pub fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Turns plain text into trusted HTML (escapes it). Use it for every piece
+/// of user or database text you pass as `children` to a `render`.
+pub fn text(s: &str) -> String {
+    esc(s)
+}
+
+/// Joins class names with single spaces, skipping empty entries and exact
+/// duplicates. Unlike shadcn's `cn` there is no tailwind-merge: Castanet's
+/// classes are semantic (`cn-*`), so nothing needs merging.
+pub fn cn(parts: &[&str]) -> String {
+    let mut out = String::new();
+    let mut seen: Vec<&str> = Vec::new();
+    for part in parts {
+        for token in part.split_whitespace() {
+            if seen.contains(&token) {
+                continue;
+            }
+            seen.push(token);
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(token);
+        }
+    }
+    out
+}
+
+/// Returns the URL unchanged if it is safe to put in `href`/`src`, otherwise
+/// `"#"`. Rejects the `javascript:`, `vbscript:` and `data:` schemes (ignoring
+/// case, whitespace and control characters, as browsers do). The result is
+/// still escaped when the attribute is rendered.
+pub fn safe_url(url: &str) -> String {
+    let mut scheme = String::new();
+    for c in url.chars() {
+        if c == ':' {
+            break;
+        }
+        if c.is_whitespace() || c.is_control() {
+            continue;
+        }
+        if c == '/' || c == '?' || c == '#' {
+            // A path, query or fragment comes first: there is no scheme.
+            scheme.clear();
+            break;
+        }
+        scheme.push(c.to_ascii_lowercase());
+    }
+    if url.contains(':') && (scheme == "javascript" || scheme == "vbscript" || scheme == "data") {
+        return "#".to_string();
+    }
+    url.to_string()
+}
+
+/// Like `safe_url`, but also keeps `data:image/...` URLs, which are safe as an image source
+/// (an `<img>` never runs script). Used for `src` attributes.
+pub fn safe_src(url: &str) -> String {
+    let lower: String = url
+        .chars()
+        .filter(|c| !c.is_whitespace() && !c.is_control())
+        .take(11)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if lower.starts_with("data:image/") {
+        return url.to_string();
+    }
+    safe_url(url)
+}
+
+/// True if `name` is a safe attribute name: ASCII letters, digits, `-`, `_`,
+/// `:` and `.`, starting with a letter.
+pub fn valid_attr_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ':' || c == '.')
+}
+
+/// Side of an anchor that floating content (menus, popovers, tooltips) opens on.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Side {
+    Top,
+    Right,
+    #[default]
+    Bottom,
+    Left,
+}
+
+impl Side {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 4] = [Side::Top, Side::Right, Side::Bottom, Side::Left];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Side::Top => "top",
+            Side::Right => "right",
+            Side::Bottom => "bottom",
+            Side::Left => "left",
+        }
+    }
+}
+
+/// Alignment of floating content along its anchor's edge.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+    End,
+}
+
+impl Align {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 3] = [Align::Start, Align::Center, Align::End];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Align::Start => "start",
+            Align::Center => "center",
+            Align::End => "end",
+        }
+    }
+}
+
+/// Horizontal or vertical, as in Radix's `orientation` prop.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Orientation {
+    #[default]
+    Horizontal,
+    Vertical,
+}
+
+impl Orientation {
+    /// Every value, for demos and tests.
+    pub const ALL: [Self; 2] = [Orientation::Horizontal, Orientation::Vertical];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Orientation::Horizontal => "horizontal",
+            Orientation::Vertical => "vertical",
+        }
+    }
+}
+
+/// Attributes whose value is a URL that can navigate or submit (checked with `safe_url`).
+const URL_ATTRS: [&str; 10] = ["href", "xlink:href", "formaction", "action", "data", "poster", "cite", "ping", "background", "codebase"];
+
+/// The attributes a caller adds to a part: an `id`, extra classes and any
+/// other attributes. Values are stored raw and escaped once, in `render`.
+#[derive(Default, Clone, Debug)]
+pub struct Attrs {
+    id: Option<String>,
+    classes: Vec<String>,
+    attrs: Vec<(String, String)>,
+}
+
+impl Attrs {
+    pub fn new() -> Self {
+        Attrs::default()
+    }
+
+    /// Sets the `id`.
+    pub fn set_id(&mut self, id: impl Into<String>) {
+        self.id = Some(id.into());
+    }
+
+    /// The `id`, if one was set.
+    pub fn id(&self) -> Option<&str> {
+        match &self.id {
+            Some(id) => Some(id.as_str()),
+            None => None,
+        }
+    }
+
+    /// Adds one or more classes (space separated).
+    pub fn add_class(&mut self, class: impl Into<String>) {
+        self.classes.push(class.into());
+    }
+
+    /// Sets an attribute, replacing an earlier value of the same name.
+    /// Names are case-insensitive in HTML, so they are stored lower-cased. `id` and `class` are
+    /// routed to `set_id` / `add_class`. Invalid names (see `valid_attr_name`) are ignored. URL
+    /// attributes go through the URL check, so `.attr(..)` can't bypass it: `href`, `xlink:href`,
+    /// `formaction`, `action`, `data`, `poster`, `cite`, `ping`, `background` and `codebase` through
+    /// `safe_url`, `src` and `srcset` through `safe_src`.
+    pub fn set(&mut self, name: impl Into<String>, value: impl Into<String>) {
+        let name: String = name.into().to_ascii_lowercase();
+        let mut value: String = value.into();
+        if URL_ATTRS.contains(&name.as_str()) {
+            value = safe_url(&value);
+        } else if name == "src" || name == "srcset" {
+            value = safe_src(&value);
+        }
+        if name == "id" {
+            self.id = Some(value);
+            return;
+        }
+        if name == "class" {
+            self.classes.push(value);
+            return;
+        }
+        if !valid_attr_name(&name) {
+            return;
+        }
+        for pair in self.attrs.iter_mut() {
+            if pair.0 == name {
+                pair.1 = value;
+                return;
+            }
+        }
+        self.attrs.push((name, value));
+    }
+
+    /// The value of an attribute set by the caller, if any (name compared ignoring case).
+    pub fn get(&self, name: &str) -> Option<&str> {
+        for pair in self.attrs.iter() {
+            if pair.0.eq_ignore_ascii_case(name) {
+                return Some(pair.1.as_str());
+            }
+        }
+        None
+    }
+
+    /// Everything the caller set, as raw `(name, value)` pairs: `id`, `class`
+    /// (joined), then the other attributes. Parts that wrap another part
+    /// (`Trigger::apply(button)`) pass these on with `.attr()`.
+    pub fn entries(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        if let Some(id) = &self.id {
+            out.push(("id".to_string(), id.clone()));
+        }
+        if !self.classes.is_empty() {
+            out.push(("class".to_string(), self.classes.join(" ")));
+        }
+        for pair in self.attrs.iter() {
+            out.push((pair.0.clone(), pair.1.clone()));
+        }
+        out
+    }
+
+    /// Renders ` id=".." class=".." name="value"...` (leading space, escaped).
+    ///
+    /// `base_class` is the part's own classes; the caller's classes follow.
+    /// `defaults` are the part's own attributes (`data-slot`, `role`, ...);
+    /// a caller attribute with the same name replaces the default.
+    pub fn render(&self, base_class: &str, defaults: &[(&str, &str)]) -> String {
+        let mut out = String::new();
+        if let Some(id) = &self.id {
+            let _ = write!(out, " id=\"{}\"", esc(id));
+        }
+        let mut parts: Vec<&str> = Vec::new();
+        parts.push(base_class);
+        for c in self.classes.iter() {
+            parts.push(c.as_str());
+        }
+        let classes = cn(&parts);
+        if !classes.is_empty() {
+            let _ = write!(out, " class=\"{}\"", esc(&classes));
+        }
+        for pair in defaults.iter() {
+            let (name, value) = *pair;
+            if !valid_attr_name(name) || self.get(name).is_some() {
+                continue;
+            }
+            let _ = write!(out, " {}=\"{}\"", name, esc(value));
+        }
+        for pair in self.attrs.iter() {
+            let _ = write!(out, " {}=\"{}\"", pair.0, esc(&pair.1));
+        }
+        out
+    }
+}
+
+/// Renders `<tag ...attrs>children</tag>`. `children` is trusted HTML.
+pub fn element(tag: &str, base_class: &str, defaults: &[(&str, &str)], attrs: &Attrs, children: &str) -> String {
+    let mut out = String::with_capacity(children.len() + 64);
+    out.push('<');
+    out.push_str(tag);
+    out.push_str(&attrs.render(base_class, defaults));
+    out.push('>');
+    out.push_str(children);
+    out.push_str("</");
+    out.push_str(tag);
+    out.push('>');
+    out
+}
+
+/// Renders a void element such as `<input ...attrs>`.
+pub fn void_element(tag: &str, base_class: &str, defaults: &[(&str, &str)], attrs: &Attrs) -> String {
+    let mut out = String::new();
+    out.push('<');
+    out.push_str(tag);
+    out.push_str(&attrs.render(base_class, defaults));
+    out.push('>');
+    out
+}
+
+/// Adds the common builders `.id()`, `.class()`, `.attr()`, `.data()` and
+/// `.aria()` to a part. Use it inside the part's `impl` block; the struct
+/// must have a field `attrs: castanet::Attrs`.
+///
+/// ```ignore
+/// pub struct Header { attrs: Attrs }
+/// impl Header { crate::common_builders!(); /* ... */ }
+/// ```
+///
+/// Apps can use it for their own parts too: `castanet::common_builders!();`.
+#[macro_export]
+macro_rules! common_builders {
+    () => {
+        /// Sets the element's `id` (escaped).
+        pub fn id(mut self, id: impl Into<String>) -> Self {
+            self.attrs.set_id(id);
+            self
+        }
+
+        /// Adds classes after the part's own `cn-*` classes (escaped).
+        pub fn class(mut self, class: impl Into<String>) -> Self {
+            self.attrs.add_class(class);
+            self
+        }
+
+        /// Sets any attribute; replaces the part's default of the same name
+        /// (escaped; invalid names are dropped).
+        pub fn attr(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+            self.attrs.set(name, value);
+            self
+        }
+
+        /// Sets `data-<name>` (escaped).
+        pub fn data(mut self, name: &str, value: impl Into<String>) -> Self {
+            self.attrs.set(format!("data-{}", name), value);
+            self
+        }
+
+        /// Sets `aria-<name>` (escaped).
+        pub fn aria(mut self, name: &str, value: impl Into<String>) -> Self {
+            self.attrs.set(format!("aria-{}", name), value);
+            self
+        }
+    };
+}
+
+/// Internal: the `Trigger` part of the modal components (dialog, alert_dialog, sheet, drawer),
+/// which differ only in `data-slot` and class. The doc comment is the caller's.
+///
+/// ```ignore
+/// crate::modal_trigger! {
+///     /// shadcn `DialogTrigger`.
+///     "dialog-trigger", "cn-dialog-trigger"
+/// }
+/// ```
+#[doc(hidden)]
+#[macro_export]
+macro_rules! modal_trigger {
+    ($(#[$doc:meta])* $slot:literal, $class:literal) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct Trigger {
+            attrs: $crate::core::Attrs,
+            target: Option<String>,
+        }
+
+        impl Trigger {
+            pub fn new() -> Self {
+                Trigger::default()
+            }
+
+            $crate::common_builders!();
+
+            /// The `id` of the `Content` to open. Optional inside the component's root. With a
+            /// target the trigger also carries `commandfor` + `command="show-modal"`, so the
+            /// browser opens the dialog without JS (the script takes over the click when it runs).
+            pub fn target(mut self, id: impl Into<String>) -> Self {
+                self.target = Some(id.into());
+                self
+            }
+
+            fn behaviour(&self) -> Vec<(&'static str, String)> {
+                let target = match &self.target {
+                    Some(t) => t.clone(),
+                    None => String::new(),
+                };
+                let mut v: Vec<(&'static str, String)> = vec![
+                    ("aria-haspopup", "dialog".to_string()),
+                    ("aria-expanded", "false".to_string()),
+                    ("data-state", "closed".to_string()),
+                ];
+                if !target.is_empty() {
+                    v.push(("aria-controls", target.clone()));
+                    v.push(("commandfor", target.clone()));
+                    v.push(("command", "show-modal".to_string()));
+                }
+                v.push(("data-castanet-open", target));
+                v
+            }
+
+            /// shadcn's `<…Trigger asChild><Button …/></…Trigger>`: returns the button with the
+            /// trigger behaviour added (it keeps `data-slot="button"`). Builders set on the
+            /// trigger (`.id()`, `.class()`, ...) carry over to the button.
+            pub fn apply(&self, button: $crate::button::Button) -> $crate::button::Button {
+                let mut b = button;
+                for (name, value) in self.behaviour() {
+                    b = b.attr(name, value);
+                }
+                for (name, value) in self.attrs.entries() {
+                    b = b.attr(name, value);
+                }
+                b
+            }
+
+            /// An unstyled `<button>` with the part's own `data-slot`.
+            pub fn render(&self, children: &str) -> String {
+                let behaviour = self.behaviour();
+                let mut d: Vec<(&str, &str)> = vec![("type", "button"), ("data-slot", $slot)];
+                for pair in behaviour.iter() {
+                    d.push((pair.0, pair.1.as_str()));
+                }
+                $crate::core::element("button", $class, &d, &self.attrs, children)
+            }
+        }
+    };
+}
+
+/// Internal: the `Close` part of the modal components (dialog, sheet, drawer): closes the
+/// enclosing `<dialog>`. Differs only in `data-slot` and class.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! modal_close {
+    ($(#[$doc:meta])* $slot:literal, $class:literal) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct Close {
+            attrs: $crate::core::Attrs,
+            target: Option<String>,
+        }
+
+        impl Close {
+            pub fn new() -> Self {
+                Close::default()
+            }
+
+            $crate::common_builders!();
+
+            /// The `id` of the `Content` it closes: adds `commandfor` + `command="close"`, so the
+            /// browser closes it without JS too (the script takes over the click when it runs).
+            pub fn target(mut self, id: impl Into<String>) -> Self {
+                self.target = Some(id.into());
+                self
+            }
+
+            fn behaviour(&self) -> Vec<(&'static str, String)> {
+                let mut v: Vec<(&'static str, String)> = vec![("data-castanet-close", String::new())];
+                if let Some(t) = &self.target {
+                    if !t.is_empty() {
+                        v.push(("commandfor", t.clone()));
+                        v.push(("command", "close".to_string()));
+                    }
+                }
+                v
+            }
+
+            /// `<…Close asChild><Button …/></…Close>`. Builders set on the close part carry over
+            /// to the button.
+            pub fn apply(&self, button: $crate::button::Button) -> $crate::button::Button {
+                let mut b = button;
+                for (name, value) in self.behaviour() {
+                    b = b.attr(name, value);
+                }
+                for (name, value) in self.attrs.entries() {
+                    b = b.attr(name, value);
+                }
+                b
+            }
+
+            /// An unstyled `<button>` with the part's own `data-slot`.
+            pub fn render(&self, children: &str) -> String {
+                let behaviour = self.behaviour();
+                let mut d: Vec<(&str, &str)> = vec![("type", "button"), ("data-slot", $slot)];
+                for pair in behaviour.iter() {
+                    d.push((pair.0, pair.1.as_str()));
+                }
+                $crate::core::element("button", $class, &d, &self.attrs, children)
+            }
+        }
+    };
+}

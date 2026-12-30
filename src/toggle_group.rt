@@ -1,0 +1,241 @@
+//! Toggle Group: port of shadcn/ui `toggle-group` (new-york-v4). Port path
+//! C (small): `<div role="group">` of `<button>`s styled with the toggle
+//! variants; `js/toggle_group.js` handles single/multiple selection and
+//! roving focus (arrow keys, Home, End, looping) as Radix ToggleGroup does.
+//!
+//! shadcn → Castanet: `ToggleGroup` → `toggle_group::ToggleGroup`,
+//! `ToggleGroupItem` → `Item`. shadcn passes `variant`, `size` and `spacing`
+//! to the items through React context; here `group.item()` returns an
+//! `Item` preset with the group's settings (or set them on `Item::new()`).
+//!
+//! ```ignore
+//! use castanet::toggle::Variant;
+//! use castanet::toggle_group::{Kind, ToggleGroup};
+//! let g = ToggleGroup::new().kind(Kind::Multiple).variant(Variant::Outline).name("format");
+//! g.render(&[
+//!     g.item().value("bold").aria("label", "Toggle bold").render(&bold_icon),
+//!     g.item().value("italic").pressed(true).aria("label", "Toggle italic").render(&italic_icon),
+//! ].concat());
+//! ```
+//!
+//! Markup (Radix): type `single` items are `role="radio"` + `aria-checked`,
+//! type `multiple` items carry `aria-pressed`; every item has
+//! `data-state="on|off"`. Event (bubbling, on the root):
+//! `castanet:value-change` with `detail.value` (a string for single, an
+//! array for multiple).
+
+use crate::core::{element, Attrs, Orientation};
+use crate::toggle::{hidden_input, Size, Variant};
+
+/// Radix ToggleGroup `type`.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    #[default]
+    Single,
+    Multiple,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 2] = [Kind::Single, Kind::Multiple];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Single => "single",
+            Kind::Multiple => "multiple",
+        }
+    }
+}
+
+/// shadcn `ToggleGroup`: `<div role="group" data-slot="toggle-group">`.
+#[derive(Default, Clone, Debug)]
+pub struct ToggleGroup {
+    attrs: Attrs,
+    kind: Kind,
+    variant: Variant,
+    size: Size,
+    spacing: u32,
+    orientation: Option<Orientation>,
+    disabled: bool,
+    name: Option<String>,
+}
+
+impl ToggleGroup {
+    pub fn new() -> Self {
+        ToggleGroup::default()
+    }
+
+    crate::common_builders!();
+
+    /// `single` (default) or `multiple` (Radix `type`).
+    pub fn kind(mut self, kind: Kind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Gap between items in Tailwind spacing units (0.25rem each; default
+    /// 0 = joined items). shadcn `spacing`.
+    pub fn spacing(mut self, spacing: u32) -> Self {
+        self.spacing = spacing;
+        self
+    }
+
+    /// Arrow keys that move focus: ←→ for horizontal, ↑↓ for vertical
+    /// (default: both, as Radix without `orientation`). Does not change the
+    /// layout.
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = Some(orientation);
+        self
+    }
+
+    /// Disables every item.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Castanet extra: items made with `.item()` post `name=<value>` with the
+    /// enclosing form while pressed.
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// An `Item` preset with this group's type, variant, size, spacing,
+    /// disabled state and form name (shadcn's context).
+    pub fn item(&self) -> Item {
+        Item {
+            attrs: Attrs::default(),
+            kind: self.kind,
+            variant: self.variant,
+            size: self.size,
+            spacing: self.spacing,
+            pressed: false,
+            disabled: self.disabled,
+            value: String::new(),
+            name: self.name.clone(),
+        }
+    }
+
+    /// `children` are the rendered items.
+    pub fn render(&self, children: &str) -> String {
+        let spacing = self.spacing.to_string();
+        let style = format!("--gap: {}", self.spacing);
+        let mut d: Vec<(&str, &str)> = vec![
+            ("role", "group"),
+            ("data-slot", "toggle-group"),
+            ("data-type", self.kind.as_str()),
+            ("data-variant", self.variant.as_str()),
+            ("data-size", self.size.as_str()),
+            ("data-spacing", spacing.as_str()),
+            ("style", style.as_str()),
+        ];
+        if let Some(o) = self.orientation {
+            d.push(("data-orientation", o.as_str()));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+        }
+        element("div", "cn-toggle-group group/toggle-group", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `ToggleGroupItem`: `<button data-slot="toggle-group-item">`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    kind: Kind,
+    variant: Variant,
+    size: Size,
+    spacing: u32,
+    pressed: bool,
+    disabled: bool,
+    value: String,
+    name: Option<String>,
+}
+
+impl Item {
+    /// A standalone item (defaults: single, default variant and size,
+    /// spacing 0). Prefer `group.item()`.
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn kind(mut self, kind: Kind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn spacing(mut self, spacing: u32) -> Self {
+        self.spacing = spacing;
+        self
+    }
+
+    /// The item's value (Radix `value`), rendered as `data-value` and posted
+    /// with the group's `.name()`.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
+    /// Initially on (the group's `defaultValue` contains this item).
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = pressed;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `children` is trusted HTML.
+    pub fn render(&self, children: &str) -> String {
+        let spacing = self.spacing.to_string();
+        let on = if self.pressed { "true" } else { "false" };
+        let mut d: Vec<(&str, &str)> = vec![("type", "button")];
+        match self.kind {
+            Kind::Single => {
+                d.push(("role", "radio"));
+                d.push(("aria-checked", on));
+            }
+            Kind::Multiple => d.push(("aria-pressed", on)),
+        }
+        d.push(("data-slot", "toggle-group-item"));
+        d.push(("data-variant", self.variant.as_str()));
+        d.push(("data-size", self.size.as_str()));
+        d.push(("data-spacing", spacing.as_str()));
+        d.push(("data-state", if self.pressed { "on" } else { "off" }));
+        d.push(("data-value", self.value.as_str()));
+        if self.disabled {
+            d.push(("disabled", ""));
+            d.push(("data-disabled", ""));
+        }
+        let mut inner = String::from(children);
+        if let Some(name) = &self.name {
+            inner.push_str(&hidden_input(name, &self.value, self.pressed && !self.disabled));
+        }
+        element("button", "cn-toggle-group-item", &d, &self.attrs, &inner)
+    }
+}

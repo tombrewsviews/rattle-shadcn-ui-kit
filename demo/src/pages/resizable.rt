@@ -1,0 +1,107 @@
+//! Demo page for `castanet::resizable`.
+
+use crate::shell::{example, section, Page};
+use castanet::resizable::{Handle, Panel, PanelGroup};
+use castanet::{text, Orientation};
+
+// shadcn's demo classes as inline styles.
+const FRAME: &str = "max-width: 28rem; min-width: 450px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden";
+fn cell(label: &str, height: &str) -> String {
+    format!(
+        "<div style=\"display: flex; height: {}; align-items: center; justify-content: center; padding: 1.5rem\"><span style=\"font-weight: 600\">{}</span></div>",
+        height,
+        text(label)
+    )
+}
+fn fill(label: &str) -> String {
+    format!(
+        "<div style=\"display: flex; height: 100%; align-items: center; justify-content: center; padding: 1.5rem\"><span style=\"font-weight: 600\">{}</span></div>",
+        text(label)
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn resizable-demo: One | (Two / Three).
+    let inner = PanelGroup::new().orientation(Orientation::Vertical).id("rz-demo-inner");
+    let demo = PanelGroup::new().id("rz-demo").attr("style", FRAME).render(
+        &[
+            Panel::new().id("rz-demo-one").default_size(50.0).render(&cell("One", "200px")),
+            Handle::new().id("rz-demo-handle").render(),
+            Panel::new().default_size(50.0).render(
+                &inner.render(
+                    &[
+                        Panel::new().id("rz-demo-two").default_size(25.0).render(&fill("Two")),
+                        inner.handle().id("rz-demo-inner-handle").render(),
+                        Panel::new().default_size(75.0).render(&fill("Three")),
+                    ]
+                    .concat(),
+                ),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Demo", &example("nested groups", &demo)));
+
+    // shadcn resizable-vertical.
+    let v = PanelGroup::new().orientation(Orientation::Vertical).id("rz-vertical").attr("style", &format!("{}; min-height: 200px; height: 200px", FRAME));
+    let vertical = v.render(
+        &[
+            Panel::new().id("rz-vertical-header").default_size(25.0).render(&fill("Header")),
+            v.handle().id("rz-vertical-handle").render(),
+            Panel::new().default_size(75.0).render(&fill("Content")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Vertical", &example("vertical", &vertical)));
+
+    // shadcn resizable-handle: withHandle.
+    let with_handle = PanelGroup::new().id("rz-handle").attr("style", &format!("{}; min-height: 200px; height: 200px", FRAME)).render(
+        &[
+            Panel::new().id("rz-handle-sidebar").default_size(25.0).render(&fill("Sidebar")),
+            Handle::new().id("rz-handle-grip").with_handle(true).label("Resize sidebar").render(),
+            Panel::new().default_size(75.0).render(&fill("Content")),
+        ]
+        .concat(),
+    );
+    let vh = PanelGroup::new().orientation(Orientation::Vertical).id("rz-handle-v");
+    let with_handle_v = vh.clone().attr("style", &format!("{}; height: 200px", FRAME)).render(
+        &[
+            Panel::new().default_size(50.0).render(&fill("Top")),
+            vh.handle().with_handle(true).render(),
+            Panel::new().default_size(50.0).render(&fill("Bottom")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Handle",
+        &[example("with handle", &with_handle), example("with handle vertical", &with_handle_v)].concat(),
+    ));
+
+    // Limits: min/max sizes, a collapsible panel, three panels, a disabled handle.
+    let limits = PanelGroup::new().id("rz-limits").attr("style", &format!("{}; max-width: 40rem; height: 160px", FRAME)).render(
+        &[
+            Panel::new().id("rz-limits-nav").default_size(30.0).min_size(15.0).max_size(40.0).collapsible(true).collapsed_size(5.0).render(&fill("Nav (15-40%, collapsible)")),
+            Handle::new().id("rz-limits-handle-1").with_handle(true).label("Resize navigation").render(),
+            Panel::new().id("rz-limits-main").min_size(30.0).render(&fill("Main")),
+            Handle::new().id("rz-limits-handle-2").render(),
+            Panel::new().id("rz-limits-aside").default_size(25.0).min_size(10.0).render(&fill("Aside")),
+        ]
+        .concat(),
+    );
+    let fixed = PanelGroup::new().id("rz-disabled").attr("style", &format!("{}; height: 120px", FRAME)).render(
+        &[
+            Panel::new().default_size(40.0).render(&fill("Fixed")),
+            Handle::new().id("rz-disabled-handle").disabled(true).render(),
+            Panel::new().default_size(60.0).render(&fill("Layout")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Limits",
+        &[example("min max collapsible", &limits), example("disabled handle", &fixed)].concat(),
+    ));
+
+    Page::new("Resizable", "Accessible resizable panel groups and layouts with keyboard support.", body)
+}

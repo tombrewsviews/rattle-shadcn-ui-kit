@@ -1,0 +1,55 @@
+//! Unit tests for `castanet::alert_dialog`.
+
+use crate::t::T;
+use castanet::alert_dialog::{Action, AlertDialog, Cancel, Content, Description, Footer, Header, Media, Size, Title, Trigger};
+use castanet::button::{self, Button};
+
+pub fn run(t: &mut T) {
+    t.eq("root", &AlertDialog::new().render("x"), "<div class=\"cn-alert-dialog\" data-slot=\"alert-dialog\" data-castanet-root=\"\">x</div>");
+    let trig = Trigger::new().target("ad1").apply(Button::new()).render("Open");
+    t.contains("trigger keeps the button slot", &trig, "data-slot=\"button\"");
+    t.contains("trigger aria", &trig, "aria-haspopup=\"dialog\" aria-expanded=\"false\" data-state=\"closed\" aria-controls=\"ad1\" commandfor=\"ad1\" command=\"show-modal\" data-castanet-open=\"ad1\"");
+    t.contains("plain trigger", &Trigger::new().render("x"), "<button class=\"cn-alert-dialog-trigger\" type=\"button\" data-slot=\"alert-dialog-trigger\"");
+    t.contains("plain trigger opens in its root", &Trigger::new().render("x"), "data-castanet-open=\"\"");
+    let kept = Trigger::new().id("t1").class("extra").apply(Button::new()).render("x");
+    t.contains("trigger apply keeps id", &kept, "id=\"t1\"");
+    t.contains("trigger apply keeps class", &kept, "class=\"cn-button extra\"");
+
+    let c = Content::new().id("ad1").render("body");
+    t.eq(
+        "content",
+        &c,
+        "<dialog id=\"ad1\" class=\"cn-alert-dialog-content group/alert-dialog-content\" role=\"alertdialog\" data-slot=\"alert-dialog-content\" data-size=\"default\" data-state=\"closed\" data-castanet-modal=\"\" data-castanet-outside-close=\"false\">body</dialog>",
+    );
+    t.contains("content size sm", &Content::new().size(Size::Sm).render(""), "data-size=\"sm\"");
+    t.eq("size values", &Size::ALL.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(","), "default,sm");
+    t.lacks("no X button", &c, "<button");
+
+    t.contains("header", &Header::new().render(""), "<div class=\"cn-alert-dialog-header\" data-slot=\"alert-dialog-header\">");
+    t.contains("footer", &Footer::new().render(""), "<div class=\"cn-alert-dialog-footer\" data-slot=\"alert-dialog-footer\">");
+    t.contains("media", &Media::new().render(""), "<div class=\"cn-alert-dialog-media\" data-slot=\"alert-dialog-media\">");
+    t.eq("title is h2", &Title::new().render("T"), "<h2 class=\"cn-alert-dialog-title\" data-slot=\"alert-dialog-title\">T</h2>");
+    t.eq("description is p", &Description::new().render("D"), "<p class=\"cn-alert-dialog-description\" data-slot=\"alert-dialog-description\">D</p>");
+
+    let a = Action::new().render("Continue");
+    t.contains("action is a default button", &a, "<button class=\"cn-button\" data-variant=\"default\" data-size=\"default\" type=\"button\" data-slot=\"alert-dialog-action\"");
+    t.contains("action closes", &a, "data-castanet-close=\"\"");
+    let d = Action::new().variant(button::Variant::Destructive).size(button::Size::Sm).render("Delete");
+    t.contains("action variant", &d, "data-variant=\"destructive\"");
+    t.contains("action size", &d, "data-size=\"sm\"");
+    let s = Action::new().submit().attr("name", "answer").render("Archive");
+    t.contains("submit action", &s, "type=\"submit\"");
+    t.lacks("submit action lets the form close it", &s, "data-castanet-close");
+    t.contains("submit action keeps attrs", &s, "name=\"answer\"");
+    let l = Action::new().href("javascript:alert(1)").render("Go");
+    t.contains("link action is <a>", &l, "<a class=\"cn-button\" data-variant=\"default\" data-size=\"default\" href=\"#\" data-slot=\"alert-dialog-action\"");
+    t.contains("link action url is made safe", &l, "href=\"#\"");
+    t.lacks("link action does not intercept", &l, "data-castanet-close");
+    t.contains("disabled action", &Action::new().disabled(true).render("x"), " disabled=\"\"");
+    t.contains("action escapes attrs", &Action::new().attr("title", "<&>").render(""), "title=\"&lt;&amp;&gt;\"");
+
+    let cancel = Cancel::new().render("Cancel");
+    t.contains("cancel is outline", &cancel, "data-variant=\"outline\" data-size=\"default\" type=\"button\" data-slot=\"alert-dialog-cancel\"");
+    t.contains("cancel closes", &cancel, "data-castanet-close=\"\"");
+    t.contains("cancel variant/size", &Cancel::new().variant(button::Variant::Ghost).size(button::Size::Lg).render(""), "data-variant=\"ghost\" data-size=\"lg\"");
+}

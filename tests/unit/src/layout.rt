@@ -1,0 +1,22 @@
+//! Unit tests for `castanet::layout`.
+
+use crate::t::T;
+use castanet::layout::{Align, Gap, Inline, Justify, Size, Stack, Toolbar};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "stack",
+        &Stack::new().render("x"),
+        "<div class=\"cn-stack\" data-slot=\"stack\" data-gap=\"4\" data-align=\"stretch\">x</div>",
+    );
+    t.eq(
+        "inline",
+        &Inline::new().gap(Gap::Xs).align(Align::Baseline).justify(Justify::Between).wrap(false).render(""),
+        "<div class=\"cn-inline\" data-slot=\"inline\" data-gap=\"1\" data-align=\"baseline\" data-justify=\"between\" data-wrap=\"false\"></div>",
+    );
+    t.eq(
+        "toolbar",
+        &Toolbar::new().size(Size::Sm).render(""),
+        "<div class=\"cn-toolbar\" data-slot=\"toolbar\" data-gap=\"3\" data-justify=\"start\" data-size=\"sm\"></div>",
+    );
+}

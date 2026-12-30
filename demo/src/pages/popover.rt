@@ -1,0 +1,136 @@
+//! Demo page for `castanet::popover`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size as ButtonSize, Variant};
+use castanet::checkbox::Checkbox;
+use castanet::input::Input;
+use castanet::label::Label;
+use castanet::layout::{Inline, Toolbar};
+use castanet::popover::{Anchor, Content, Description, Header, Popover, Title, Trigger};
+use castanet::{icon, text, Align, Side};
+
+fn dimension(id: &str, label: &str, value: &str) -> String {
+    format!(
+        "<div style=\"display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:1rem\">{}{}</div>",
+        Label::new().for_id(id).render(&text(label)),
+        Input::new().id(id).value(value).attr("style", "grid-column:span 2;height:2rem").render()
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn popover-demo.
+    let demo = Popover::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Outline).id("open-popover")).render(&text("Open popover")),
+            Content::new().id("popover-demo").attr("style", "width:20rem").render(&format!(
+                "<div style=\"display:grid;gap:1rem\">{}<div style=\"display:grid;gap:0.5rem\">{}{}{}{}</div></div>",
+                Header::new().render(
+                    &[Title::new().render(&text("Dimensions")), Description::new().render(&text("Set the dimensions for the layer."))].concat()
+                ),
+                dimension("width", "Width", "100%"),
+                dimension("maxWidth", "Max. width", "300px"),
+                dimension("height", "Height", "25px"),
+                dimension("maxHeight", "Max. height", "none"),
+            )),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Popover", &example("dimensions form", &demo)));
+
+    // Every side and alignment.
+    let mut sides = String::new();
+    for side in [Side::Top, Side::Right, Side::Bottom, Side::Left].iter() {
+        sides.push_str(&Popover::new().render(
+            &[
+                Trigger::new().apply(Button::new().variant(Variant::Outline).id(format!("open-side-{}", side.as_str()))).render(&text(side.as_str())),
+                Content::new().id(format!("popover-side-{}", side.as_str())).side(*side).render(&text(&format!("Opens on the {} side.", side.as_str()))),
+            ]
+            .concat(),
+        ));
+    }
+    let mut aligns = String::new();
+    for align in [Align::Start, Align::Center, Align::End].iter() {
+        aligns.push_str(&Popover::new().render(
+            &[
+                Trigger::new().apply(Button::new().variant(Variant::Outline).id(format!("open-align-{}", align.as_str()))).render(&text(&format!("align {}", align.as_str()))),
+                Content::new().id(format!("popover-align-{}", align.as_str())).align(*align).attr("style", "width:12rem").render(&text(&format!("Aligned to the trigger's {}.", align.as_str()))),
+            ]
+            .concat(),
+        ));
+    }
+    let offset = Popover::new().render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Outline).id("open-offset")).render(&text("side_offset 16")),
+            Content::new().id("popover-offset").side_offset(16).align_offset(8).align(Align::Start).render(&text("16px from the trigger, shifted 8px.")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Placement",
+        &[
+            example("side", &Inline::new().render(&sides)),
+            example("align, offsets", &Inline::new().render(&[aligns, offset].concat())),
+        ]
+        .concat(),
+    ));
+
+    // Anchor: positioned against another element than the trigger.
+    let anchored = Popover::new().render(&Inline::new().render(
+        &[
+            Anchor::new().id("anchor-box").attr("style", "display:inline-flex").render(&Input::new().id("anchor-input").placeholder("Search people…").attr("style", "width:16rem").render()),
+            Trigger::new()
+                .apply(Button::new().variant(Variant::Outline).size(ButtonSize::Icon).id("open-anchor").aria("label", "Search options"))
+                .render(&icon::search().render()),
+            Content::new().id("popover-anchor").align(Align::Start).render(
+                &Header::new().render(
+                    &[
+                        Title::new().render(&text("Search options")),
+                        Description::new().render(&text("Opened by the button, positioned against the input (PopoverAnchor).")),
+                    ]
+                    .concat(),
+                ),
+            ),
+        ]
+        .concat(),
+    ));
+    body.push_str(&section("Anchor", &example("popover anchor", &anchored)));
+
+    // Composition: a filter toolbar above a list.
+    let statuses = ["Backlog", "Todo", "In Progress", "Done", "Canceled"];
+    let mut checks = String::new();
+    for (i, s) in statuses.iter().enumerate() {
+        let id = format!("filter-{}", i + 1);
+        checks.push_str(&format!(
+            "<label for=\"{}\" style=\"display:flex;align-items:center;gap:0.5rem;font-size:0.875rem;padding:0.25rem 0\">{}{}</label>",
+            id,
+            Checkbox::new().id(&id).checked(i == 1 || i == 2).render(),
+            text(s)
+        ));
+    }
+    let filter = Popover::new().render(
+        &[
+            Trigger::new()
+                .apply(Button::new().variant(Variant::Outline).id("open-filter").attr("style", "border-style:dashed"))
+                .render(&format!("{}{}", icon::plus().render(), text("Status"))),
+            Content::new().id("popover-filter").align(Align::Start).attr("style", "width:13rem;padding:0.5rem 0.75rem").render(&format!(
+                "<div role=\"group\" aria-label=\"Status\">{}</div><div style=\"border-top:1px solid var(--border);margin-top:0.5rem;padding-top:0.5rem\">{}</div>",
+                checks,
+                Button::new().variant(Variant::Ghost).size(ButtonSize::Sm).attr("style", "width:100%").render(&text("Clear filters"))
+            )),
+        ]
+        .concat(),
+    );
+    let toolbar = Toolbar::new().render(
+        &[
+            Input::new().id("filter-tasks").placeholder("Filter tasks…").attr("style", "width:16rem").render(),
+            filter,
+            Button::new().variant(Variant::Ghost).render(&text("Reset")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("In a page", &example("filter toolbar", &toolbar)));
+
+    Page::new("Popover", "Displays rich content in a portal, triggered by a button.", body)
+}

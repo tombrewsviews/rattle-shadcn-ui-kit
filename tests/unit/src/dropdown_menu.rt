@@ -1,0 +1,47 @@
+//! Unit tests for `castanet::dropdown_menu`.
+
+use crate::t::T;
+use castanet::button::Button;
+use castanet::dropdown_menu::{
+    CheckboxItem, Content, DropdownMenu, Group, Item, ItemVariant, Label, RadioGroup, RadioItem, Separator, Shortcut, Sub,
+    SubContent, SubTrigger, Trigger,
+};
+use castanet::{Align, Side};
+
+pub fn run(t: &mut T) {
+    t.contains("root", &DropdownMenu::new().render(""), "data-slot=\"dropdown-menu\"");
+    let trig = Trigger::new().apply(Button::new()).render("Open");
+    t.contains("trigger apply keeps id", &Trigger::new().id("m9").apply(Button::new()).render("Open"), "id=\"m9\"");
+    t.contains("trigger", &trig, "aria-haspopup=\"menu\" aria-expanded=\"false\" data-state=\"closed\" data-castanet-trigger=\"dropdown-menu\"");
+    let c = Content::new().side(Side::Top).align(Align::End).side_offset(8).align_offset(-2).render("");
+    t.contains(
+        "content",
+        &c,
+        "popover=\"auto\" role=\"menu\" aria-orientation=\"vertical\" tabindex=\"-1\" data-slot=\"dropdown-menu-content\" data-state=\"closed\" data-side=\"top\" data-align=\"end\" data-side-offset=\"8\" data-align-offset=\"-2\"",
+    );
+    t.contains("content defaults", &Content::new().render(""), "data-side=\"bottom\" data-align=\"center\" data-side-offset=\"4\" data-align-offset=\"0\"");
+    t.contains("group", &Group::new().render(""), "role=\"group\" data-slot=\"dropdown-menu-group\"");
+    t.contains("label inset", &Label::new().inset(true).render(""), "data-inset=\"true\"");
+    let item = Item::new().variant(ItemVariant::Destructive).inset(true).disabled(true).render("x");
+    t.contains("item", &item, "role=\"menuitem\" tabindex=\"-1\" data-slot=\"dropdown-menu-item\" data-variant=\"destructive\" data-inset=\"true\" data-disabled=\"\" aria-disabled=\"true\"");
+    t.contains("item href", &Item::new().href("/p").render("x"), "<a class=\"cn-dropdown-menu-item\"");
+    t.contains("item submit", &Item::new().submit().render("x"), "type=\"submit\"");
+    let ib = Item::new().button().attr("commandfor", "d1").render("x");
+    t.contains("item button", &ib, "<button class=\"cn-dropdown-menu-item\" role=\"menuitem\" tabindex=\"-1\" data-slot=\"dropdown-menu-item\" data-variant=\"default\" type=\"button\" commandfor=\"d1\">x</button>");
+    t.contains("item button disabled", &Item::new().button().disabled(true).render("x"), "type=\"button\" disabled=\"\"");
+    let cb = CheckboxItem::new().checked(true).render("x");
+    t.contains("checkbox item", &cb, "role=\"menuitemcheckbox\" tabindex=\"-1\" aria-checked=\"true\" data-state=\"checked\"");
+    t.contains("checkbox indicator", &cb, "data-slot=\"dropdown-menu-item-indicator\"><svg");
+    t.contains("radio group", &RadioGroup::new().render(""), "data-slot=\"dropdown-menu-radio-group\"");
+    let r = RadioItem::new().value("a&b").render("x");
+    t.contains("radio item", &r, "role=\"menuitemradio\" tabindex=\"-1\" aria-checked=\"false\" data-state=\"unchecked\"");
+    t.contains("radio value escaped", &r, "data-value=\"a&amp;b\"");
+    t.contains("radio indicator sized", &r, "cn-icon-size-custom");
+    t.contains("separator", &Separator::new().render(), "role=\"separator\"");
+    t.contains("shortcut", &Shortcut::new().render("⌘K"), "<span class=\"cn-dropdown-menu-shortcut\" data-slot=\"dropdown-menu-shortcut\">⌘K</span>");
+    t.contains("sub", &Sub::new().render(""), "data-slot=\"dropdown-menu-sub\"");
+    let st = SubTrigger::new().render("More");
+    t.contains("sub trigger", &st, "aria-haspopup=\"menu\" aria-expanded=\"false\"");
+    t.contains("sub trigger chevron", &st, "lucide-chevron-right cn-icon cn-dropdown-menu-sub-trigger-icon");
+    t.contains("sub content", &SubContent::new().render(""), "data-side=\"right\" data-align=\"start\" data-side-offset=\"0\" data-align-offset=\"-5\"");
+}

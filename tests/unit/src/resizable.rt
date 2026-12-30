@@ -1,0 +1,35 @@
+//! Unit tests for `castanet::resizable`.
+
+use crate::t::T;
+use castanet::resizable::{Handle, Panel, PanelGroup};
+use castanet::Orientation;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "group",
+        &PanelGroup::new().render(""),
+        "<div class=\"cn-resizable-panel-group\" data-slot=\"resizable-panel-group\" data-panel-group=\"\" data-orientation=\"horizontal\" aria-orientation=\"horizontal\"></div>",
+    );
+    t.eq(
+        "panel",
+        &Panel::new().default_size(33.33333).min_size(10.0).render("x"),
+        "<div class=\"cn-resizable-panel\" data-slot=\"resizable-panel\" data-panel=\"\" data-min-size=\"10\" data-max-size=\"100\" style=\"flex: 33.3333 1 0px; overflow: hidden;\" data-default-size=\"33.3333\">x</div>",
+    );
+    t.contains("panel without size grows 1", &Panel::new().render(""), "flex: 1 1 0px");
+    t.contains("collapsible", &Panel::new().collapsible(true).collapsed_size(4.0).render(""), "data-collapsible=\"\" data-collapsed-size=\"4\"");
+    t.contains("size clamps", &Panel::new().default_size(250.0).render(""), "data-default-size=\"100\"");
+    let h = Handle::new().render();
+    t.contains("handle role", &h, "role=\"separator\" data-slot=\"resizable-handle\" aria-orientation=\"vertical\"");
+    t.contains("handle focusable", &h, "tabindex=\"0\"");
+    t.lacks("no grip", &h, "grip");
+    t.contains("grip", &Handle::new().with_handle(true).render(), "<div class=\"cn-resizable-handle-grip\"><svg");
+    let v = PanelGroup::new().orientation(Orientation::Vertical);
+    t.contains("vertical group", &v.render(""), "aria-orientation=\"vertical\"");
+    t.contains("vertical group handle", &v.handle().render(), "aria-orientation=\"horizontal\"");
+    let d = Handle::new().disabled(true).label("Resize").render();
+    t.contains("disabled", &d, "aria-disabled=\"true\"");
+    t.lacks("disabled not focusable", &d, "tabindex");
+    t.contains("label", &d, "aria-label=\"Resize\"");
+    t.contains("escapes handle label", &Handle::new().label("<a&b>").render(), "aria-label=\"&lt;a&amp;b&gt;\"");
+    t.contains("non-finite default size is clamped", &Panel::new().default_size(f64::NAN).render(""), "data-default-size=\"0\"");
+}

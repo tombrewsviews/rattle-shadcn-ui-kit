@@ -1,0 +1,10 @@
+/* Spinner: class strings verbatim from shadcn/ui new-york-v4 ui/spinner.tsx ("size-4 animate-spin"). */
+
+.cn-spinner {
+  @apply animate-spin;
+}
+/* shadcn's `size-4`, as a class whose name contains "size-" (see src/spinner.rt). Absent when
+   `.size(px)` is set, so the svg's width/height attributes apply instead. */
+.cn-spinner-size-4 {
+  @apply size-4;
+}

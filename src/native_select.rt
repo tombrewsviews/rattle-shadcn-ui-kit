@@ -1,0 +1,194 @@
+//! Native Select: port of shadcn/ui `native-select` (new-york-v4). Port path A: a native
+//! `<select>` with `appearance: none` and a chevron.
+//!
+//! shadcn → Castanet: `NativeSelect` → `native_select::NativeSelect` (the wrapper `<div>`, the
+//! `<select>` and the `ChevronDownIcon`); `NativeSelectOption` → `native_select::OptionItem`
+//! (`Option` is a Rust prelude name); `NativeSelectOptGroup` → `native_select::OptGroup`.
+//! As upstream, the common builders (`.id()`, `.class()`, `.attr()` ...) go to the `<select>`,
+//! not the wrapper.
+//!
+//! ```ignore
+//! use castanet::native_select::{NativeSelect, OptionItem, Size};
+//! NativeSelect::new().id("status").name("status").render(&[
+//!     OptionItem::new().value("").render(&castanet::text("Select status")),
+//!     OptionItem::new().value("todo").selected(true).render(&castanet::text("Todo")),
+//! ].concat());
+//! ```
+
+use crate::core::{element, Attrs};
+use crate::icon;
+
+/// shadcn `NativeSelect` `size` prop.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    Sm,
+    #[default]
+    Default,
+}
+
+impl Size {
+    pub const ALL: [Size; 2] = [Size::Sm, Size::Default];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Sm => "sm",
+            Size::Default => "default",
+        }
+    }
+}
+
+/// `<div data-slot="native-select-wrapper"><select data-slot="native-select">…</select><svg data-slot="native-select-icon"></div>`.
+#[derive(Default, Clone, Debug)]
+pub struct NativeSelect {
+    attrs: Attrs,
+    size: Size,
+    disabled: bool,
+    required: bool,
+    invalid: bool,
+    multiple: bool,
+}
+
+impl NativeSelect {
+    pub fn new() -> Self {
+        NativeSelect::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn name(self, name: impl Into<String>) -> Self {
+        self.attr("name", name)
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// `aria-invalid="true"`: the destructive border and ring.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// `multiple`. Upstream doesn't style it (the fixed height clips the list); offered because
+    /// the attribute passes through upstream too.
+    pub fn multiple(mut self, multiple: bool) -> Self {
+        self.multiple = multiple;
+        self
+    }
+
+    /// `children` is trusted HTML: `OptionItem`s and `OptGroup`s.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "native-select"), ("data-size", self.size.as_str())];
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        if self.required {
+            d.push(("required", ""));
+        }
+        if self.invalid {
+            d.push(("aria-invalid", "true"));
+        }
+        if self.multiple {
+            d.push(("multiple", ""));
+        }
+        let select = element("select", "cn-native-select", &d, &self.attrs, children);
+        let chevron = icon::chevron_down()
+            .class("cn-native-select-icon")
+            .data("slot", "native-select-icon")
+            .render();
+        element(
+            "div",
+            "cn-native-select-wrapper group/native-select",
+            &[("data-slot", "native-select-wrapper")],
+            &Attrs::new(),
+            &[select, chevron].concat(),
+        )
+    }
+}
+
+/// `<option data-slot="native-select-option">`.
+#[derive(Default, Clone, Debug)]
+pub struct OptionItem {
+    attrs: Attrs,
+    selected: bool,
+    disabled: bool,
+}
+
+impl OptionItem {
+    pub fn new() -> Self {
+        OptionItem::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn value(self, value: impl Into<String>) -> Self {
+        self.attr("value", value)
+    }
+
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `children` is the option's text as trusted HTML (`castanet::text(..)`).
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "native-select-option")];
+        if self.selected {
+            d.push(("selected", ""));
+        }
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        element("option", "cn-native-select-option", &d, &self.attrs, children)
+    }
+}
+
+/// `<optgroup data-slot="native-select-optgroup" label="…">`.
+#[derive(Default, Clone, Debug)]
+pub struct OptGroup {
+    attrs: Attrs,
+    disabled: bool,
+}
+
+impl OptGroup {
+    pub fn new() -> Self {
+        OptGroup::default()
+    }
+
+    crate::common_builders!();
+
+    /// The group heading (plain text, escaped).
+    pub fn label(self, label: impl Into<String>) -> Self {
+        self.attr("label", label)
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// `children` is trusted HTML: `OptionItem`s.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("data-slot", "native-select-optgroup")];
+        if self.disabled {
+            d.push(("disabled", ""));
+        }
+        element("optgroup", "cn-native-select-optgroup", &d, &self.attrs, children)
+    }
+}

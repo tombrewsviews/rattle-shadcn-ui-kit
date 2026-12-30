@@ -1,0 +1,283 @@
+//! Slider: port of shadcn/ui `slider` (new-york-v4). Port path C: Radix's markup (root, track,
+//! range, one `role="slider"` thumb per value) driven by `js/slider.js`.
+//!
+//! shadcn → Castanet: `Slider` → `slider::Slider`, which renders every Radix part itself
+//! (`slider-track`, `slider-range`, one `slider-thumb` per value), as shadcn's `Slider` does.
+//! A native `<input type="range">` can't have two thumbs or Radix's track/range parts, hence
+//! the script. The server renders the positions (inline `left`/`right`/`bottom`/`top`
+//! styles, as Radix does), so the slider looks right before the script runs; one hidden
+//! `<input>` per thumb carries the value into a form (`name`, or `name[]` for several thumbs, as
+//! Radix).
+//!
+//! ```ignore
+//! use castanet::slider::Slider;
+//! Slider::new().value(50.0).max(100.0).step(1.0).thumb_labels(&["Volume"]).render();
+//! Slider::new().values(&[25.0, 75.0]).name("price").render();   // a range: two thumbs
+//! ```
+//!
+//! Keyboard (per the APG and Radix): ←/↓ and →/↑ step, Shift+arrow and PageUp/PageDown step
+//! ×10, Home/End go to min/max. Pointer: pressing the track moves the closest thumb there and
+//! drags it. Events: `castanet:value-change` while it changes, `castanet:value-commit` at the
+//! end of a drag or key press (`detail.value` is the array of values).
+
+use crate::core::{element, Attrs, Orientation};
+
+/// Radix's thumb size used for the server-side position (shadcn's thumbs are `size-4`).
+const THUMB_PX: f64 = 16.0;
+
+/// `<span data-slot="slider">` with its track, range and thumbs.
+#[derive(Clone, Debug)]
+pub struct Slider {
+    attrs: Attrs,
+    values: Vec<f64>,
+    min: f64,
+    max: f64,
+    step: f64,
+    orientation: Orientation,
+    disabled: bool,
+    inverted: bool,
+    name: Option<String>,
+    thumb_labels: Vec<String>,
+    labelled_by: Option<String>,
+}
+
+impl Default for Slider {
+    fn default() -> Self {
+        Slider {
+            attrs: Attrs::new(),
+            values: Vec::new(),
+            min: 0.0,
+            max: 100.0,
+            step: 1.0,
+            orientation: Orientation::Horizontal,
+            disabled: false,
+            inverted: false,
+            name: None,
+            thumb_labels: Vec::new(),
+            labelled_by: None,
+        }
+    }
+}
+
+/// Rounds to 4 decimals for CSS and ARIA output.
+fn num(x: f64) -> String {
+    let r = (x * 10000.0).round() / 10000.0;
+    if r == 0.0 {
+        return "0".to_string();
+    }
+    format!("{}", r)
+}
+
+impl Slider {
+    pub fn new() -> Self {
+        Slider::default()
+    }
+
+    crate::common_builders!();
+
+    /// One thumb at `value`.
+    pub fn value(mut self, value: f64) -> Self {
+        self.values = vec![value];
+        self
+    }
+
+    /// One thumb per value (Radix's `value` / `defaultValue` array). Default: `[min]`.
+    pub fn values(mut self, values: &[f64]) -> Self {
+        self.values = values.to_vec();
+        self
+    }
+
+    /// Default 0.
+    pub fn min(mut self, min: f64) -> Self {
+        self.min = min;
+        self
+    }
+
+    /// Default 100.
+    pub fn max(mut self, max: f64) -> Self {
+        self.max = max;
+        self
+    }
+
+    /// Default 1. Values snap to `min + k * step`.
+    pub fn step(mut self, step: f64) -> Self {
+        self.step = step;
+        self
+    }
+
+    pub fn orientation(mut self, orientation: Orientation) -> Self {
+        self.orientation = orientation;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Radix's `inverted`: max on the left (horizontal) or top (vertical).
+    pub fn inverted(mut self, inverted: bool) -> Self {
+        self.inverted = inverted;
+        self
+    }
+
+    /// Form field name of the hidden inputs (`name[]` when there are several thumbs).
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// `aria-label` per thumb (plain text, escaped). Default as Radix: none for one thumb,
+    /// "Minimum"/"Maximum" for two, "Value N of M" for more. Label a single thumb.
+    pub fn thumb_labels(mut self, labels: &[&str]) -> Self {
+        self.thumb_labels = labels.iter().map(|s| s.to_string()).collect();
+        self
+    }
+
+    /// `aria-labelledby` on every thumb (the `role="slider"` element), e.g. a Field label's
+    /// id. An `aria-labelledby` set with `.attr()`/`.aria()` goes on the root, which has no
+    /// role, so it doesn't name the thumbs: use this instead.
+    pub fn thumb_labelledby(mut self, id: impl Into<String>) -> Self {
+        self.labelled_by = Some(id.into());
+        self
+    }
+
+    fn label_for(&self, index: usize, total: usize) -> Option<String> {
+        if let Some(l) = self.thumb_labels.get(index) {
+            return Some(l.clone());
+        }
+        if total > 2 {
+            return Some(format!("Value {} of {}", index + 1, total));
+        }
+        if total == 2 {
+            return Some(if index == 0 { "Minimum".to_string() } else { "Maximum".to_string() });
+        }
+        None
+    }
+
+    pub fn render(&self) -> String {
+        // Non-finite numbers fall back to the defaults (min 0, max 100, step 1, value = min), so
+        // NaN never reaches aria-value* or the CSS.
+        let min = if self.min.is_finite() { self.min } else { 0.0 };
+        let max = if self.max.is_finite() { self.max } else { 100.0 };
+        let step = if self.step.is_finite() && self.step > 0.0 { self.step } else { 1.0 };
+        let lo = if min <= max { min } else { max };
+        let hi = if min <= max { max } else { min };
+        let values: Vec<f64> = if self.values.is_empty() {
+            vec![lo]
+        } else {
+            self.values.iter().map(|v| if v.is_finite() { v.max(lo).min(hi) } else { lo }).collect()
+        };
+        let span = hi - lo;
+        let percent = |v: f64| if span <= 0.0 { 0.0 } else { ((v - lo) / span * 100.0).max(0.0).min(100.0) };
+        let o = self.orientation.as_str();
+        let vertical = self.orientation == Orientation::Vertical;
+        // Radix: the edge values grow from, and the edge they grow towards.
+        let (start, end) = match (vertical, self.inverted) {
+            (false, false) => ("left", "right"),
+            (false, true) => ("right", "left"),
+            (true, false) => ("bottom", "top"),
+            (true, true) => ("top", "bottom"),
+        };
+        let transform = match start {
+            "left" => "translateX(-50%)",
+            "right" => "translateX(50%)",
+            "bottom" => "translateY(50%)",
+            _ => "translateY(-50%)",
+        };
+        let percents: Vec<f64> = values.iter().map(|v| percent(*v)).collect();
+        let (range_start, range_end) = if percents.len() > 1 {
+            let mn = percents.iter().fold(100.0_f64, |a, b| a.min(*b));
+            let mx = percents.iter().fold(0.0_f64, |a, b| a.max(*b));
+            (mn, 100.0 - mx)
+        } else {
+            let p = percents.first().copied().unwrap_or(0.0);
+            (0.0, 100.0 - p)
+        };
+
+        let mut part_d: Vec<(&str, &str)> = vec![("data-orientation", o)];
+        if self.disabled {
+            part_d.push(("data-disabled", ""));
+        }
+        let range_style = format!("{}: {}%; {}: {}%", start, num(range_start), end, num(range_end));
+        let mut range_d = part_d.clone();
+        range_d.push(("data-slot", "slider-range"));
+        range_d.push(("style", range_style.as_str()));
+        let range = element("span", "cn-slider-range", &range_d, &Attrs::new(), "");
+        let mut track_d = part_d.clone();
+        track_d.push(("data-slot", "slider-track"));
+        let track = element("span", "cn-slider-track", &track_d, &Attrs::new(), &range);
+
+        let min_s = num(lo);
+        let max_s = num(hi);
+        let step_s = num(step);
+        let total = values.len();
+        let input_name = match &self.name {
+            Some(n) if total > 1 => Some(format!("{}[]", n)),
+            Some(n) => Some(n.clone()),
+            None => None,
+        };
+        let mut thumbs = String::new();
+        for (i, v) in values.iter().enumerate() {
+            let p = percents.get(i).copied().unwrap_or(0.0);
+            let half = THUMB_PX / 2.0;
+            let offset = half - p * half / 50.0;
+            let pos = format!("transform: {}; {}: calc({}% + {}px)", transform, start, num(p), num(offset));
+            let now = num(*v);
+            let label = self.label_for(i, total);
+            let mut td: Vec<(&str, &str)> = vec![
+                ("role", "slider"),
+                ("data-slot", "slider-thumb"),
+                ("aria-valuemin", min_s.as_str()),
+                ("aria-valuemax", max_s.as_str()),
+                ("aria-valuenow", now.as_str()),
+                ("aria-orientation", o),
+                ("data-orientation", o),
+            ];
+            if let Some(l) = &label {
+                td.push(("aria-label", l.as_str()));
+            }
+            if let Some(id) = &self.labelled_by {
+                td.push(("aria-labelledby", id.as_str()));
+            }
+            if self.disabled {
+                td.push(("data-disabled", ""));
+            } else {
+                td.push(("tabindex", "0"));
+            }
+            let thumb = element("span", "cn-slider-thumb", &td, &Attrs::new(), "");
+            let hidden = match &input_name {
+                Some(n) => {
+                    let mut a = Attrs::new();
+                    a.set("name", n.as_str());
+                    a.set("value", now.as_str());
+                    crate::core::void_element("input", "", &[("type", "hidden")], &a)
+                }
+                None => String::new(),
+            };
+            thumbs.push_str(&element(
+                "span",
+                "cn-slider-thumb-wrapper",
+                &[("data-orientation", o), ("style", pos.as_str())],
+                &Attrs::new(),
+                &[thumb, hidden].concat(),
+            ));
+        }
+
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "slider"),
+            ("data-orientation", o),
+            ("data-min", min_s.as_str()),
+            ("data-max", max_s.as_str()),
+            ("data-step", step_s.as_str()),
+        ];
+        if self.inverted {
+            d.push(("data-inverted", ""));
+        }
+        if self.disabled {
+            d.push(("data-disabled", ""));
+            d.push(("aria-disabled", "true"));
+        }
+        element("span", "cn-slider", &d, &self.attrs, &[track, thumbs].concat())
+    }
+}

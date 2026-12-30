@@ -1,0 +1,248 @@
+//! Lucide icons (ISC; the Feather-derived ones also MIT, see THIRD_PARTY_NOTICES.md)
+//! as inline SVG, plus `Icon::custom` for any other Lucide (or similar 24x24
+//! stroke) icon.
+//!
+//! ```ignore
+//! use castanet::icon;
+//! let html = icon::chevron_down().render();          // decorative, aria-hidden
+//! let html = icon::search().label("Search").render(); // role="img" aria-label
+//! let html = icon::check().size(16).render();         // explicit size
+//! ```
+//!
+//! Inside components, an icon without `.size()` is sized by the component's
+//! CSS (shadcn's `[&_svg:not([class*='size-'])]:size-4`). `.size(n)` opts out
+//! of that rule, like `className="size-…"` does in shadcn.
+
+use crate::core::{element, Attrs};
+
+// SVG children of each icon, from lucide-static 1.96.0.
+pub const APP_WINDOW: &str = "<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/><path d=\"M14 4v4\"/><path d=\"M18 4v4\"/><path d=\"M2 8h20\"/>";
+pub const ARCHIVE: &str = "<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/>";
+pub const ARROW_DOWN: &str = "<path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/>";
+pub const ARROW_LEFT: &str = "<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>";
+pub const ARROW_RIGHT: &str = "<path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/>";
+pub const ARROW_UP: &str = "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>";
+pub const ARROW_UP_DOWN: &str = "<path d=\"m21 16-4 4-4-4\"/><path d=\"M17 20V4\"/><path d=\"m3 8 4-4 4 4\"/><path d=\"M7 4v16\"/>";
+pub const ARROW_UP_RIGHT: &str = "<path d=\"M7 7h10v10\"/><path d=\"M7 17 17 7\"/>";
+pub const BADGE_CHECK: &str = "<path d=\"M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76\"/><path d=\"m16 9-5.5 5.5L8 12\"/>";
+pub const BELL: &str = "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>";
+pub const BOLD: &str = "<path d=\"M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8\"/>";
+pub const BOOKMARK: &str = "<path d=\"M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z\"/>";
+pub const CALCULATOR: &str = "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\"/><line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\"/><path d=\"M16 10h.01\"/><path d=\"M12 10h.01\"/><path d=\"M8 10h.01\"/><path d=\"M12 14h.01\"/><path d=\"M8 14h.01\"/><path d=\"M12 18h.01\"/><path d=\"M8 18h.01\"/>";
+pub const CALENDAR: &str = "<path d=\"M8 2v3\"/><path d=\"M16 2v3\"/><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18\"/>";
+pub const CHECK: &str = "<path d=\"M20 6 9 17l-5-5\"/>";
+pub const CHEVRONS_UP_DOWN: &str = "<path d=\"m7 15 5 5 5-5\"/><path d=\"m7 9 5-5 5 5\"/>";
+pub const CHEVRON_DOWN: &str = "<path d=\"m6 9 6 6 6-6\"/>";
+pub const CHEVRON_LEFT: &str = "<path d=\"m15 18-6-6 6-6\"/>";
+pub const CHEVRON_RIGHT: &str = "<path d=\"m9 18 6-6-6-6\"/>";
+pub const CHEVRON_UP: &str = "<path d=\"m18 15-6-6-6 6\"/>";
+pub const CIRCLE: &str = "<circle cx=\"12\" cy=\"12\" r=\"10\"/>";
+pub const CIRCLE_ALERT: &str = "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>";
+pub const CIRCLE_CHECK: &str = "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m16 9-5.5 5.5L8 12\"/>";
+pub const CIRCLE_FADING_PLUS: &str = "<path d=\"M12 2a10 10 0 0 1 7.38 16.75\"/><path d=\"M12 8v8\"/><path d=\"M16 12H8\"/><path d=\"M2.5 8.875a10 10 0 0 0-.5 3\"/><path d=\"M2.83 16a10 10 0 0 0 2.43 3.4\"/><path d=\"M4.636 5.235a10 10 0 0 1 .891-.857\"/><path d=\"M8.644 21.42a10 10 0 0 0 7.631-.38\"/>";
+pub const CIRCLE_HELP: &str = "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5\"/><path d=\"M12 17h.01\"/>";
+pub const CLOUD: &str = "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9\"/>";
+pub const CODE: &str = "<path d=\"m16 18 6-6-6-6\"/><path d=\"m8 6-6 6 6 6\"/>";
+pub const COMMAND: &str = "<path d=\"M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3\"/>";
+pub const COPY: &str = "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>";
+pub const CREDIT_CARD: &str = "<rect width=\"20\" height=\"14\" x=\"2\" y=\"5\" rx=\"2\"/><line x1=\"2\" x2=\"22\" y1=\"10\" y2=\"10\"/><path d=\"M6 14h2\"/>";
+pub const FILE_TEXT: &str = "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/><path d=\"M10 9H8\"/><path d=\"M16 13H8\"/><path d=\"M16 17H8\"/>";
+pub const FOLDER: &str = "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>";
+pub const FOLDER_CODE: &str = "<path d=\"M10 10.5 8 13l2 2.5\"/><path d=\"m14 10.5 2 2.5-2 2.5\"/><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z\"/>";
+pub const GRIP_VERTICAL: &str = "<circle cx=\"9\" cy=\"12\" r=\"1\"/><circle cx=\"9\" cy=\"5\" r=\"1\"/><circle cx=\"9\" cy=\"19\" r=\"1\"/><circle cx=\"15\" cy=\"12\" r=\"1\"/><circle cx=\"15\" cy=\"5\" r=\"1\"/><circle cx=\"15\" cy=\"19\" r=\"1\"/>";
+pub const HOUSE: &str = "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>";
+pub const INBOX: &str = "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11\"/>";
+pub const INFO: &str = "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/>";
+pub const ITALIC: &str = "<line x1=\"19\" x2=\"10\" y1=\"4\" y2=\"4\"/><line x1=\"14\" x2=\"5\" y1=\"20\" y2=\"20\"/><line x1=\"15\" x2=\"9\" y1=\"4\" y2=\"20\"/>";
+pub const LAYOUT_GRID: &str = "<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/>";
+pub const LIST: &str = "<path d=\"M3 5h.01\"/><path d=\"M3 12h.01\"/><path d=\"M3 19h.01\"/><path d=\"M8 5h13\"/><path d=\"M8 12h13\"/><path d=\"M8 19h13\"/>";
+pub const LOADER_CIRCLE: &str = "<path d=\"M21 12a9 9 0 1 1-6.219-8.56\"/>";
+pub const MAIL: &str = "<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\"/><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/>";
+pub const MINUS: &str = "<path d=\"M5 12h14\"/>";
+pub const MOON: &str = "<path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\"/>";
+/// Lucide `ellipsis`, formerly `more-horizontal`.
+pub const MORE_HORIZONTAL: &str = "<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>";
+pub const OCTAGON_X: &str = "<path d=\"m15 9-6 6\"/><path d=\"M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z\"/><path d=\"m9 9 6 6\"/>";
+pub const PANELS_TOP_LEFT: &str = "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M9 21V9\"/>";
+pub const PANEL_LEFT: &str = "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>";
+pub const PAPERCLIP: &str = "<path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\"/>";
+pub const PENCIL: &str = "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>";
+pub const PLUS: &str = "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>";
+pub const POPCORN: &str = "<path d=\"M18 8a2 2 0 0 0 0-4 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0 0 4\"/><path d=\"M10 22 9 8\"/><path d=\"m14 22 1-14\"/><path d=\"M20 8c.5 0 .9.4.8 1l-2.6 12c-.1.5-.7 1-1.2 1H7c-.6 0-1.1-.4-1.2-1L3.2 9c-.1-.6.3-1 .8-1Z\"/>";
+pub const REFRESH_CW: &str = "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>";
+pub const ROTATE_CCW: &str = "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/>";
+pub const SEARCH: &str = "<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>";
+pub const SETTINGS: &str = "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>";
+pub const SHIELD_ALERT: &str = "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"M12 8v4\"/><path d=\"M12 16h.01\"/>";
+pub const SLASH: &str = "<path d=\"M22 2 2 22\"/>";
+pub const SMILE: &str = "<path d=\"M15 10V9\"/><path d=\"M16.472 15a6 6 0 0 1-8.943 0\"/><path d=\"M9 10V9\"/><circle cx=\"12\" cy=\"12\" r=\"10\"/>";
+pub const SUN: &str = "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>";
+pub const TICKET: &str = "<path d=\"M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M13 5v2\"/><path d=\"M13 17v2\"/><path d=\"M13 11v2\"/>";
+pub const TRASH_2: &str = "<path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>";
+pub const TRIANGLE_ALERT: &str = "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>";
+pub const UNDERLINE: &str = "<path d=\"M6 4v6a6 6 0 0 0 12 0V4\"/><line x1=\"4\" x2=\"20\" y1=\"20\" y2=\"20\"/>";
+pub const USER: &str = "<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/>";
+pub const USER_PLUS: &str = "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><line x1=\"19\" x2=\"19\" y1=\"8\" y2=\"14\"/><line x1=\"22\" x2=\"16\" y1=\"11\" y2=\"11\"/>";
+pub const USER_ROUND: &str = "<circle cx=\"12\" cy=\"8\" r=\"5\"/><path d=\"M20 21a8 8 0 0 0-16 0\"/>";
+pub const X: &str = "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>";
+
+/// An inline SVG icon. Decorative (`aria-hidden="true"`) unless `.label()`.
+#[derive(Default, Clone, Debug)]
+pub struct Icon {
+    attrs: Attrs,
+    name: String,
+    paths: String,
+    size: Option<u32>,
+    stroke_width: Option<String>,
+    label: Option<String>,
+    visible_to_at: bool,
+}
+
+impl Icon {
+    /// A bundled Lucide icon: `name` is its Lucide name (used for the
+    /// `lucide-<name>` class), `paths` one of this module's constants.
+    pub fn lucide(name: &str, paths: &str) -> Self {
+        Icon { name: name.to_string(), paths: paths.to_string(), ..Icon::default() }
+    }
+
+    /// Any other 24x24 stroke icon. `paths` is TRUSTED SVG markup (the
+    /// children of `<svg>`), e.g. copied from lucide.dev; never pass user input.
+    pub fn custom(name: &str, paths: impl Into<String>) -> Self {
+        Icon { name: name.to_string(), paths: paths.into(), ..Icon::default() }
+    }
+
+    crate::common_builders!();
+
+    /// Width and height in px; opts out of the component's default icon size.
+    pub fn size(mut self, px: u32) -> Self {
+        self.size = Some(px);
+        self
+    }
+
+    /// Stroke width (Lucide default 2).
+    pub fn stroke_width(mut self, w: impl Into<String>) -> Self {
+        self.stroke_width = Some(w.into());
+        self
+    }
+
+    /// Makes the icon meaningful: `role="img"` + `aria-label` (escaped)
+    /// instead of `aria-hidden`.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// `aria_hidden(false)` drops the default `aria-hidden="true"` (for an
+    /// icon whose meaning comes from an `aria-labelledby` you set yourself).
+    pub fn aria_hidden(mut self, hidden: bool) -> Self {
+        self.visible_to_at = !hidden;
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let px = match self.size {
+            Some(n) => n.to_string(),
+            None => "24".to_string(),
+        };
+        let stroke = match &self.stroke_width {
+            Some(w) => w.clone(),
+            None => "2".to_string(),
+        };
+        let mut class = format!("lucide lucide-{} cn-icon", self.name);
+        if self.size.is_some() {
+            // Contains "size-", so shadcn's `[&_svg:not([class*='size-'])]` rules skip it.
+            class.push_str(" cn-icon-size-custom");
+        }
+        let mut d: Vec<(&str, &str)> = vec![
+            ("xmlns", "http://www.w3.org/2000/svg"),
+            ("width", px.as_str()),
+            ("height", px.as_str()),
+            ("viewBox", "0 0 24 24"),
+            ("fill", "none"),
+            ("stroke", "currentColor"),
+            ("stroke-width", stroke.as_str()),
+            ("stroke-linecap", "round"),
+            ("stroke-linejoin", "round"),
+        ];
+        let label = match &self.label {
+            Some(l) => l.clone(),
+            None => String::new(),
+        };
+        if self.label.is_some() {
+            d.push(("role", "img"));
+            d.push(("aria-label", label.as_str()));
+        } else if !self.visible_to_at {
+            d.push(("aria-hidden", "true"));
+        }
+        element("svg", &class, &d, &self.attrs, &self.paths)
+    }
+}
+
+pub fn app_window() -> Icon { Icon::lucide("app-window", APP_WINDOW) }
+pub fn archive() -> Icon { Icon::lucide("archive", ARCHIVE) }
+pub fn arrow_down() -> Icon { Icon::lucide("arrow-down", ARROW_DOWN) }
+pub fn arrow_left() -> Icon { Icon::lucide("arrow-left", ARROW_LEFT) }
+pub fn arrow_right() -> Icon { Icon::lucide("arrow-right", ARROW_RIGHT) }
+pub fn arrow_up() -> Icon { Icon::lucide("arrow-up", ARROW_UP) }
+pub fn arrow_up_down() -> Icon { Icon::lucide("arrow-up-down", ARROW_UP_DOWN) }
+pub fn arrow_up_right() -> Icon { Icon::lucide("arrow-up-right", ARROW_UP_RIGHT) }
+pub fn badge_check() -> Icon { Icon::lucide("badge-check", BADGE_CHECK) }
+pub fn bell() -> Icon { Icon::lucide("bell", BELL) }
+pub fn bold() -> Icon { Icon::lucide("bold", BOLD) }
+pub fn bookmark() -> Icon { Icon::lucide("bookmark", BOOKMARK) }
+pub fn calculator() -> Icon { Icon::lucide("calculator", CALCULATOR) }
+pub fn calendar() -> Icon { Icon::lucide("calendar", CALENDAR) }
+pub fn check() -> Icon { Icon::lucide("check", CHECK) }
+pub fn chevron_down() -> Icon { Icon::lucide("chevron-down", CHEVRON_DOWN) }
+pub fn chevron_left() -> Icon { Icon::lucide("chevron-left", CHEVRON_LEFT) }
+pub fn chevron_right() -> Icon { Icon::lucide("chevron-right", CHEVRON_RIGHT) }
+pub fn chevron_up() -> Icon { Icon::lucide("chevron-up", CHEVRON_UP) }
+pub fn chevrons_up_down() -> Icon { Icon::lucide("chevrons-up-down", CHEVRONS_UP_DOWN) }
+pub fn circle() -> Icon { Icon::lucide("circle", CIRCLE) }
+pub fn circle_alert() -> Icon { Icon::lucide("circle-alert", CIRCLE_ALERT) }
+pub fn circle_check() -> Icon { Icon::lucide("circle-check", CIRCLE_CHECK) }
+pub fn circle_fading_plus() -> Icon { Icon::lucide("circle-fading-plus", CIRCLE_FADING_PLUS) }
+pub fn circle_help() -> Icon { Icon::lucide("circle-help", CIRCLE_HELP) }
+pub fn cloud() -> Icon { Icon::lucide("cloud", CLOUD) }
+pub fn code() -> Icon { Icon::lucide("code", CODE) }
+pub fn command() -> Icon { Icon::lucide("command", COMMAND) }
+pub fn copy() -> Icon { Icon::lucide("copy", COPY) }
+pub fn credit_card() -> Icon { Icon::lucide("credit-card", CREDIT_CARD) }
+pub fn file_text() -> Icon { Icon::lucide("file-text", FILE_TEXT) }
+pub fn folder() -> Icon { Icon::lucide("folder", FOLDER) }
+pub fn folder_code() -> Icon { Icon::lucide("folder-code", FOLDER_CODE) }
+pub fn grip_vertical() -> Icon { Icon::lucide("grip-vertical", GRIP_VERTICAL) }
+pub fn house() -> Icon { Icon::lucide("house", HOUSE) }
+pub fn inbox() -> Icon { Icon::lucide("inbox", INBOX) }
+pub fn info() -> Icon { Icon::lucide("info", INFO) }
+pub fn italic() -> Icon { Icon::lucide("italic", ITALIC) }
+pub fn layout_grid() -> Icon { Icon::lucide("layout-grid", LAYOUT_GRID) }
+pub fn list() -> Icon { Icon::lucide("list", LIST) }
+pub fn loader_circle() -> Icon { Icon::lucide("loader-circle", LOADER_CIRCLE) }
+pub fn mail() -> Icon { Icon::lucide("mail", MAIL) }
+pub fn minus() -> Icon { Icon::lucide("minus", MINUS) }
+pub fn moon() -> Icon { Icon::lucide("moon", MOON) }
+pub fn more_horizontal() -> Icon { Icon::lucide("ellipsis", MORE_HORIZONTAL) }
+pub fn octagon_x() -> Icon { Icon::lucide("octagon-x", OCTAGON_X) }
+pub fn panel_left() -> Icon { Icon::lucide("panel-left", PANEL_LEFT) }
+pub fn panels_top_left() -> Icon { Icon::lucide("panels-top-left", PANELS_TOP_LEFT) }
+pub fn paperclip() -> Icon { Icon::lucide("paperclip", PAPERCLIP) }
+pub fn pencil() -> Icon { Icon::lucide("pencil", PENCIL) }
+pub fn plus() -> Icon { Icon::lucide("plus", PLUS) }
+pub fn popcorn() -> Icon { Icon::lucide("popcorn", POPCORN) }
+pub fn refresh_cw() -> Icon { Icon::lucide("refresh-cw", REFRESH_CW) }
+pub fn rotate_ccw() -> Icon { Icon::lucide("rotate-ccw", ROTATE_CCW) }
+pub fn search() -> Icon { Icon::lucide("search", SEARCH) }
+pub fn settings() -> Icon { Icon::lucide("settings", SETTINGS) }
+pub fn shield_alert() -> Icon { Icon::lucide("shield-alert", SHIELD_ALERT) }
+pub fn slash() -> Icon { Icon::lucide("slash", SLASH) }
+pub fn smile() -> Icon { Icon::lucide("smile", SMILE) }
+pub fn sun() -> Icon { Icon::lucide("sun", SUN) }
+pub fn ticket() -> Icon { Icon::lucide("ticket", TICKET) }
+pub fn trash_2() -> Icon { Icon::lucide("trash-2", TRASH_2) }
+pub fn triangle_alert() -> Icon { Icon::lucide("triangle-alert", TRIANGLE_ALERT) }
+pub fn underline() -> Icon { Icon::lucide("underline", UNDERLINE) }
+pub fn user() -> Icon { Icon::lucide("user", USER) }
+pub fn user_plus() -> Icon { Icon::lucide("user-plus", USER_PLUS) }
+pub fn user_round() -> Icon { Icon::lucide("user-round", USER_ROUND) }
+pub fn x() -> Icon { Icon::lucide("x", X) }

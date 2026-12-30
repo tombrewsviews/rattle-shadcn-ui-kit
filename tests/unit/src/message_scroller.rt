@@ -1,0 +1,39 @@
+//! Unit tests for `castanet::message_scroller`.
+
+use crate::t::T;
+use castanet::button::Size as ButtonSize;
+use castanet::message_scroller::{Button, Content, Direction, Item, MessageScroller, Viewport};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "root",
+        &MessageScroller::new().render("x"),
+        "<div class=\"cn-message-scroller group/message-scroller\" data-slot=\"message-scroller\">x</div>",
+    );
+    t.eq(
+        "viewport",
+        &Viewport::new().render(""),
+        "<div class=\"cn-message-scroller-viewport\" data-slot=\"message-scroller-viewport\" role=\"region\" tabindex=\"0\" data-pending-scroll=\"\"></div>",
+    );
+    t.lacks("viewport not pending", &Viewport::new().pending(false).render(""), "data-pending-scroll");
+    t.eq(
+        "content",
+        &Content::new().render(""),
+        "<div class=\"cn-message-scroller-content\" data-slot=\"message-scroller-content\" role=\"log\" aria-relevant=\"additions\"></div>",
+    );
+    t.eq("item", &Item::new().render("i"), "<div class=\"cn-message-scroller-item\" data-slot=\"message-scroller-item\">i</div>");
+    t.contains("item anchor", &Item::new().scroll_anchor(true).render(""), "data-scroll-anchor=\"\"");
+    let b = Button::new().render();
+    t.contains("button slot", &b, "data-slot=\"message-scroller-button\"");
+    t.contains("button defaults", &b, "data-variant=\"secondary\" data-size=\"icon-sm\"");
+    t.contains("button inactive", &b, "data-direction=\"end\" data-active=\"false\" tabindex=\"-1\" aria-hidden=\"true\"");
+    t.contains("button class", &b, "class=\"cn-button cn-message-scroller-button\"");
+    t.contains("button label", &b, "<span class=\"sr-only\">Scroll to end</span>");
+    t.contains("button arrow", &b, "lucide-arrow-down");
+    let s = Button::new().direction(Direction::Start).size(ButtonSize::Icon).render();
+    t.contains("start label", &s, ">Scroll to start<");
+    t.contains("start dir", &s, "data-direction=\"start\"");
+    t.contains("size", &s, "data-size=\"icon\"");
+    t.contains("escaped label", &Button::new().label("<up>").render(), "&lt;up&gt;");
+    t.eq("custom content", &Button::new().render_with("Z").ends_with(">Z</button>").to_string(), "true");
+}

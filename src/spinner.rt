@@ -1,0 +1,65 @@
+//! Spinner: port of shadcn/ui `spinner` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Spinner` → `spinner::Spinner`: Lucide's `loader-circle` (`Loader2Icon`)
+//! as an inline `<svg role="status" aria-label="Loading">`, 16px, spinning.
+//! Upstream emits no `data-slot`; neither does Castanet (the class is `cn-spinner`).
+//!
+//! ```ignore
+//! use castanet::spinner::Spinner;
+//! Spinner::new().render();
+//! Spinner::new().size(32).label("Saving").render();
+//! ```
+
+use crate::core::Attrs;
+use crate::icon;
+
+/// shadcn `Spinner`.
+#[derive(Default, Clone, Debug)]
+pub struct Spinner {
+    attrs: Attrs,
+    size: Option<u32>,
+    label: Option<String>,
+}
+
+impl Spinner {
+    pub fn new() -> Self {
+        Spinner::default()
+    }
+
+    crate::common_builders!();
+
+    /// Width and height in px (default 16px, shadcn's `size-4`).
+    pub fn size(mut self, px: u32) -> Self {
+        self.size = Some(px);
+        self
+    }
+
+    /// The accessible name (default `Loading`; escaped).
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn render(&self) -> String {
+        let label = match &self.label {
+            Some(l) => l.clone(),
+            None => "Loading".to_string(),
+        };
+        // `cn-spinner-size-4` stands for shadcn's `size-4` class: it contains
+        // "size-", so the `[&_svg:not([class*='size-'])]` icon rules of buttons,
+        // badges and empty media leave the spinner's own size alone, as upstream.
+        let base = if self.size.is_some() { "cn-spinner" } else { "cn-spinner cn-spinner-size-4" };
+        let mut i = icon::loader_circle()
+            .aria_hidden(false)
+            .class(base)
+            .attr("role", "status")
+            .attr("aria-label", label);
+        if let Some(px) = self.size {
+            i = i.size(px);
+        }
+        for (k, v) in self.attrs.entries() {
+            i = i.attr(k, v);
+        }
+        i.render()
+    }
+}

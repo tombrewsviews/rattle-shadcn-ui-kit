@@ -1,0 +1,234 @@
+//! Item: port of shadcn/ui `item` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! shadcn `Item`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemGroup`,
+//! `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`
+//! → `item::{Item, Media, Content, Actions, Group, Separator, Title,
+//! Description, Header, Footer}`. `Item` renders a `<div>`, or an `<a>` with
+//! `.href()` (shadcn's `asChild` with a link, which gets the hover background).
+//! `Group` is `role="list"`, `Description` a `<p>`, `Separator` a horizontal
+//! decorative `separator` with `data-slot="item-separator"`.
+//!
+//! ```ignore
+//! use castanet::item::{Actions, Content, Description, Item, Title, Variant};
+//! use castanet::text;
+//! Item::new().variant(Variant::Outline).render(&format!("{}{}",
+//!     Content::new().render(&format!("{}{}",
+//!         Title::new().render(&text("Basic Item")),
+//!         Description::new().render(&text("A simple item with title and description.")))),
+//!     Actions::new().render("…button…")));
+//! ```
+
+use crate::core::{element, safe_url, Attrs, Orientation};
+use crate::separator::render_separator;
+
+/// shadcn `itemVariants` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Variant {
+    #[default]
+    Default,
+    Outline,
+    Muted,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 3] = [Variant::Default, Variant::Outline, Variant::Muted];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Variant::Default => "default",
+            Variant::Outline => "outline",
+            Variant::Muted => "muted",
+        }
+    }
+}
+
+/// shadcn `itemVariants` size.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    #[default]
+    Default,
+    Sm,
+}
+
+impl Size {
+    pub const ALL: [Size; 2] = [Size::Default, Size::Sm];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Size::Default => "default",
+            Size::Sm => "sm",
+        }
+    }
+}
+
+/// shadcn `itemMediaVariants` variant.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum MediaVariant {
+    #[default]
+    Default,
+    Icon,
+    Image,
+}
+
+impl MediaVariant {
+    pub const ALL: [MediaVariant; 3] = [MediaVariant::Default, MediaVariant::Icon, MediaVariant::Image];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MediaVariant::Default => "default",
+            MediaVariant::Icon => "icon",
+            MediaVariant::Image => "image",
+        }
+    }
+}
+
+/// shadcn `Item`.
+#[derive(Default, Clone, Debug)]
+pub struct Item {
+    attrs: Attrs,
+    variant: Variant,
+    size: Size,
+    href: Option<String>,
+}
+
+impl Item {
+    pub fn new() -> Self {
+        Item::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Renders an `<a href>` (shadcn's `asChild` with a link). Unsafe schemes become `#`.
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.href = Some(safe_url(&url));
+        self
+    }
+
+    /// `children` is trusted HTML: `Media`, `Content`, `Actions`, `Header`, `Footer`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![
+            ("data-slot", "item"),
+            ("data-variant", self.variant.as_str()),
+            ("data-size", self.size.as_str()),
+        ];
+        match &self.href {
+            Some(url) => {
+                d.push(("href", url.as_str()));
+                element("a", "cn-item group/item", &d, &self.attrs, children)
+            }
+            None => element("div", "cn-item group/item", &d, &self.attrs, children),
+        }
+    }
+}
+
+/// shadcn `ItemMedia`: `<div data-slot="item-media" data-variant>`.
+#[derive(Default, Clone, Debug)]
+pub struct Media {
+    attrs: Attrs,
+    variant: MediaVariant,
+}
+
+impl Media {
+    pub fn new() -> Self {
+        Media::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: MediaVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// `children` is trusted HTML: an icon, an `<img>` or an avatar.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-item-media",
+            &[("data-slot", "item-media"), ("data-variant", self.variant.as_str())],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `ItemSeparator`: a horizontal, decorative `Separator`.
+#[derive(Default, Clone, Debug)]
+pub struct Separator {
+    attrs: Attrs,
+}
+
+impl Separator {
+    pub fn new() -> Self {
+        Separator::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self) -> String {
+        render_separator("cn-separator cn-item-separator", "item-separator", Orientation::Horizontal, true, &self.attrs)
+    }
+}
+
+macro_rules! part {
+    ($(#[$doc:meta])* $name:ident, $tag:expr, $slot:expr, $class:expr, $($k:expr => $v:expr),*) => {
+        $(#[$doc])*
+        #[derive(Default, Clone, Debug)]
+        pub struct $name {
+            attrs: Attrs,
+        }
+
+        impl $name {
+            pub fn new() -> Self {
+                $name::default()
+            }
+
+            crate::common_builders!();
+
+            /// Renders the part; `children` is trusted HTML.
+            pub fn render(&self, children: &str) -> String {
+                element($tag, $class, &[$(($k, $v),)* ("data-slot", $slot)], &self.attrs, children)
+            }
+        }
+    };
+}
+
+part!(
+    /// shadcn `ItemGroup`: `<div role="list">` of items.
+    Group, "div", "item-group", "cn-item-group group/item-group", "role" => "list"
+);
+part!(
+    /// shadcn `ItemContent`: title and description column (grows).
+    Content, "div", "item-content", "cn-item-content",
+);
+part!(
+    /// shadcn `ItemTitle`.
+    Title, "div", "item-title", "cn-item-title",
+);
+part!(
+    /// shadcn `ItemDescription`: a `<p>`, clamped to two lines.
+    Description, "p", "item-description", "cn-item-description",
+);
+part!(
+    /// shadcn `ItemActions`: buttons at the end.
+    Actions, "div", "item-actions", "cn-item-actions",
+);
+part!(
+    /// shadcn `ItemHeader`: a full-width row above the media and content.
+    Header, "div", "item-header", "cn-item-header",
+);
+part!(
+    /// shadcn `ItemFooter`: a full-width row below.
+    Footer, "div", "item-footer", "cn-item-footer",
+);

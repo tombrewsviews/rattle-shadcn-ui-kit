@@ -1,0 +1,73 @@
+//! Demo page for `castanet::collapsible`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size, Variant};
+use castanet::collapsible::{Collapsible, Content, Trigger};
+use castanet::icon::{self, Icon};
+use castanet::text;
+
+
+// shadcn's example classes (rounded-md border px-4 py-2 font-mono text-sm), as inline styles.
+const ROW: &str = "border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); padding: 0.5rem 1rem; font-family: var(--font-mono); font-size: 0.875rem";
+
+fn row(s: &str) -> String {
+    format!("<div style=\"{}\">{}</div>", ROW, text(s))
+}
+
+/// shadcn collapsible-demo: "@peduarte starred 3 repositories".
+fn repos(id: &str, open: bool) -> String {
+    let c = Collapsible::new().id(id).open(open).attr("style", "display: flex; width: 350px; flex-direction: column; gap: 0.5rem");
+    let trigger = c
+        .trigger()
+        .id(format!("{}-trigger", id))
+        .apply(Button::new().variant(Variant::Ghost).size(Size::Icon).attr("style", "width: 2rem; height: 2rem"))
+        .render(&format!("{}<span class=\"sr-only\">{}</span>", icon::chevrons_up_down().render(), text("Toggle")));
+    let header = format!(
+        "<div style=\"display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0 1rem\"><h4 style=\"font-size: 0.875rem; font-weight: 600; margin: 0\">{}</h4>{}</div>",
+        text("@peduarte starred 3 repositories"),
+        trigger
+    );
+    let content = c
+        .content()
+        .id(format!("{}-content", id))
+        .attr("style", "display: flex; flex-direction: column; gap: 0.5rem")
+        .render(&[row("@radix-ui/colors"), row("@stitches/react")].concat());
+    c.render(&[header, row("@radix-ui/primitives"), content].concat())
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+    body.push_str(&section("Demo", &example("repositories", &repos("co-demo", false))));
+    body.push_str(&section("Open by default", &example("open", &repos("co-open", true))));
+
+    let disabled = Collapsible::new().id("co-disabled").disabled(true);
+    let disabled_html = disabled.render(
+        &[
+            disabled.trigger().id("co-disabled-trigger").apply(Button::new().variant(Variant::Outline)).render(&text("Disabled")),
+            disabled.content().render(&row("Never shown")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Disabled", &example("disabled", &disabled_html)));
+
+    // A trigger outside the root, pointing at the content by id; plus an unstyled trigger.
+    let target = format!(
+        "<div style=\"display: flex; flex-direction: column; gap: 0.5rem; width: 350px\">{}{}</div>",
+        Trigger::new().id("co-target-trigger").target("co-target-content").apply(Button::new().variant(Variant::Outline)).render(&text("Show details")),
+        Content::new().id("co-target-content").render(&row("Details controlled by id."))
+    );
+    let plain = Collapsible::new().id("co-plain");
+    let plain_html = plain.render(
+        &[
+            plain.trigger().id("co-plain-trigger").render(&text("Unstyled trigger")),
+            plain.content().id("co-plain-content").render(&row("Searchable hidden text: castanet-until-found")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Triggers",
+        &[example("target by id", &target), example("unstyled trigger", &plain_html)].concat(),
+    ));
+
+    Page::new("Collapsible", "An interactive component which expands/collapses a panel.", body)
+}

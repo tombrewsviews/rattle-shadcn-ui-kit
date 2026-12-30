@@ -1,0 +1,17 @@
+//! Unit tests for `castanet::textarea`.
+
+use crate::t::T;
+use castanet::textarea::Textarea;
+
+pub fn run(t: &mut T) {
+    t.eq("default", &Textarea::new().render(), "<textarea class=\"cn-textarea\" data-slot=\"textarea\"></textarea>");
+    t.eq(
+        "attributes and escaped value",
+        &Textarea::new().id("m").name("msg").placeholder("Say \"hi\"").value("<b>&</b>").invalid(true).required(true).render(),
+        "<textarea id=\"m\" class=\"cn-textarea\" data-slot=\"textarea\" required=\"\" aria-invalid=\"true\" name=\"msg\" placeholder=\"Say &quot;hi&quot;\">&lt;b&gt;&amp;&lt;/b&gt;</textarea>",
+    );
+    t.contains("disabled", &Textarea::new().disabled(true).render(), " disabled=\"\"");
+    t.contains("readonly", &Textarea::new().readonly(true).render(), " readonly=\"\"");
+    t.contains("rows", &Textarea::new().rows(4).render(), " rows=\"4\"");
+    t.contains("leading newline kept", &Textarea::new().value("\nx").render(), ">\n\nx</textarea>");
+}

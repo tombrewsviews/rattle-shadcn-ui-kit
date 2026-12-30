@@ -1,0 +1,30 @@
+//! Unit tests for `castanet::drawer`.
+
+use crate::t::T;
+use castanet::button::Button;
+use castanet::drawer::{Close, Content, Description, Direction, Drawer, Footer, Header, Title, Trigger};
+
+pub fn run(t: &mut T) {
+    t.eq("root", &Drawer::new().render(""), "<div class=\"cn-drawer\" data-slot=\"drawer\" data-castanet-root=\"\"></div>");
+    let trig = Trigger::new().target("d1").apply(Button::new()).render("Open");
+    t.contains("trigger aria", &trig, "aria-haspopup=\"dialog\" aria-expanded=\"false\" data-state=\"closed\" aria-controls=\"d1\" commandfor=\"d1\" command=\"show-modal\" data-castanet-open=\"d1\"");
+    t.contains("plain trigger", &Trigger::new().render("x"), "<button class=\"cn-drawer-trigger\" type=\"button\" data-slot=\"drawer-trigger\"");
+
+    let c = Content::new().id("d1").render("body");
+    t.eq(
+        "content",
+        &c,
+        "<dialog id=\"d1\" class=\"cn-drawer-content group/drawer-content\" data-slot=\"drawer-content\" data-vaul-drawer=\"\" data-vaul-drawer-direction=\"bottom\" data-state=\"closed\" data-castanet-modal=\"\" data-castanet-outside-close=\"true\"><div class=\"cn-drawer-handle\" aria-hidden=\"true\"></div>body</dialog>",
+    );
+    t.eq("directions", &Direction::ALL.iter().map(|d| d.as_str()).collect::<Vec<_>>().join(","), "top,bottom,left,right");
+    t.contains("direction right", &Content::new().direction(Direction::Right).render(""), "data-vaul-drawer-direction=\"right\"");
+    t.contains("no outside close", &Content::new().close_on_outside_click(false).render(""), "data-castanet-outside-close=\"false\"");
+
+    t.eq("header", &Header::new().render(""), "<div class=\"cn-drawer-header\" data-slot=\"drawer-header\"></div>");
+    t.eq("footer", &Footer::new().render(""), "<div class=\"cn-drawer-footer\" data-slot=\"drawer-footer\"></div>");
+    t.eq("title", &Title::new().render("T"), "<h2 class=\"cn-drawer-title\" data-slot=\"drawer-title\">T</h2>");
+    t.eq("description", &Description::new().render("D"), "<p class=\"cn-drawer-description\" data-slot=\"drawer-description\">D</p>");
+    t.eq("close", &Close::new().render("x"), "<button class=\"cn-drawer-close\" type=\"button\" data-slot=\"drawer-close\" data-castanet-close=\"\">x</button>");
+    t.contains("close apply", &Close::new().apply(Button::new()).render("x"), "data-slot=\"button\"");
+    t.contains("escapes attrs", &Content::new().attr("title", "\"x\"").render(""), "title=\"&quot;x&quot;\"");
+}

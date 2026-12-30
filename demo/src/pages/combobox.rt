@@ -1,0 +1,187 @@
+//! Demo page for `castanet::combobox`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Variant};
+use castanet::combobox::{Chip, Chips, ChipsInput, Collection, Combobox, Content, Empty, Group, Input, Item, Label, List, Separator, Trigger, Value};
+use castanet::field;
+use castanet::layout::{Inline, Toolbar};
+use castanet::text;
+
+const FRAMEWORKS: [(&str, &str); 5] = [("next", "Next.js"), ("svelte", "SvelteKit"), ("nuxt", "Nuxt.js"), ("remix", "Remix"), ("astro", "Astro")];
+
+fn items(list: &[(&str, &str)]) -> String {
+    list.iter().map(|(v, t)| Item::new().value(*v).render(&text(t))).collect()
+}
+
+fn framework_content(id: &str) -> String {
+    Content::new().id(id).render(&[Empty::new().render(&text("No items found.")), List::new().render(&items(&FRAMEWORKS))].concat())
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn combobox-demo.
+    let basic = Combobox::new().id("cb-basic").name("framework").render(
+        &[Input::new().id("cb-basic-input").placeholder("Select a framework").group_class("demo-w-56").render(""), framework_content("cb-basic-content")].concat(),
+    );
+    body.push_str(&section("Combobox", &example("input with trigger, empty state", &basic)));
+
+    // Value, clear button, auto highlight, disabled items.
+    let clear = Combobox::new().id("cb-clear").value("remix").render(
+        &[Input::new().id("cb-clear-input").placeholder("Select a framework").show_clear(true).group_class("demo-w-56").render(""), framework_content("cb-clear-content")].concat(),
+    );
+    let auto = Combobox::new().id("cb-auto").auto_highlight(true).render(
+        &[
+            Input::new().id("cb-auto-input").placeholder("Auto highlight").group_class("demo-w-56").render(""),
+            Content::new().id("cb-auto-content").render(
+                &[
+                    Empty::new().render(&text("No items found.")),
+                    List::new().render(
+                        &[
+                            Item::new().value("next").render(&text("Next.js")),
+                            Item::new().value("svelte").disabled(true).render(&text("SvelteKit")),
+                            Item::new().value("nuxt").render(&text("Nuxt.js")),
+                            Item::new().value("remix").render(&text("Remix")),
+                        ]
+                        .concat(),
+                    ),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Options",
+        &example("default value with a clear button; auto highlight with a disabled item", &Inline::new().render(&[clear, auto].concat())),
+    ));
+
+    // Multiple with chips (shadcn combobox-multiple).
+    let chips = Combobox::new().id("cb-chips").name("frameworks").multiple(true).values(&["next", "astro"]).render(
+        &[
+            Chips::new().id("cb-chips-box").class("demo-w-sm").render(
+                &[Chip::new().value("next").render(&text("Next.js")), ChipsInput::new().id("cb-chips-input").placeholder("Add framework").render()].concat(),
+            ),
+            Content::new().id("cb-chips-content").anchor("cb-chips-box").render(&[Empty::new().render(&text("No items found.")), List::new().render(&items(&FRAMEWORKS))].concat()),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Multiple", &example("chips anchored to the chips box; Backspace removes the last", &chips)));
+
+    // Groups, labels, separators, collection.
+    let groups = Combobox::new().id("cb-groups").render(
+        &[
+            Input::new().id("cb-groups-input").placeholder("Select a timezone").group_class("demo-w-56").render(""),
+            Content::new().id("cb-groups-content").render(
+                &[
+                    Empty::new().render(&text("No timezones found.")),
+                    List::new().render(
+                        &[
+                            Group::new().render(
+                                &[
+                                    Label::new().render(&text("Americas")),
+                                    Collection::new().render(&items(&[("est", "New York (GMT-5)"), ("pst", "Los Angeles (GMT-8)"), ("brt", "São Paulo (GMT-3)")])),
+                                ]
+                                .concat(),
+                            ),
+                            Separator::new().render(),
+                            Group::new().render(
+                                &[
+                                    Label::new().render(&text("Europe")),
+                                    Collection::new().render(&items(&[("gmt", "London (GMT+0)"), ("cet", "Paris (GMT+1)"), ("eet", "Helsinki (GMT+2)")])),
+                                ]
+                                .concat(),
+                            ),
+                            Separator::new().render(),
+                            Group::new().render(
+                                &[
+                                    Label::new().render(&text("Asia")),
+                                    Collection::new().render(&items(&[("ist", "Mumbai (GMT+5:30)"), ("jst", "Tokyo (GMT+9)")])),
+                                ]
+                                .concat(),
+                            ),
+                        ]
+                        .concat(),
+                    ),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Groups", &example("groups with labels and separators; accents ignored (try \"sao\")", &groups)));
+
+    // Button trigger with the search input in the popup.
+    let countries = [("ar", "Argentina"), ("au", "Australia"), ("br", "Brazil"), ("ca", "Canada"), ("de", "Germany"), ("fr", "France"), ("in", "India"), ("jp", "Japan"), ("pl", "Poland"), ("es", "Spain"), ("gb", "United Kingdom"), ("us", "United States")];
+    let trigger = Combobox::new().id("cb-trigger").render(
+        &[
+            Trigger::new()
+                .id("cb-trigger-button")
+                .button(Button::new().variant(Variant::Outline).attr("style", "width:16rem;justify-content:space-between;font-weight:400"))
+                .render(&Value::new().placeholder("Select a country").render("")),
+            Content::new().id("cb-trigger-content").render(
+                &[
+                    Input::new().id("cb-trigger-search").placeholder("Search").show_trigger(false).render(""),
+                    Empty::new().render(&text("No countries found.")),
+                    List::new().render(&items(&countries)),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Trigger", &example("button trigger with a value, search inside the popup", &trigger)));
+
+    // States.
+    let disabled = Combobox::new().disabled(true).render(&[Input::new().placeholder("Disabled").group_class("demo-w-48").render(""), framework_content("cb-disabled-content")].concat());
+    let invalid = Combobox::new().render(&[Input::new().placeholder("Invalid").invalid(true).group_class("demo-w-48").render(""), framework_content("cb-invalid-content")].concat());
+    let no_trigger = Combobox::new().render(&[Input::new().placeholder("No trigger").show_trigger(false).group_class("demo-w-48").render(""), framework_content("cb-notrigger-content")].concat());
+    body.push_str(&section("States", &example("disabled, invalid, without trigger", &Inline::new().render(&[disabled, invalid, no_trigger].concat()))));
+
+    // Compositions: form field and a toolbar row.
+    let form = format!(
+        "<form id=\"cb-form\" class=\"demo-w-sm\" action=\"#submitted\">{}</form>",
+        field::Group::new().render(
+            &[
+                field::Field::new().render(
+                    &[
+                        field::Label::new().for_id("cb-form-input").render(&text("Framework")),
+                        Combobox::new().name("fw").render(&[Input::new().id("cb-form-input").placeholder("Select a framework").render(""), framework_content("cb-form-content")].concat()),
+                        field::Description::new().render(&text("The value is submitted from a hidden input.")),
+                    ]
+                    .concat(),
+                ),
+                Button::new().submit().id("cb-form-submit").render(&text("Submit")),
+            ]
+            .concat()
+        )
+    );
+    let assignee = [("olivia", "Olivia Martin"), ("jackson", "Jackson Lee"), ("isabella", "Isabella Nguyen"), ("william", "William Kim")];
+    let toolbar = Toolbar::new().render(
+        &[
+            field::Field::new().render(
+                &[
+                    field::Label::new().for_id("cb-tb-assignee").render(&text("Assignee")),
+                    Combobox::new().render(&[Input::new().id("cb-tb-assignee").placeholder("Anyone").show_clear(true).render(""), Content::new().render(&[Empty::new().render(&text("No one.")), List::new().render(&items(&assignee))].concat())].concat()),
+                ]
+                .concat(),
+            ),
+            field::Field::new().render(
+                &[
+                    field::Label::new().for_id("cb-tb-framework").render(&text("Framework")),
+                    Combobox::new().render(&[Input::new().id("cb-tb-framework").placeholder("Any framework").render(""), framework_content("cb-tb-content")].concat()),
+                ]
+                .concat(),
+            ),
+            Button::new().render(&text("Apply")),
+            Button::new().variant(Variant::Ghost).render(&text("Reset")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Compositions",
+        &[example("form field with label and description", &form), example("filter toolbar: labelled comboboxes and actions", &toolbar)].concat(),
+    ));
+
+    Page::new("Combobox", "Autocomplete input and command palette with a list of suggestions.", body)
+}

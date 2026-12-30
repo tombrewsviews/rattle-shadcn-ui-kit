@@ -1,0 +1,31 @@
+/* Checkbox: class strings from shadcn/ui new-york-v4 ui/checkbox.tsx.
+   Castanet renders a native <input type="checkbox">, so the native checked state is the source of
+   truth: upstream's `data-[state=checked]:` becomes `checked:` (data-state still mirrors it, kept in
+   sync by js/checkbox.js, for selectors outside the checkbox). Everything else is verbatim. The
+   `peer` marker class is in the markup. */
+
+.cn-checkbox {
+  @apply size-4 shrink-0 rounded-[4px] border border-input shadow-xs transition-shadow outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 checked:border-primary checked:bg-primary checked:text-primary-foreground dark:bg-input/30 dark:aria-invalid:ring-destructive/40 dark:checked:bg-primary;
+  /* Castanet: drop the user-agent checkbox (appearance, margin) and anchor the indicator. */
+  appearance: none;
+  margin: 0;
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* CheckboxIndicator ("grid place-content-center text-current transition-none") holding
+   <CheckIcon className="size-3.5" />. An <input> has no children, so the indicator is ::after:
+   Lucide's `check` (stroke 2, round caps) as a clip-path polygon filled with currentColor. A
+   clip-path needs no image, so a strict CSP img-src doesn't block it. Radix shows the indicator when
+   checked or indeterminate. */
+.cn-checkbox:checked::after,
+.cn-checkbox:indeterminate::after {
+  @apply size-3.5 text-current transition-none;
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  background-color: currentColor;
+  clip-path: polygon(19.61% 47.05%, 37.5% 64.94%, 80.39% 22.05%, 83.33% 20.83%, 86.28% 22.05%, 87.5% 25%, 86.28% 27.95%, 37.5% 76.73%, 13.72% 52.95%, 12.5% 50%, 13.72% 47.05%, 16.67% 45.83%);
+}

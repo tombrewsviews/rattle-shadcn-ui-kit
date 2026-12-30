@@ -1,0 +1,146 @@
+//! Demo page for `castanet::tooltip`.
+
+use crate::shell::{example, section, Page};
+use castanet::button::{Button, Size as ButtonSize, Variant};
+use castanet::checkbox::Checkbox;
+use castanet::icon::Icon;
+use castanet::layout::{Inline, Toolbar};
+use castanet::tooltip::{Content, Provider, Tooltip, Trigger};
+use castanet::{icon, text, Align, Side};
+
+/// Lucide `bold`, `italic`, `underline` (ISC).
+
+fn tip(button: Button, label: &str, content: Content, tip_text: &str) -> String {
+    Tooltip::new().render(&[Trigger::new().apply(button).render(label), content.render(&text(tip_text))].concat())
+}
+
+fn icon_tip(id: &str, icon_html: &str, label: &str) -> String {
+    tip(
+        Button::new().variant(Variant::Ghost).size(ButtonSize::Icon).id(id).aria("label", label),
+        icon_html,
+        Content::new().id(format!("tip-{}", id)),
+        label,
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn tooltip-demo.
+    let demo = tip(Button::new().variant(Variant::Outline).id("trigger-demo"), &text("Hover"), Content::new().id("tip-demo"), "Add to library");
+    body.push_str(&section("Tooltip", &example("hover or focus the button", &demo)));
+
+    // Sides and alignment.
+    let mut sides = String::new();
+    for side in [Side::Top, Side::Right, Side::Bottom, Side::Left].iter() {
+        let s = side.as_str();
+        sides.push_str(&tip(
+            Button::new().variant(Variant::Outline).id(format!("trigger-{}", s)),
+            &text(s),
+            Content::new().id(format!("tip-{}", s)).side(*side),
+            &format!("On the {}", s),
+        ));
+    }
+    let mut aligns = String::new();
+    for align in [Align::Start, Align::End].iter() {
+        let a = align.as_str();
+        aligns.push_str(&tip(
+            Button::new().variant(Variant::Outline).id(format!("trigger-align-{}", a)),
+            &text(&format!("align {}", a)),
+            Content::new().id(format!("tip-align-{}", a)).side(Side::Bottom).align(*align),
+            &format!("Aligned to the {} of the trigger", a),
+        ));
+    }
+    body.push_str(&section(
+        "Placement",
+        &[example("side", &Inline::new().render(&sides)), example("align", &Inline::new().render(&aligns))].concat(),
+    ));
+
+    // Provider with a delay: the first tooltip waits, neighbours open at once (skip delay).
+    let toolbar = Provider::new().delay_duration(500).render(&Toolbar::new().gap(castanet::layout::Gap::Xs).attr("role", "group").aria("label", "Text formatting").render(
+        &[
+            icon_tip("format-bold", &icon::bold().render(), "Bold"),
+            icon_tip("format-italic", &icon::italic().render(), "Italic"),
+            icon_tip("format-underline", &icon::underline().render(), "Underline"),
+        ]
+        .concat(),
+    ));
+    body.push_str(&section("Provider", &example("delay 500ms, then instant while moving along the toolbar", &toolbar)));
+
+    // Long text balances; a disabled button needs a wrapper as trigger; hidden content.
+    let long = tip(
+        Button::new().variant(Variant::Outline).id("trigger-long"),
+        &text("Long text"),
+        Content::new().id("tip-long").attr("style", "max-width:16rem"),
+        "Tooltips keep to a few words. Longer text wraps and is balanced across lines.",
+    );
+    let disabled = Tooltip::new().render(
+        &[
+            Trigger::new().span(true).id("trigger-disabled").render(&Button::new().variant(Variant::Outline).disabled(true).render(&text("Disabled"))),
+            Content::new().id("tip-disabled").render(&text("This action is unavailable")),
+        ]
+        .concat(),
+    );
+    let hidden = tip(Button::new().variant(Variant::Outline).id("trigger-hidden"), &text("Hidden tooltip"), Content::new().id("tip-hidden").hidden(true), "Never shown");
+    let not_hoverable = Tooltip::new().disable_hoverable_content(true).render(
+        &[
+            Trigger::new().apply(Button::new().variant(Variant::Outline).id("trigger-nohover")).render(&text("Not hoverable")),
+            Content::new().id("tip-nohover").render(&text("Closes as soon as the pointer leaves")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section(
+        "Options",
+        &example("long text, disabled button, hidden content, disable_hoverable_content", &Inline::new().render(&[long, disabled, hidden, not_hoverable].concat())),
+    ));
+
+    // A stateful control as the trigger: it keeps its own data-state (checked / unchecked).
+    let check = Tooltip::new().render(
+        &[
+            format!(
+                "<label style=\"display:inline-flex;align-items:center;gap:0.5rem\">{}{}</label>",
+                Checkbox::new().id("trigger-check").checked(true).attr("data-castanet-trigger", "tooltip").render(),
+                text("Notify me")
+            ),
+            Content::new().id("tip-check").render(&text("Sends an email when it changes")),
+        ]
+        .concat(),
+    );
+    body.push_str(&section("Stateful trigger", &example("a checkbox keeps its checked state while the tooltip opens", &check)));
+
+    // Composition: icon actions on table rows.
+    let mut rows = String::new();
+    for (i, (inv, amount)) in [("INV001", "$250.00"), ("INV002", "$150.00"), ("INV003", "$350.00")].iter().enumerate() {
+        let n = i + 1;
+        rows.push_str(&format!(
+            "<tr style=\"border-bottom:1px solid var(--border)\"><td style=\"padding:0.5rem;font-weight:500\">{}</td><td style=\"padding:0.5rem\">{}</td><td style=\"padding:0.25rem 0.5rem;text-align:right\"><span style=\"display:inline-flex;gap:0.25rem\">{}{}</span></td></tr>",
+            text(inv),
+            text(amount),
+            tip(
+                Button::new().variant(Variant::Ghost).size(ButtonSize::IconSm).id(format!("row-{}-download", n)).aria("label", "Download"),
+                &icon::arrow_right().render(),
+                Content::new().id(format!("tip-row-{}-download", n)),
+                "Download invoice",
+            ),
+            tip(
+                Button::new().variant(Variant::Ghost).size(ButtonSize::IconSm).id(format!("row-{}-more", n)).aria("label", "More"),
+                &icon::more_horizontal().render(),
+                Content::new().id(format!("tip-row-{}-more", n)).side(Side::Left),
+                "More actions",
+            ),
+        ));
+    }
+    let table = format!(
+        "<table style=\"width:100%;max-width:32rem;border-collapse:collapse;font-size:0.875rem\"><thead><tr style=\"border-bottom:1px solid var(--border);text-align:left\"><th style=\"padding:0.5rem;font-weight:500\">{}</th><th style=\"padding:0.5rem;font-weight:500\">{}</th><th></th></tr></thead><tbody>{}</tbody></table>",
+        text("Invoice"),
+        text("Amount"),
+        rows
+    );
+    body.push_str(&section("In a page", &example("icon actions in table rows", &table)));
+
+    Page::new(
+        "Tooltip",
+        "A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.",
+        body,
+    )
+}

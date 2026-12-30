@@ -1,0 +1,248 @@
+//! Bubble: port of shadcn/ui `bubble` (new-york-v4). Port path A (HTML + CSS).
+//!
+//! A chat bubble. shadcn `BubbleGroup`, `Bubble`, `BubbleContent`, `BubbleReactions` →
+//! `bubble::{Group, Bubble, Content, Reactions}`. The variant sits on `Bubble` and colours its
+//! `Content`; `.align(Align::End)` pushes the bubble to the right (it also follows an enclosing
+//! `message::Message` with `align=end`). `Content` is a `<div>`, or a `<button>` / `<a>`
+//! (shadcn's `asChild`) for a clickable bubble, which gets hover and focus styles.
+//!
+//! ```ignore
+//! use castanet::bubble::{Bubble, Content, Reactions, Variant};
+//! use castanet::text;
+//! Bubble::new().variant(Variant::Secondary).render(&format!("{}{}",
+//!     Content::new().render(&text("Sounds good!")),
+//!     Reactions::new().aria("label", "Reactions: thumbs up").render("👍")));
+//! ```
+
+use crate::core::{element, safe_url, Attrs};
+
+/// shadcn `bubbleVariants` variant (`data-variant`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Variant {
+    #[default]
+    Default,
+    Secondary,
+    Muted,
+    Tinted,
+    Outline,
+    Ghost,
+    Destructive,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 7] = [
+        Variant::Default,
+        Variant::Secondary,
+        Variant::Muted,
+        Variant::Tinted,
+        Variant::Outline,
+        Variant::Ghost,
+        Variant::Destructive,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Variant::Default => "default",
+            Variant::Secondary => "secondary",
+            Variant::Muted => "muted",
+            Variant::Tinted => "tinted",
+            Variant::Outline => "outline",
+            Variant::Ghost => "ghost",
+            Variant::Destructive => "destructive",
+        }
+    }
+}
+
+/// `align` of `Bubble` and `Reactions` (`data-align`).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Align {
+    #[default]
+    Start,
+    End,
+}
+
+impl Align {
+    pub const ALL: [Align; 2] = [Align::Start, Align::End];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Align::Start => "start",
+            Align::End => "end",
+        }
+    }
+}
+
+/// `side` of `Reactions` (`data-side`): which edge of the bubble they overlap.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Side {
+    Top,
+    #[default]
+    Bottom,
+}
+
+impl Side {
+    pub const ALL: [Side; 2] = [Side::Top, Side::Bottom];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Side::Top => "top",
+            Side::Bottom => "bottom",
+        }
+    }
+}
+
+/// shadcn `BubbleGroup`: a column of consecutive bubbles.
+#[derive(Default, Clone, Debug)]
+pub struct Group {
+    attrs: Attrs,
+}
+
+impl Group {
+    pub fn new() -> Self {
+        Group::default()
+    }
+
+    crate::common_builders!();
+
+    /// `children` is trusted HTML (`Bubble`s).
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-bubble-group", &[("data-slot", "bubble-group")], &self.attrs, children)
+    }
+}
+
+/// shadcn `Bubble`: `<div data-slot="bubble" data-variant data-align>`.
+#[derive(Default, Clone, Debug)]
+pub struct Bubble {
+    attrs: Attrs,
+    variant: Variant,
+    align: Align,
+}
+
+impl Bubble {
+    pub fn new() -> Self {
+        Bubble::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// `children` is trusted HTML: a `Content` and optional `Reactions`.
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-bubble group/bubble",
+            &[
+                ("data-slot", "bubble"),
+                ("data-variant", self.variant.as_str()),
+                ("data-align", self.align.as_str()),
+            ],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+#[derive(Default, Clone, Debug, PartialEq)]
+enum Tag {
+    #[default]
+    Div,
+    Button,
+    Link(String),
+}
+
+/// shadcn `BubbleContent`: `<div data-slot="bubble-content">`; `.button()` renders a
+/// `<button type="button">` and `.href(url)` an `<a>` (shadcn's `asChild`).
+#[derive(Default, Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    tag: Tag,
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// Renders a `<button type="button">` (a bubble that does something when clicked).
+    pub fn button(mut self) -> Self {
+        self.tag = Tag::Button;
+        self
+    }
+
+    /// Renders an `<a href>`. Unsafe schemes become `#`.
+    pub fn href(mut self, url: impl Into<String>) -> Self {
+        let url: String = url.into();
+        self.tag = Tag::Link(safe_url(&url));
+        self
+    }
+
+    /// `children` is trusted HTML (wrap text in `castanet::text()`).
+    pub fn render(&self, children: &str) -> String {
+        let slot = ("data-slot", "bubble-content");
+        match &self.tag {
+            Tag::Div => element("div", "cn-bubble-content", &[slot], &self.attrs, children),
+            Tag::Button => element("button", "cn-bubble-content", &[slot, ("type", "button")], &self.attrs, children),
+            Tag::Link(url) => element("a", "cn-bubble-content", &[slot, ("href", url.as_str())], &self.attrs, children),
+        }
+    }
+}
+
+/// shadcn `BubbleReactions`: a pill overlapping the bubble's top or bottom edge
+/// (`data-side`, default bottom) at its start or end (`data-align`, default end).
+/// Give it an accessible name (`.aria("label", …)`) when it holds only emoji.
+#[derive(Clone, Debug)]
+pub struct Reactions {
+    attrs: Attrs,
+    side: Side,
+    align: Align,
+}
+
+impl Default for Reactions {
+    fn default() -> Self {
+        Reactions { attrs: Attrs::default(), side: Side::Bottom, align: Align::End }
+    }
+}
+
+impl Reactions {
+    pub fn new() -> Self {
+        Reactions::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// `children` is trusted HTML (emoji, or small buttons).
+    pub fn render(&self, children: &str) -> String {
+        element(
+            "div",
+            "cn-bubble-reactions",
+            &[
+                ("data-slot", "bubble-reactions"),
+                ("data-align", self.align.as_str()),
+                ("data-side", self.side.as_str()),
+            ],
+            &self.attrs,
+            children,
+        )
+    }
+}

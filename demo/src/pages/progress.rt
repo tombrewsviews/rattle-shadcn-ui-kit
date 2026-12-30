@@ -1,0 +1,47 @@
+//! Demo page for `castanet::progress`.
+
+use crate::shell::{example, section, Page};
+use castanet::progress::Progress;
+use castanet::text;
+
+fn row(label: &str, bar: &str) -> String {
+    format!(
+        "<div style=\"display:grid;grid-template-columns:7rem 1fr;align-items:center;gap:1rem\"><span class=\"demo-muted\">{}</span>{}</div>",
+        text(label),
+        bar
+    )
+}
+
+pub fn page() -> Page {
+    let mut body = String::new();
+
+    // shadcn progress-demo (value 66, w-[60%]).
+    let demo = Progress::new().value(66.0).id("progress-demo").aria("label", "Upload").attr("style", "width:60%").render();
+    body.push_str(&section("Demo", &example("progress demo", &demo)));
+
+    let mut values = String::new();
+    for v in [0.0, 13.0, 33.0, 50.0, 80.0, 100.0].iter() {
+        values.push_str(&row(
+            &format!("{}%", v),
+            &Progress::new().value(*v).id(format!("progress-{}", v)).aria("label", format!("Value {}", v)).render(),
+        ));
+    }
+    body.push_str(&section(
+        "Values",
+        &example("values", &format!("<div style=\"display:flex;flex-direction:column;gap:1rem;max-width:28rem\">{}</div>", values)),
+    ));
+
+    let states = [
+        row("No value", &Progress::new().id("progress-indeterminate").aria("label", "Indeterminate").render()),
+        row("Out of range", &Progress::new().value(140.0).id("progress-out-of-range").aria("label", "Out of range").render()),
+        row("3 of 8", &Progress::new().value(3.0).max(8.0).id("progress-max").aria("label", "Steps").render()),
+        row("Live", &Progress::new().value(10.0).id("progress-live").aria("label", "Live").render()),
+    ]
+    .concat();
+    body.push_str(&section(
+        "States",
+        &example("indeterminate max live", &format!("<div style=\"display:flex;flex-direction:column;gap:1rem;max-width:28rem\">{}</div>", states)),
+    ));
+
+    Page::new("Progress", "Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.", body)
+}

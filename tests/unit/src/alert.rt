@@ -1,0 +1,18 @@
+//! Unit tests for `castanet::alert`.
+
+use crate::t::T;
+use castanet::alert::{Alert, Description, Title, Variant};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "default alert",
+        &Alert::new().render("x"),
+        "<div class=\"cn-alert\" data-slot=\"alert\" data-variant=\"default\" role=\"alert\">x</div>",
+    );
+    t.contains("destructive", &Alert::new().variant(Variant::Destructive).render(""), "data-variant=\"destructive\"");
+    t.eq("title", &Title::new().render("T"), "<div class=\"cn-alert-title\" data-slot=\"alert-title\">T</div>");
+    t.eq("description", &Description::new().class("x").render("D"), "<div class=\"cn-alert-description x\" data-slot=\"alert-description\">D</div>");
+    t.contains("role can be overridden", &Alert::new().attr("role", "status").render(""), "role=\"status\"");
+    t.lacks("no duplicate role", &Alert::new().attr("role", "status").render(""), "role=\"alert\"");
+    t.ok("variants", Variant::ALL.len() == 2, "");
+}

@@ -1,0 +1,12 @@
+//! Unit tests for `castanet::label`.
+
+use crate::t::T;
+use castanet::label::Label;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "label",
+        &Label::new().for_id("x").render("Name"),
+        "<label class=\"cn-label\" data-slot=\"label\" for=\"x\">Name</label>",
+    );
+}

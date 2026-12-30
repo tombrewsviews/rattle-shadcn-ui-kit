@@ -1,0 +1,28 @@
+/* Breadcrumb: class strings verbatim from shadcn/ui new-york-v4 ui/breadcrumb.tsx. */
+
+.cn-breadcrumb-list {
+  @apply flex flex-wrap items-center gap-1.5 text-sm break-words text-muted-foreground sm:gap-2.5;
+}
+.cn-breadcrumb-item {
+  @apply inline-flex items-center gap-1.5;
+}
+
+.cn-breadcrumb-link {
+  @apply transition-colors hover:text-foreground;
+}
+
+.cn-breadcrumb-page {
+  @apply font-normal text-foreground;
+}
+
+.cn-breadcrumb-separator {
+  @apply [&>svg]:size-3.5;
+}
+
+.cn-breadcrumb-ellipsis {
+  @apply flex size-9 items-center justify-center;
+}
+/* <MoreHorizontal className="size-4" /> */
+.cn-breadcrumb-ellipsis-icon {
+  @apply size-4;
+}

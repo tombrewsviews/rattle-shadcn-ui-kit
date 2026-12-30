@@ -1,0 +1,23 @@
+//! Unit tests for `castanet::icon`.
+
+use crate::t::T;
+use castanet::icon::{self, Icon};
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "check",
+        &icon::check().render(),
+        "<svg class=\"lucide lucide-check cn-icon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg>",
+    );
+    let sized = icon::x().size(16).render();
+    t.contains("size sets width/height", &sized, "width=\"16\" height=\"16\"");
+    t.contains("size opts out of [class*='size-'] rules", &sized, "cn-icon-size-custom");
+    let labelled = icon::search().label("Search \"all\"").render();
+    t.contains("label", &labelled, "role=\"img\" aria-label=\"Search &quot;all&quot;\"");
+    t.lacks("labelled is not hidden", &labelled, "aria-hidden");
+    t.lacks("aria_hidden(false)", &icon::info().aria_hidden(false).render(), "aria-hidden");
+    t.contains("custom", &Icon::custom("star", "<path d=\"M1 1\"/>").render(), "lucide-star");
+    t.contains("trash_2 is lucide trash-2", &icon::trash_2().render(), "class=\"lucide lucide-trash-2 cn-icon\"");
+    t.contains("octagon_x paths", &icon::octagon_x().render(), "<path d=\"m15 9-6 6\"/>");
+    t.contains("panels_top_left", &icon::panels_top_left().render(), "lucide-panels-top-left");
+}

@@ -1,0 +1,29 @@
+//! Unit tests for `castanet::progress`.
+
+use crate::t::T;
+use castanet::progress::Progress;
+
+pub fn run(t: &mut T) {
+    t.eq(
+        "value 66",
+        &Progress::new().value(66.0).render(),
+        "<div class=\"cn-progress\" data-slot=\"progress\" role=\"progressbar\" aria-valuemax=\"100\" aria-valuemin=\"0\" aria-valuenow=\"66\" aria-valuetext=\"66%\" data-state=\"loading\" data-value=\"66\" data-max=\"100\"><div class=\"cn-progress-indicator\" data-slot=\"progress-indicator\" data-state=\"loading\" data-value=\"66\" data-max=\"100\" style=\"transform: translateX(-34%)\"></div></div>",
+    );
+    let none = Progress::new().render();
+    t.contains("indeterminate", &none, "data-state=\"indeterminate\"");
+    t.lacks("no valuenow", &none, "aria-valuenow");
+    t.lacks("no data-value", &none, "data-value");
+    t.contains("empty bar", &none, "translateX(-100%)");
+    t.contains("out of range", &Progress::new().value(101.0).render(), "data-state=\"indeterminate\"");
+    t.contains("negative", &Progress::new().value(-1.0).render(), "data-state=\"indeterminate\"");
+    t.contains("NaN", &Progress::new().value(f64::NAN).render(), "data-state=\"indeterminate\"");
+    t.contains("complete", &Progress::new().value(100.0).render(), "data-state=\"complete\"");
+    let m = Progress::new().value(3.0).max(8.0).render();
+    t.contains("max", &m, "aria-valuemax=\"8\"");
+    t.contains("max label", &m, "aria-valuetext=\"38%\"");
+    // Radix rounds the raw percentage once (Math.round(value / max * 100)), not a pre-rounded one.
+    t.contains("label rounds once", &Progress::new().value(12.4951).render(), "aria-valuetext=\"12%\"");
+    t.contains("max transform", &m, "translateX(-62.5%)");
+    t.contains("bad max falls back", &Progress::new().value(5.0).max(0.0).render(), "aria-valuemax=\"100\"");
+    t.contains("fraction", &Progress::new().value(33.3).render(), "aria-valuenow=\"33.3\"");
+}

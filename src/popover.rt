@@ -1,0 +1,239 @@
+//! Popover: port of shadcn/ui `popover` (new-york-v4). Port path B: the
+//! `popover` attribute puts the content in the top layer; `js/popover.js`
+//! opens and closes it (with the exit animation), positions it next to the
+//! trigger or `Anchor` (side/align/offsets with flip and clamp) and handles
+//! focus and dismissal.
+//!
+//! shadcn → Castanet: `Popover` → `popover::Popover`, `PopoverTrigger` →
+//! `Trigger`, `PopoverContent` → `Content`, `PopoverAnchor` → `Anchor`,
+//! `PopoverHeader` / `Title` / `Description` → same names. Radix's
+//! `Popover.Portal` has no part (the top layer is the portal).
+//!
+//! ```ignore
+//! use castanet::{button::{Button, Variant}, popover, text};
+//! popover::Popover::new().render(&[
+//!     popover::Trigger::new().apply(Button::new().variant(Variant::Outline)).render(&text("Open popover")),
+//!     popover::Content::new().render(&[
+//!         popover::Header::new().render(&[
+//!             popover::Title::new().render(&text("Dimensions")),
+//!             popover::Description::new().render(&text("Set the dimensions for the layer.")),
+//!         ].concat()),
+//!     ].concat()),
+//! ].concat());
+//! ```
+//!
+//! Behaviour (JS): a click on the trigger toggles the content and moves focus
+//! into it (its first focusable element, else the content itself). Esc closes
+//! it and refocuses the trigger; a pointer press outside, or focus leaving
+//! both trigger and content, closes it. Events on the content:
+//! `castanet:open`, `castanet:close`.
+
+use crate::button::Button;
+use crate::core::{element, Align, Attrs, Side};
+
+/// shadcn `Popover` (Radix Root): `<div data-slot="popover">` with
+/// `display: contents`, pairing its `Trigger`, optional `Anchor` and `Content`.
+#[derive(Default, Clone, Debug)]
+pub struct Popover {
+    attrs: Attrs,
+}
+
+impl Popover {
+    pub fn new() -> Self {
+        Popover::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-popover", &[("data-slot", "popover")], &self.attrs, children)
+    }
+}
+
+const TRIGGER_BEHAVIOUR: [(&str, &str); 4] = [
+    ("aria-haspopup", "dialog"),
+    ("aria-expanded", "false"),
+    ("data-state", "closed"),
+    ("data-castanet-trigger", "popover"),
+];
+
+/// shadcn `PopoverTrigger`.
+#[derive(Default, Clone, Debug)]
+pub struct Trigger {
+    attrs: Attrs,
+}
+
+impl Trigger {
+    pub fn new() -> Self {
+        Trigger::default()
+    }
+
+    crate::common_builders!();
+
+    /// `<PopoverTrigger asChild><Button …/></PopoverTrigger>`: the button
+    /// with the trigger behaviour (keeps `data-slot="button"`). Builders set
+    /// on the trigger carry over to the button.
+    pub fn apply(&self, button: Button) -> Button {
+        let mut b = button;
+        for pair in TRIGGER_BEHAVIOUR.iter() {
+            b = b.attr(pair.0, pair.1);
+        }
+        for (name, value) in self.attrs.entries() {
+            b = b.attr(name, value);
+        }
+        b
+    }
+
+    /// An unstyled `<button data-slot="popover-trigger">`.
+    pub fn render(&self, children: &str) -> String {
+        let mut d: Vec<(&str, &str)> = vec![("type", "button"), ("data-slot", "popover-trigger")];
+        for pair in TRIGGER_BEHAVIOUR.iter() {
+            d.push(*pair);
+        }
+        element("button", "cn-popover-trigger", &d, &self.attrs, children)
+    }
+}
+
+/// shadcn `PopoverContent`: `<div popover role="dialog">`, `w-72` by default.
+#[derive(Clone, Debug)]
+pub struct Content {
+    attrs: Attrs,
+    side: Side,
+    align: Align,
+    side_offset: i32,
+    align_offset: i32,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content { attrs: Attrs::default(), side: Side::Bottom, align: Align::Center, side_offset: 4, align_offset: 0 }
+    }
+}
+
+impl Content {
+    pub fn new() -> Self {
+        Content::default()
+    }
+
+    crate::common_builders!();
+
+    /// Preferred side (default bottom); flips when there is no room.
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// Alignment along the trigger (default center, as shadcn).
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Gap to the trigger in px (default 4, as shadcn).
+    pub fn side_offset(mut self, px: i32) -> Self {
+        self.side_offset = px;
+        self
+    }
+
+    /// Shift along the trigger in px (default 0).
+    pub fn align_offset(mut self, px: i32) -> Self {
+        self.align_offset = px;
+        self
+    }
+
+    pub fn render(&self, children: &str) -> String {
+        let so = self.side_offset.to_string();
+        let ao = self.align_offset.to_string();
+        element(
+            "div",
+            "cn-popover-content",
+            &[
+                ("popover", "manual"),
+                ("role", "dialog"),
+                ("tabindex", "-1"),
+                ("data-slot", "popover-content"),
+                ("data-state", "closed"),
+                ("data-side", self.side.as_str()),
+                ("data-align", self.align.as_str()),
+                ("data-side-offset", so.as_str()),
+                ("data-align-offset", ao.as_str()),
+            ],
+            &self.attrs,
+            children,
+        )
+    }
+}
+
+/// shadcn `PopoverAnchor`: the content is positioned against this element
+/// instead of the trigger.
+#[derive(Default, Clone, Debug)]
+pub struct Anchor {
+    attrs: Attrs,
+}
+
+impl Anchor {
+    pub fn new() -> Self {
+        Anchor::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-popover-anchor", &[("data-slot", "popover-anchor")], &self.attrs, children)
+    }
+}
+
+/// shadcn `PopoverHeader`.
+#[derive(Default, Clone, Debug)]
+pub struct Header {
+    attrs: Attrs,
+}
+
+impl Header {
+    pub fn new() -> Self {
+        Header::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-popover-header", &[("data-slot", "popover-header")], &self.attrs, children)
+    }
+}
+
+/// shadcn `PopoverTitle`: a `<div>` (as upstream); the JS points the
+/// content's `aria-labelledby` at it.
+#[derive(Default, Clone, Debug)]
+pub struct Title {
+    attrs: Attrs,
+}
+
+impl Title {
+    pub fn new() -> Self {
+        Title::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("div", "cn-popover-title", &[("data-slot", "popover-title")], &self.attrs, children)
+    }
+}
+
+/// shadcn `PopoverDescription`: `<p>`, the content's `aria-describedby`.
+#[derive(Default, Clone, Debug)]
+pub struct Description {
+    attrs: Attrs,
+}
+
+impl Description {
+    pub fn new() -> Self {
+        Description::default()
+    }
+
+    crate::common_builders!();
+
+    pub fn render(&self, children: &str) -> String {
+        element("p", "cn-popover-description", &[("data-slot", "popover-description")], &self.attrs, children)
+    }
+}
