@@ -5789,6 +5789,12 @@
       }
     }
   }
+  .cn-input-group-addon[data-align="inline-start"]:has(> :is([data-slot="popover"], [data-slot="dropdown-menu"], [data-slot="tooltip"]) > button) {
+    margin-left: -0.45rem;
+  }
+  .cn-input-group-addon[data-align="inline-end"]:has(> :is([data-slot="popover"], [data-slot="dropdown-menu"], [data-slot="tooltip"]) > button) {
+    margin-right: -0.45rem;
+  }
   .cn-input-otp-container {
     display: flex;
     align-items: center;
@@ -11198,6 +11204,13 @@
   .cn-toolbar:has(> [data-slot="field"] > :is([data-slot="field-description"], [data-slot="field-error"])) {
     padding-bottom: calc(var(--spacing) * 7);
     row-gap: calc(var(--spacing) * 9);
+  }
+  .cn-toolbar > [data-slot="field"]:has(+ [data-slot="field"] > :is([data-slot="field-description"], [data-slot="field-error"])) > :is([data-slot="field-description"], [data-slot="field-error"]) {
+    max-width: 100%;
+  }
+  .cn-toolbar:has(> [data-slot="field"] > :is([data-slot="field-description"], [data-slot="field-error"])):has(> [data-slot="field"] + [data-slot="field"] > :is([data-slot="field-description"], [data-slot="field-error"])) {
+    padding-bottom: calc(var(--spacing) * 12);
+    row-gap: calc(var(--spacing) * 14);
   }
   .cn-toolbar[data-size="sm"] :is([data-slot="input"], [data-slot="native-select-wrapper"], [data-slot="native-select"], [data-slot="select-trigger"], [data-slot="input-group"], [data-slot="toggle"][data-size="default"], [data-slot="button"][data-size="default"]) {
     height: calc(var(--spacing) * 8);

@@ -135,6 +135,10 @@ pub fn run(t: &mut T) {
     let x = Calendar::new().month(2025, 6).output("lbl").close_popover_on_select(true).render();
     t.contains("output + close", &x, "data-close-popover=\"true\"");
     t.contains("output", &x, "data-output=\"lbl\"");
+    let bound = Calendar::new().month(2025, 6).input("due").render();
+    t.contains("input binding", &bound, "data-input=\"due\"");
+    t.contains("input binding escaped", &Calendar::new().month(2025, 6).input("a\"b<c").render(), "data-input=\"a&quot;b&lt;c\"");
+    t.ok("no input binding by default", !x.contains("data-input"), "");
 
     // Extreme inputs must not panic (Rattle aborts on overflow).
     t.ok("add_days saturates", Date::new(2025, 1, 1).add_days(i64::MAX).year() == i32::MAX, "");

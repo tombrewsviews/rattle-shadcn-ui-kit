@@ -67,3 +67,13 @@
 .cn-textarea.cn-input-group-control {
   @apply flex-1 resize-none rounded-none border-0 bg-transparent py-3 shadow-none focus-visible:ring-0 dark:bg-transparent;
 }
+
+/* Castanet: asChild has no wrapper, but a Popover / DropdownMenu / Tooltip root (display: contents)
+   sits between the addon and its trigger button here, so upstream's has-[>button] margins also
+   apply through it (the date picker with input's calendar button). */
+.cn-input-group-addon[data-align="inline-start"]:has(> :is([data-slot="popover"], [data-slot="dropdown-menu"], [data-slot="tooltip"]) > button) {
+  @apply ml-[-0.45rem];
+}
+.cn-input-group-addon[data-align="inline-end"]:has(> :is([data-slot="popover"], [data-slot="dropdown-menu"], [data-slot="tooltip"]) > button) {
+  @apply mr-[-0.45rem];
+}

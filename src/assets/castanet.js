@@ -1344,7 +1344,8 @@ if (window.Castanet && window.Castanet.__core) return;
  * (data-mode, data-month "YYYY-MM", data-selected "YYYY-MM-DD,...", data-range-from/-to, data-today,
  * data-week-starts-on, data-number-of-months, data-show-outside-days, data-show-week-number,
  * data-fixed-weeks, data-caption-layout, data-button-variant, data-disabled-dates /-before /-after
- * /-weekdays, data-start-month, data-end-month, data-required, data-output, data-close-popover).
+ * /-weekdays, data-start-month, data-end-month, data-required, data-output, data-close-popover,
+ * data-input).
  * This script re-renders .cn-calendar-months from them with the same markup as the Rust code.
  *
  * - Previous / next buttons and the month / year dropdowns change the month.
@@ -1353,6 +1354,27 @@ if (window.Castanet && window.Castanet.__core) return;
  * - Keys on a day: ← → ±1 day, ↑ ↓ ±1 week, Home / End start / end of week, PageUp / PageDown
  *   ±1 month (Shift: ±1 year); disabled days are skipped and leaving the shown months navigates.
  *   One day is in the tab order (roving tabindex); the focused day's cell gets data-focused.
+ *
+ * Castanet extras for shadcn's "date picker with input" (calendar-28):
+ * - Date input: <input data-castanet-date-input> (or any input a calendar is bound to). Digits
+ *   get their dashes as you type (2027 -> 2027-); on change 2027-1-5, 2027/1/5, 2027.1.5 and
+ *   20270105 become 2027-01-05; a malformed, impossible (2027-02-30) or out-of-range (min / max
+ *   attributes, ISO) value gets aria-invalid, the Field's data-invalid and an inline FieldError
+ *   wired to aria-describedby, cleared once valid. A form submit normalises every date input and
+ *   is stopped (first invalid focused) while one is invalid, before other submit handlers
+ *   (data-confirm) run; a formnovalidate submitter skips the check. maxlength 10 unless set.
+ *   data-castanet-date-input="quiet" formats and normalises but leaves messages to the app.
+ * - data-input="<id>" on a single-mode calendar binds it to that input: a chosen day writes ISO
+ *   into it (with input + change events), typing a complete date (YYYY-MM-DD or YYYYMMDD)
+ *   selects it and shows its month (an invalid value on change clears the selection; one
+ *   outside min / max is not selected, its bound's month is shown), the input's min / max
+ *   disable the days outside, ArrowDown (or Alt+ArrowDown) in the input opens the calendar's
+ *   popover on the selected day (focus on the popover itself when no day is enabled), focus
+ *   returns to the input when the popover closes, and moving into the open calendar does not
+ *   count as leaving the field (its message waits for the close). A hidden input-group addon holding the popover is shown (no-JS pages
+ *   keep a plain text field).
+ * API: Castanet.dateInput.attach(input), .check(input) -> "" or the message (shown),
+ *   .parse(text) -> { iso, error } (iso "" for empty, null when invalid).
  */
 (function (C) {
   "use strict";
@@ -1446,7 +1468,7 @@ if (window.Castanet && window.Castanet.__core) return;
   }
   function config(root) {
     var a = function (n) { return root.getAttribute(n); };
-    return {
+    var cfg = {
       mode: a("data-mode") || "single",
       month: parse(a("data-month") || ""),
       today: parse(a("data-today") || ""),
@@ -1468,6 +1490,18 @@ if (window.Castanet && window.Castanet.__core) return;
       end: parse(a("data-end-month") || ""),
       required: a("data-required") === "true",
     };
+    var input = boundInput(root);
+    if (input) {
+      var lo = parse(input.getAttribute("min") || ""), hi = parse(input.getAttribute("max") || "");
+      if (lo !== null && (cfg.before === null || lo > cfg.before)) cfg.before = lo;
+      if (hi !== null && (cfg.after === null || hi < cfg.after)) cfg.after = hi;
+    }
+    return cfg;
+  }
+  function boundInput(root) {
+    var id = root.getAttribute("data-input");
+    var el = id && root.getAttribute("data-mode") !== "range" && root.getAttribute("data-mode") !== "multiple" ? document.getElementById(id) : null;
+    return el && el.tagName === "INPUT" ? el : null;
   }
   function isDisabled(c, n) {
     if (c.disabledDates.indexOf(n) >= 0) return true;
@@ -1647,6 +1681,7 @@ if (window.Castanet && window.Castanet.__core) return;
     var last = first === null ? null : addMonths(first, c.months) - 1;
     var focus = focusDay !== undefined && focusDay !== null && focusDay >= first && focusDay <= last ? focusDay : first === null ? null : focusTarget(c, first);
     if (focus !== null) focusDates.set(root, focus);
+    else focusDates.delete(root);
     var box = root.querySelector(".cn-calendar-months");
     if (box) box.innerHTML = monthsHtml(c, first, focus);
     syncInputs(root, c);
@@ -1728,6 +1763,12 @@ if (window.Castanet && window.Castanet.__core) return;
     render(root, n);
     focusDay(root, n);
     var nc = config(root);
+    var bound = boundInput(root);
+    if (bound && nc.mode === "single") {
+      bound.value = nc.selected.length ? iso(nc.selected[0]) : "";
+      bound.dispatchEvent(new Event("input", { bubbles: true }));
+      bound.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     C.emit(root, "castanet:value-change", { value: value(root, nc) });
     if (root.getAttribute("data-close-popover") === "true") {
       var done = nc.mode === "range" ? nc.from !== null && nc.to !== null && nc.from !== nc.to : nc.mode === "single" ? nc.selected.length > 0 : false;
@@ -1794,6 +1835,8 @@ if (window.Castanet && window.Castanet.__core) return;
       if (btn) focusDates.set(root, parse(btn.getAttribute("data-day")));
       syncOutput(root, config(root));
     }
+    var bound = boundInput(root);
+    if (bound) bind(root, bound);
 
     root.addEventListener("click", function (e) {
       var nav = e.target.closest("[data-calendar-nav]");
@@ -1862,8 +1905,248 @@ if (window.Castanet && window.Castanet.__core) return;
     });
   }
 
+  // ---- date input + binding (Castanet extras)
+
+  var FORMAT_ERROR = "Enter a date as YYYY-MM-DD.";
+  var MONTH_ERROR = "Enter a month from 01 to 12.";
+  var DAY_ERROR = "Enter a day from 01 to 31.";
+  var attached = new WeakSet();
+  var errors = new WeakMap(); // input -> { el, ownInvalid, ownField }
+  var openedFromInput = new WeakMap(); // calendar root -> bool
+  var picking = new WeakSet(); // inputs whose calendar is open (a blur into it is not a "leave")
+  var pending = new WeakSet(); // inputs whose change came while picking: checked when left
+
+  function parseText(text) {
+    var s = String(text === null || text === undefined ? "" : text).trim();
+    if (!s) return { iso: "", error: "" };
+    var m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(s) || /^(\d{4})(\d{2})(\d{2})$/.exec(s);
+    if (!m) return { iso: null, error: FORMAT_ERROR };
+    var y = +m[1], mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12) return { iso: null, error: MONTH_ERROR };
+    if (d < 1) return { iso: null, error: DAY_ERROR };
+    if (d > daysIn(y, mo)) return { iso: null, error: MONTHS[mo - 1] + " " + y + " has only " + daysIn(y, mo) + " days." };
+    return { iso: pad(y, 4) + "-" + pad(mo, 2) + "-" + pad(d, 2), error: "" };
+  }
+
+  function boundsError(input, value) {
+    var n = parse(value);
+    var lo = parse(input.getAttribute("min") || ""), hi = parse(input.getAttribute("max") || "");
+    if (lo !== null && n < lo) return "Choose a date on or after " + iso(lo) + ".";
+    if (hi !== null && n > hi) return "Choose a date on or before " + iso(hi) + ".";
+    return "";
+  }
+
+  function describedBy(input, id, on) {
+    var ids = (input.getAttribute("aria-describedby") || "").split(/\s+/).filter(function (x) { return x && x !== id; });
+    if (on) ids.push(id);
+    if (ids.length) input.setAttribute("aria-describedby", ids.join(" "));
+    else input.removeAttribute("aria-describedby");
+  }
+
+  function showError(input, msg) {
+    var st = errors.get(input);
+    var field = input.closest('[data-slot="field"]');
+    if (!msg) {
+      if (!st) return;
+      errors.delete(input);
+      describedBy(input, st.el.id, false);
+      if (st.el.parentNode) st.el.parentNode.removeChild(st.el);
+      if (st.ownInvalid) input.removeAttribute("aria-invalid");
+      if (st.ownField && field) field.removeAttribute("data-invalid");
+      return;
+    }
+    if (input.getAttribute("data-castanet-date-input") === "quiet") return;
+    if (!st) {
+      var el = document.createElement("div");
+      el.className = "cn-field-error";
+      el.setAttribute("role", "alert");
+      el.setAttribute("data-slot", "field-error");
+      el.setAttribute("data-castanet-date-error", "");
+      C.ensureId(el, "castanet-date-error");
+      st = { el: el, ownInvalid: input.getAttribute("aria-invalid") !== "true", ownField: !!field && !field.hasAttribute("data-invalid") };
+      errors.set(input, st);
+      if (field) field.appendChild(el);
+      else {
+        var after = input.closest('[data-slot="input-group"]') || input;
+        after.parentNode.insertBefore(el, after.nextSibling);
+      }
+      input.setAttribute("aria-invalid", "true");
+      if (field) field.setAttribute("data-invalid", "true");
+      describedBy(input, el.id, true);
+    }
+    st.el.textContent = msg;
+  }
+
+  // Checks the value; with `show`, normalises it and shows (or clears) the message, otherwise
+  // only clears a message that no longer applies. Returns the message ("" when valid).
+  function check(input, show) {
+    var r = parseText(input.value);
+    var msg = r.error || (r.iso ? boundsError(input, r.iso) : "");
+    if (show && r.iso && input.value !== r.iso) input.value = r.iso;
+    if (show || !msg) showError(input, msg);
+    return msg;
+  }
+
+  // Auto-dashes while typing at the end of the field.
+  function format(input, e) {
+    var v = input.value;
+    var atEnd = input.selectionStart === v.length && input.selectionEnd === v.length;
+    var nv = v;
+    if (e.inputType === "insertText" && atEnd && /^\d$/.test(e.data || "")) {
+      nv = v.replace(/^(\d{4})(\d)$/, "$1-$2").replace(/^(\d{4}-\d{2})(\d)$/, "$1-$2");
+      if (/^\d{4}$/.test(nv) || /^\d{4}-\d{2}$/.test(nv)) nv += "-";
+    } else if (e.inputType === "insertText" && atEnd && /^[-\/.]$/.test(e.data || "")) {
+      nv = v.slice(0, -1);
+      if (!/-$/.test(nv)) nv += "-";
+    } else if (e.inputType === "insertFromPaste" || e.inputType === "insertFromDrop") {
+      var r = parseText(v);
+      if (r.iso) nv = r.iso;
+    }
+    if (nv !== v) {
+      input.value = nv;
+      if (atEnd || e.inputType === "insertFromPaste") input.setSelectionRange(nv.length, nv.length);
+    }
+  }
+
+  function attach(input) {
+    if (!input || attached.has(input)) return;
+    attached.add(input);
+    if (!input.hasAttribute("data-castanet-date-input")) input.setAttribute("data-castanet-date-input", "");
+    if (!input.hasAttribute("inputmode")) input.setAttribute("inputmode", "numeric");
+    if (!input.hasAttribute("autocomplete")) input.setAttribute("autocomplete", "off");
+    // The longest accepted form (2027/01/05) is 10 characters.
+    if (!input.hasAttribute("maxlength")) input.setAttribute("maxlength", "10");
+    input.addEventListener("input", function (e) {
+      if (e.isTrusted) format(input, e);
+      check(input, false);
+    });
+    input.addEventListener("change", function () {
+      // Focus moving into the open calendar is not leaving the field: no message yet.
+      if (picking.has(input)) {
+        pending.add(input);
+        check(input, false);
+      } else check(input, true);
+    });
+    input.addEventListener("blur", function () {
+      if (!pending.has(input) || picking.has(input)) return;
+      pending.delete(input);
+      check(input, true);
+    });
+  }
+
+  // The input's date becomes the selection (and, when it changed or with `showMonth`, the
+  // shown month). While typing (`typing`) only a complete YYYY-MM-DD or YYYYMMDD counts, so
+  // 2027-02-3 on the way to 2027-02-30 selects nothing; otherwise an invalid value clears the
+  // selection. A date outside the input's min / max is not selected: the bound's month is shown.
+  function syncFromInput(root, input, showMonth, typing) {
+    var text = String(input.value || "").trim();
+    if (typing && text && !/^\d{4}-\d{2}-\d{2}$/.test(text) && !/^\d{8}$/.test(text)) return;
+    var r = parseText(text);
+    var cur = root.getAttribute("data-selected") || "";
+    var pick = r.iso || "";
+    var month = null;
+    if (pick) {
+      var c = config(root), n = parse(pick);
+      if (c.before !== null && n < c.before) { pick = ""; month = c.before; }
+      else if (c.after !== null && n > c.after) { pick = ""; month = c.after; }
+      else month = n;
+    }
+    if (r.iso === null && typing) return;
+    var mk = month === null ? null : iso(month).slice(0, 7);
+    if (pick === cur && !showMonth && (mk === null || mk === root.getAttribute("data-month"))) return;
+    root.setAttribute("data-selected", pick);
+    if (mk !== null) root.setAttribute("data-month", mk);
+    render(root);
+  }
+
+  function bind(root, input) {
+    attach(input);
+    syncFromInput(root, input, true);
+    input.addEventListener("input", function () { syncFromInput(root, input, false, true); });
+    input.addEventListener("change", function () { syncFromInput(root, input); });
+    var pop = root.closest('[data-slot="popover-content"]');
+    if (!pop) return;
+    var pr = pop.closest('[data-slot="popover"]');
+    var addon = pr && pr.closest('[data-slot="input-group-addon"]');
+    if (addon && addon.hidden) addon.hidden = false;
+    input.addEventListener("keydown", function (e) {
+      if (e.key !== "ArrowDown" || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented || !C.popover) return;
+      if (C.popover.isOpen(pop)) return;
+      e.preventDefault();
+      openedFromInput.set(root, true);
+      picking.add(input);
+      C.popover.open(pop);
+    });
+    // On open the grid shows the input's date (and its min / max) and focus is on that day.
+    pop.addEventListener("castanet:open", function (e) {
+      if (e.target !== pop) return;
+      picking.add(input);
+      syncFromInput(root, input, true);
+      // Nothing typed: today's month, or the nearest bound's when today is outside min / max (a
+      // typed date outside them already shows that bound's month).
+      var c = config(root);
+      if (!c.selected.length && c.today !== null && !parseText(input.value).iso) {
+        var show = c.before !== null && c.today < c.before ? c.before : c.after !== null && c.today > c.after ? c.after : c.today;
+        root.setAttribute("data-month", iso(show).slice(0, 7));
+      }
+      // A typed date outside min / max: focus lands on the nearest bound.
+      var typed = parse(parseText(input.value).iso || "");
+      var near = typed === null ? null : c.before !== null && typed < c.before ? c.before : c.after !== null && typed > c.after ? c.after : null;
+      render(root, near !== null && !isDisabled(c, near) ? near : undefined);
+      var n = focusDates.get(root);
+      if (n !== undefined) focusDay(root, n);
+      // No enabled day to land on (or the render dropped the focused nav button): the content
+      // takes focus, so Esc still reaches it.
+      if (!pop.contains(document.activeElement)) C.focus(pop);
+    });
+    pop.addEventListener("castanet:close", function (e) {
+      if (e.target !== pop) return;
+      var back = openedFromInput.get(root);
+      openedFromInput.set(root, false);
+      picking.delete(input);
+      if (back && document.activeElement === (e.detail && e.detail.trigger)) C.focus(input);
+      // Closed with focus elsewhere: the field was left, so its value is checked now.
+      else if (document.activeElement !== input && pending.has(input)) {
+        pending.delete(input);
+        check(input, true);
+      }
+    });
+  }
+
+  // A submit normalises every date input in the form and waits while one is invalid. On
+  // window (capture), so it runs before document-level submit handlers such as data-confirm's
+  // dialog; a submitter with formnovalidate skips it.
+  window.addEventListener(
+    "submit",
+    function (e) {
+      var form = e.target;
+      if (!form || !form.elements) return;
+      if (e.submitter && e.submitter.formNoValidate) return;
+      var first = null;
+      Array.prototype.forEach.call(form.elements, function (el) {
+        if (!attached.has(el) || el.disabled) return;
+        var msg = check(el, true);
+        if (msg && !first && el.getAttribute("data-castanet-date-input") !== "quiet") first = el;
+      });
+      if (first) {
+        // Nothing else handles a submit that waits for a date fix.
+        e.preventDefault();
+        e.stopPropagation();
+        C.focus(first);
+      }
+    },
+    true
+  );
+
+  C.dateInput = {
+    attach: attach,
+    check: function (input) { return attached.has(input) ? check(input, true) : ""; },
+    parse: parseText,
+  };
+
   C.register("calendar", function (root) {
     C.claim(root, '[data-slot="calendar"]', "calendar").forEach(setup);
+    C.claim(root, "input[data-castanet-date-input]", "date-input").forEach(attach);
   });
 })(window.Castanet);
 

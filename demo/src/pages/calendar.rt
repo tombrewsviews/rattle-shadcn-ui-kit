@@ -5,7 +5,9 @@ use castanet::button::{Button, Variant};
 use castanet::calendar::{CaptionLayout, Calendar, Date, Mode};
 use castanet::card;
 use castanet::field;
-use castanet::layout::Inline;
+use castanet::input::Input;
+use castanet::input_group;
+use castanet::layout::{Inline, Toolbar};
 use castanet::popover;
 use castanet::{icon, text, Align};
 
@@ -31,6 +33,34 @@ fn date_picker(id: &str, label: &str, placeholder: &str, cal: Calendar) -> Strin
         &[
             field::Label::new().for_id(&format!("{}-trigger", id)).render(&text(label)),
             popover::Popover::new().render(&[trigger, content].concat()),
+        ]
+        .concat(),
+    )
+}
+
+/// shadcn's "date picker with input" (calendar-28): an InputGroup whose inline-end addon holds
+/// the popover trigger, a PopoverContent aligned to its end, and a Calendar bound to the input.
+/// The addon is `hidden` until the script binds the calendar (no-JS: a plain text field).
+fn date_input_picker(id: &str, label: &str, input: Input, cal: Calendar) -> String {
+    let trigger = popover::Trigger::new()
+        .apply(input_group::Button::new().size(input_group::Size::IconXs).id(&format!("{}-trigger", id)).aria("label", "Select date").button())
+        .render(&icon::calendar().render());
+    let content = popover::Content::new()
+        .id(&format!("{}-content", id))
+        .align(Align::End)
+        .align_offset(-8)
+        .side_offset(10)
+        .render(&cal.id(&format!("{}-calendar", id)).input(id).caption_layout(CaptionLayout::Dropdown).close_popover_on_select(true).render());
+    field::Field::new().attr("style", "width:12rem").render(
+        &[
+            field::Label::new().for_id(id).render(&text(label)),
+            input_group::InputGroup::new().render(
+                &[
+                    input.id(id).placeholder("YYYY-MM-DD").render(),
+                    input_group::Addon::new().align(input_group::Align::InlineEnd).attr("hidden", "").render(&popover::Popover::new().render(&[trigger, content].concat())),
+                ]
+                .concat(),
+            ),
         ]
         .concat(),
     )
@@ -132,6 +162,26 @@ pub fn page() -> Page {
         ]
         .concat(),
     );
+    let with_input = date_input_picker("di-date", "Subscription date", input_group::Input::new().name("subscription").value("2025-06-01"), Calendar::new().today(today()));
+    let bounded_input = date_input_picker(
+        "di-bounded",
+        "Between June 5 and July 20",
+        input_group::Input::new().name("bounded").attr("min", "2025-06-05").attr("max", "2025-07-20"),
+        Calendar::new().today(today()),
+    );
+    let plain = field::Field::new().attr("style", "width:12rem").render(
+        &[
+            field::Label::new().for_id("di-plain").render(&text("Formatter only")),
+            Input::new().id("di-plain").name("plain").placeholder("YYYY-MM-DD").data("castanet-date-input", "").render(),
+        ]
+        .concat(),
+    );
+    let form = format!(
+        "<form id=\"di-form\" action=\"#\" method=\"get\">{}</form>",
+        Toolbar::new().render(&[with_input, bounded_input, plain, Button::new().submit().id("di-submit").render(&text("Submit"))].concat())
+    );
+    body.push_str(&section("Date picker with input", &example("type (2027 gets its dash, 2027-1-5 or 20270105 normalise on blur), pick, or press ArrowDown", &form)));
+
     body.push_str(&section(
         "Compositions",
         &[

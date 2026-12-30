@@ -29,6 +29,11 @@ pub fn run(t: &mut T) {
     t.contains("button variant", &b, "data-variant=\"secondary\"");
     t.contains("button attrs passed", &b, "aria-label=\"Copy\"");
     t.contains("button id passed", &b, "id=\"cp\"");
+    let as_child = castanet::popover::Trigger::new().apply(Button::new().size(Size::IconXs).aria("label", "Pick").button()).render("");
+    t.contains("button() keeps the group button", &as_child, "cn-input-group-button");
+    t.contains("button() size", &as_child, "data-size=\"icon-xs\"");
+    t.contains("button() as popover trigger", &as_child, "data-castanet-trigger=\"popover\"");
+    t.contains("button() attrs", &as_child, "aria-label=\"Pick\"");
     t.eq("text", &Text::new().render("$"), "<span class=\"cn-input-group-text\">$</span>");
     t.eq(
         "input control",

@@ -184,8 +184,9 @@ impl Button {
         self
     }
 
-    /// `children` is trusted HTML. Icon-only buttons need `.aria("label", ..)`.
-    pub fn render(&self, children: &str) -> String {
+    /// The configured `button::Button`, for wrapping parts that take a Button (asChild),
+    /// e.g. `popover::Trigger::new().apply(input_group::Button::new().button())`.
+    pub fn button(&self) -> button::Button {
         let mut b = button::Button::new()
             .variant(self.variant)
             .kind(self.kind)
@@ -195,7 +196,12 @@ impl Button {
         for (k, v) in self.attrs.entries() {
             b = b.attr(k, v);
         }
-        b.render(children)
+        b
+    }
+
+    /// `children` is trusted HTML. Icon-only buttons need `.aria("label", ..)`.
+    pub fn render(&self, children: &str) -> String {
+        self.button().render(children)
     }
 }
 

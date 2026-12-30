@@ -40,6 +40,10 @@ InputGroup::new().render(&[
   Add `.class("border-b")` / `.class("border-t")` for upstream's separated block addons.
 - `Button`: `.variant(button::Variant)` (default `Ghost`), `.size(Size)`: `Xs` (default, h-6),
   `Sm` (h-8), `IconXs` (24²), `IconSm` (32²); `.kind(button::Type)`, `.disabled(bool)`.
+  `.button()` returns the configured `button::Button` for parts that wrap a Button (shadcn's
+  `asChild`): `popover::Trigger::new().apply(Button::new().size(Size::IconXs).button())`. A
+  popover / dropdown-menu / tooltip root (`display: contents`) between an inline addon and its
+  button keeps upstream's `has-[>button]` margin.
 - `Input::new()` / `Textarea::new()` return the regular builders with the control slot and the
   override class set, so every `Input`/`Textarea` builder works.
 

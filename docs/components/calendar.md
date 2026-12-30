@@ -32,6 +32,111 @@ popover::Popover::new().render(&[
 ].concat());
 ```
 
+## Date picker with input (Castanet extra)
+
+shadcn's "date picker with input" (`calendar-28`, the date-picker docs): a text field you can type
+in, with a calendar button inside it. Castanet composes it from the same parts as shadcn plus
+`.input(id)`, which binds a single-mode calendar to the field (shadcn's `onSelect` → `setValue`
+and the input's `onChange` → `setDate` / `setMonth`):
+
+```rust
+use castanet::calendar::{Calendar, CaptionLayout};
+use castanet::{field, icon, input_group as ig, popover, text, Align};
+
+let trigger = popover::Trigger::new()
+    .apply(ig::Button::new().size(ig::Size::IconXs).aria("label", "Select date").button())
+    .render(&icon::calendar().render());
+let content = popover::Content::new().align(Align::End).align_offset(-8).side_offset(10).render(
+    &Calendar::new().input("due").caption_layout(CaptionLayout::Dropdown).close_popover_on_select(true).render(),
+);
+field::Field::new().render(&[
+    field::Label::new().for_id("due").render(&text("Due date")),
+    ig::InputGroup::new().render(&[
+        ig::Input::new().id("due").name("due").value("2025-06-01").placeholder("YYYY-MM-DD").render(),
+        // `hidden`: the script shows it; without JS the field is a plain text input.
+        ig::Addon::new().align(ig::Align::InlineEnd).attr("hidden", "")
+            .render(&popover::Popover::new().render(&[trigger, content].concat())),
+    ].concat()),
+].concat());
+```
+
+| Action | Result |
+|---|---|
+| click a day (or Enter / Space) | the input gets `YYYY-MM-DD` (with `input` and `change` events); the popover closes (`close_popover_on_select`); clicking the chosen day again clears it |
+| type a complete date (`YYYY-MM-DD` or `YYYYMMDD`) | the calendar selects it and shows its month; an incomplete value (`2027-02-3` on the way to `-30`) leaves it alone; an invalid value on change clears the selection |
+| a date outside `min` / `max` | not selected; the calendar shows the nearest bound's month |
+| ArrowDown or Alt+ArrowDown in the input | opens the popover; moving into it is not leaving the field, so a half-typed value's message waits until the field is left (on close, or the next blur) |
+| popover opens | the grid shows the input's date and focus is on it; a date outside `min` / `max`: the nearest bound; with no date, today's month (or the month of `min` / `max` when today is outside them) and today, else the first enabled day; with no enabled day at all, the popover content itself (Esc still closes) |
+| Esc, or a pick, after opening from the input | closes; focus returns to the input (opened with the button: to the button, as Radix) |
+| input `min` / `max` (`YYYY-MM-DD`) | days outside are disabled (read on every render, so an app can change them, e.g. a "to" field's `min` from its "from" field) |
+
+The value posted is the input's (give the input the `name`, not the calendar). A hidden
+`input-group-addon` that holds the calendar's popover is shown by the script.
+
+### Date input formatter
+
+Any input bound with `.input(id)`, or any `<input data-castanet-date-input>`
+(`Input::new().data("castanet-date-input", "")`), is formatted and checked as a `YYYY-MM-DD`
+date (it also gets `inputmode="numeric"`, `autocomplete="off"` and `maxlength="10"` unless set):
+
+- **Typing** at the end of the field adds the dashes: `2027` → `2027-`, `2027-01` → `2027-01-`;
+  `/` or `.` become `-`, no double dashes. Backspace is never undone. A paste of a full date is
+  normalised at once.
+- **On change** (blur) `2027-1-5`, `2027/1/5`, `2027.1.5`, `20270105` and surrounding spaces
+  become `2027-01-05`. Empty is valid (use `required` for that).
+- **Invalid** (malformed, impossible like `2027-02-30`, or outside `min` / `max`): the input gets
+  `aria-invalid="true"`, its `Field` `data-invalid="true"` and a `FieldError`
+  (`<div role="alert" data-slot="field-error" data-castanet-date-error>`, appended to the Field,
+  else after the input group) whose id is added to `aria-describedby`. Messages:
+  "Enter a date as YYYY-MM-DD.", "Enter a month from 01 to 12.", "Enter a day from 01 to 31.",
+  "February 2027 has only 28 days.", "Choose a date on or after
+  2027-01-05." / "… on or before …". The message clears as soon as the value is valid (also while
+  typing) and never appears mid-typing. Attributes the page set itself (a server error's
+  `aria-invalid` / `data-invalid`) are left as they were.
+- **Submit**: every date input in the form is normalised; while one is invalid the submit is
+  stopped (`preventDefault` + `stopPropagation` in the window's capture phase, so before
+  document-level submit handlers such as `data-confirm`'s dialog) and the first invalid one is
+  focused. A submitter with `formnovalidate` skips the check. The server's own check stays
+  authoritative.
+- In a `Toolbar` a message hangs under its field; when the next field has one too, the first wraps
+  inside its own field and the toolbar reserves two lines, so the two never overlap.
+- `data-castanet-date-input="quiet"`: formats and normalises, shows no message and doesn't stop
+  submits (for apps with their own error display, e.g. a grid).
+
+JS API: `Castanet.dateInput.attach(input)` (for inputs added later; `Castanet.init` also does it),
+`Castanet.dateInput.check(input)` (normalises, shows / clears the message, returns it or `""`),
+`Castanet.dateInput.parse(text)` → `{ iso, error }` (`iso` is `""` for an empty value and `null`
+when invalid).
+
+A calendar built in JS for an input needs only its root: `<div class="cn-calendar group/calendar"
+data-slot="calendar" data-mode="single" data-caption-layout="dropdown" data-input="<id>"
+data-close-popover="true"><div class="cn-calendar-months"></div></div>` inside a popover's
+content, then `Castanet.init(container)`: the script renders the month. The whole picker, as the
+Rust builders render it (build it in this shape to get the same wiring):
+
+```html
+<div class="cn-input-group group/input-group" role="group" data-slot="input-group">
+  <input id="due" class="cn-input cn-input-group-control" data-slot="input-group-control" placeholder="YYYY-MM-DD">
+  <div class="cn-input-group-addon" role="group" data-slot="input-group-addon" data-align="inline-end">
+    <div class="cn-popover" data-slot="popover">
+      <button type="button" class="cn-button cn-input-group-button" data-slot="button" data-variant="ghost" data-size="icon-xs"
+              data-castanet-trigger="popover" aria-haspopup="dialog" aria-expanded="false" data-state="closed" aria-label="Select date: Due">…icon…</button>
+      <div class="cn-popover-content" popover="manual" role="dialog" tabindex="-1" data-slot="popover-content" data-state="closed"
+           data-side="bottom" data-align="end" data-side-offset="10" data-align-offset="-8">
+        …the calendar root above…
+      </div>
+    </div>
+  </div>
+</div>
+```
+
+The input-group button may take `tabindex="-1"` (a grid that keeps Tab for cell-to-cell moves);
+ArrowDown in the input still opens the calendar.
+
+Differences from shadcn: the field shows ISO dates (shadcn's example shows "June 01, 2025" and
+parses with `new Date()`); focus on open goes to the date rather than the first control (the
+month dropdown); English messages only.
+
 ## Parts and builders
 
 | shadcn | Castanet | Notes |
@@ -57,7 +162,7 @@ popover::Popover::new().render(&[
 | `.disabled_dates(&[..])`, `.disabled_before(d)`, `.disabled_after(d)`, `.disabled_weekdays(&[0, 6])` | `disabled` matchers |
 | `.start_month(y, m)`, `.end_month(y, m)` | `startMonth` / `endMonth` (navigation and dropdown bounds) |
 | `.name(n)` | hidden inputs: single `n`, multiple one `n` per date, range `n_from` / `n_to` |
-| `.output(id)`, `.close_popover_on_select(bool)` | Castanet extras for date pickers |
+| `.output(id)`, `.close_popover_on_select(bool)`, `.input(id)` | Castanet extras for date pickers (see above) |
 
 `DayState` (`selected`, `today`, `outside`, `disabled`, `range_start`, `range_middle`,
 `range_end`, `focus_target`) is the state `DayButton::render` draws.

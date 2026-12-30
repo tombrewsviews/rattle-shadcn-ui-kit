@@ -333,6 +333,7 @@ pub struct Calendar {
     end_month: Option<Date>,
     name: Option<String>,
     output: Option<String>,
+    input: Option<String>,
     close_popover_on_select: bool,
 }
 
@@ -362,6 +363,7 @@ impl Default for Calendar {
             end_month: None,
             name: None,
             output: None,
+            input: None,
             close_popover_on_select: false,
         }
     }
@@ -508,6 +510,18 @@ impl Calendar {
     /// e.g. a date picker's trigger label.
     pub fn output(mut self, id: impl Into<String>) -> Self {
         self.output = Some(id.into());
+        self
+    }
+
+    /// Castanet extra (single mode): the id of a text `<input>` the calendar is
+    /// bound to, as in shadcn's "date picker with input". A chosen day writes
+    /// `YYYY-MM-DD` into it; typing a date selects it and shows its month; the
+    /// input's `min` / `max` disable the days outside; ArrowDown in the input
+    /// opens the calendar's popover. The input gets the date formatter (dashes
+    /// while typing, normalised on change, an inline FieldError when invalid).
+    /// Give the input the form `name`, not the calendar.
+    pub fn input(mut self, id: impl Into<String>) -> Self {
+        self.input = Some(id.into());
         self
     }
 
@@ -847,6 +861,9 @@ impl Calendar {
         }
         if let Some(o) = &self.output {
             d.push(("data-output", o.clone()));
+        }
+        if let Some(i) = &self.input {
+            d.push(("data-input", i.clone()));
         }
         let defaults: Vec<(&str, &str)> = d.iter().map(|(k, v)| (*k, v.as_str())).collect();
 

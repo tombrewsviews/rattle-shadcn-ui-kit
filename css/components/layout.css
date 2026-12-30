@@ -93,6 +93,16 @@
   padding-bottom: calc(var(--spacing) * 7);
   row-gap: calc(var(--spacing) * 9);
 }
+/* Two messages side by side (a date range, say): the first wraps inside its own field instead
+   of running under its neighbour's, and two lines are reserved. */
+.cn-toolbar > [data-slot="field"]:has(+ [data-slot="field"] > :is([data-slot="field-description"], [data-slot="field-error"])) > :is([data-slot="field-description"], [data-slot="field-error"]) {
+  max-width: 100%;
+}
+/* (:has cannot nest, so: a message, and a message in a field that follows a field.) */
+.cn-toolbar:has(> [data-slot="field"] > :is([data-slot="field-description"], [data-slot="field-error"])):has(> [data-slot="field"] + [data-slot="field"] > :is([data-slot="field-description"], [data-slot="field-error"])) {
+  padding-bottom: calc(var(--spacing) * 12);
+  row-gap: calc(var(--spacing) * 14);
+}
 
 /* Toolbar size sm: 32px controls. */
 .cn-toolbar[data-size="sm"] :is([data-slot="input"], [data-slot="native-select-wrapper"], [data-slot="native-select"], [data-slot="select-trigger"], [data-slot="input-group"], [data-slot="toggle"][data-size="default"], [data-slot="button"][data-size="default"]) {
