@@ -32,7 +32,7 @@ renders shadcn's markup with Castanet's semantic classes:
 <button class="cn-button" data-slot="button" data-variant="destructive" data-size="default" type="button">Delete</button>
 ```
 
-Castanet is unofficial: it is not affiliated with or endorsed by shadcn.
+Castanet is unofficial: it is not affiliated with or endorsed by shadcn or Anthropic.
 
 ## Status
 
